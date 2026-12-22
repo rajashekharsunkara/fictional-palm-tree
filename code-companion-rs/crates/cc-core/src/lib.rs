@@ -44,3 +44,6 @@ pub use policy::{
 pub use sandbox::{apply_landlock_sandbox, landlock_abi_version, PreparedLandlockSandbox};
 pub use secrets::{contains_secret, scrub_secrets};
 pub use tokens::{default_config_dir, CreatedToken, TokenInfo, TokenManager, CONFIG_DIR_ENV};
+
+#[cfg(test)]
+pub(crate) static TEST_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

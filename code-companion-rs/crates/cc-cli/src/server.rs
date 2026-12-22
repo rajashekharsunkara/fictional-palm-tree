@@ -869,12 +869,17 @@ impl CodeCompanionServer {
                 };
                 let allow_build_exec = policy.permission_profile.can_run_tests();
                 let scrubbed = build_scrubbed_env(&root);
-                ToolExecutionOutput::ok_text(get_diagnostics_with_options(
+                let out = get_diagnostics_with_options(
                     &root,
                     target.as_deref(),
                     allow_build_exec,
                     Some(&scrubbed),
-                ))
+                );
+                if is_security_block_output(&out) {
+                    ToolExecutionOutput::blocked_text(out)
+                } else {
+                    ToolExecutionOutput::ok_text(out)
+                }
             }
 
             "diagnose_test_failure" => {
@@ -901,11 +906,16 @@ impl CodeCompanionServer {
                     }
                 };
                 let scrubbed = build_scrubbed_env(&root);
-                ToolExecutionOutput::ok_text(diagnose_test_failure_with_env(
+                let out = diagnose_test_failure_with_env(
                     &root,
                     target.as_deref(),
                     Some(&scrubbed),
-                ))
+                );
+                if is_security_block_output(&out) {
+                    ToolExecutionOutput::blocked_text(out)
+                } else {
+                    ToolExecutionOutput::ok_text(out)
+                }
             }
 
             "inspect_traceback" => {
@@ -913,7 +923,12 @@ impl CodeCompanionServer {
                     Ok(p) => p,
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
-                ToolExecutionOutput::ok_text(inspect_traceback(&root, &params.traceback_text))
+                let out = inspect_traceback(&root, &params.traceback_text);
+                if is_security_block_output(&out) {
+                    ToolExecutionOutput::blocked_text(out)
+                } else {
+                    ToolExecutionOutput::ok_text(out)
+                }
             }
 
             "run_command" | "run_safe_command" => {
@@ -1427,6 +1442,16 @@ impl CodeCompanionServer {
         out.files_written = files_written;
         out
     }
+}
+
+fn is_security_block_output(text: &str) -> bool {
+    text.split("\n\n").any(|section| {
+        section.starts_with("Security Block:")
+            || section.starts_with("Diagnostic execution error (ruff): Security Block:")
+            || section.starts_with("Diagnostic execution error (cargo): Security Block:")
+            || section.starts_with("Test diagnosis error (pytest): Security Block:")
+            || section.starts_with("Test diagnosis error (cargo test): Security Block:")
+    })
 }
 
 fn is_system_ro_path(path: &Path) -> bool {

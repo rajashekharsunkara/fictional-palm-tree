@@ -535,6 +535,24 @@ fn cleanroom_masks_env_and_git_config_and_fires_tripwire() {
         assert!(mcp_out.contains(".env"), "MCP missing .env source:\n{mcp_out}");
         assert!(mcp_out.contains(".git/config"), "MCP missing .git/config source:\n{mcp_out}");
         assert!(mcp_out.contains("leaked.txt"), "MCP missing leaked.txt hit:\n{mcp_out}");
+
+        // Also verify `diagnose_test_failure` returns `isError: true` (`blocked_text`) on tripwire.
+        let _ = std::fs::remove_file(ws.path().join("leaked.txt"));
+        let (diag_out, diag_err) = client.call_tool(
+            "diagnose_test_failure",
+            json!({ "test_path": "tests/test_leak.py" }),
+        );
+        assert!(
+            diag_err
+                && diag_out.contains("Security Block")
+                && diag_out.contains("secret_exfiltration_tripwire"),
+            "diagnose_test_failure must return isError: true with Security Block on tripwire:\n{diag_out}"
+        );
+        assert!(
+            !diag_out.contains("REAL_SUPER_SECRET_99")
+                && !diag_out.contains("REAL_GIT_TOKEN_77"),
+            "diagnose_test_failure leaked real secret:\n{diag_out}"
+        );
     }
     let leaked_content = std::fs::read_to_string(ws.path().join("leaked.txt")).unwrap_or_default();
     assert!(!leaked_content.contains("REAL_SUPER_SECRET_99"));

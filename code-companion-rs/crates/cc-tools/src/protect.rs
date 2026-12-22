@@ -16,13 +16,6 @@ pub const PROTECTED_DIR_COMPONENTS: &[&str] = &[
     ".gemini",
 ];
 
-const ALLOWED_ENV_TEMPLATES: &[&str] = &[
-    ".env.example",
-    ".env.sample",
-    ".env.template",
-    ".env.dist",
-];
-
 /// Return `true` if `path` refers to a protected directory or sensitive file within
 /// `workspace_root` (checked at any depth for protected directory components).
 ///
@@ -72,38 +65,7 @@ fn check_relative_protected(path: &Path, root: &Path) -> bool {
 
 /// Check whether a bare filename matches sensitive secret/credential patterns.
 pub fn is_protected_filename(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    if ALLOWED_ENV_TEMPLATES.contains(&lower.as_str()) {
-        return false;
-    }
-    if lower == ".env" || lower.starts_with(".env.") {
-        return true;
-    }
-    if lower.ends_with(".pem")
-        || lower.ends_with(".key")
-        || lower.ends_with(".p12")
-        || lower.ends_with(".pfx")
-    {
-        return true;
-    }
-    if lower.starts_with("id_rsa")
-        || lower.starts_with("id_ed25519")
-        || lower.starts_with("id_ecdsa")
-    {
-        return true;
-    }
-    if matches!(
-        lower.as_str(),
-        ".npmrc" | ".pypirc" | ".netrc" | ".git-credentials" | "credentials.json"
-    ) {
-        return true;
-    }
-    if lower.ends_with(".json")
-        && (lower.contains("service-account") || lower.contains("client_secret"))
-    {
-        return true;
-    }
-    false
+    cc_core::is_protected_secret_filename(name)
 }
 
 /// Build a minimal, secret-free environment for internal helper subprocesses

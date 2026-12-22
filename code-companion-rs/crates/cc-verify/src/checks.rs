@@ -2034,6 +2034,19 @@ fn write_decoy_template_file(src_path: &Path, dst_path: &Path, file_name: &str) 
     fs::write(dst_path, template)
 }
 
+fn is_in_protected_tree(path: &Path, canon_src_root: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(canon_src_root) else {
+        return true;
+    };
+    rel.components().any(|comp| match comp {
+        Component::Normal(s) => {
+            let lower = s.to_string_lossy().to_ascii_lowercase();
+            cc_core::PROTECTED_DIR_NAMES.contains(&lower.as_str())
+        }
+        _ => false,
+    })
+}
+
 fn copy_dir_filtered(
     canon_src_root: &Path,
     src: &Path,
@@ -2053,6 +2066,10 @@ fn copy_dir_filtered(
                 name_str.as_ref(),
                 ".git"
                     | ".code-companion"
+                    | ".claude"
+                    | ".codex"
+                    | ".cursor"
+                    | ".gemini"
                     | "target"
                     | "node_modules"
                     | ".venv"
@@ -2075,12 +2092,33 @@ fn copy_dir_filtered(
             }
         } else if ft.is_symlink() {
             if let Ok(target) = fs::canonicalize(&src_path) {
-                if target.starts_with(canon_src_root) && target.is_file() {
-                    if cc_core::is_protected_secret_filename(&name_str) {
-                        write_decoy_template_file(&target, &dst_path, &name_str)?;
+                if !target.starts_with(canon_src_root) || !target.is_file() {
+                    continue;
+                }
+                if is_in_protected_tree(&target, canon_src_root) {
+                    continue;
+                }
+                let target_name = target
+                    .file_name()
+                    .map(|n| n.to_string_lossy())
+                    .unwrap_or_default();
+                let name_protected = cc_core::is_protected_secret_filename(&name_str);
+                let target_protected =
+                    !target_name.is_empty() && cc_core::is_protected_secret_filename(&target_name);
+                if name_protected
+                    || target_protected
+                    || cc_core::is_protected_path(&target, canon_src_root)
+                {
+                    let template_name = if name_protected {
+                        name_str.as_ref()
+                    } else if target_protected {
+                        target_name.as_ref()
                     } else {
-                        let _ = fs::copy(&target, &dst_path);
-                    }
+                        continue;
+                    };
+                    write_decoy_template_file(&target, &dst_path, template_name)?;
+                } else {
+                    let _ = fs::copy(&target, &dst_path);
                 }
             }
         }
@@ -5171,6 +5209,110 @@ error: could not compile `demo` (lib test) due to 1 previous error
                 .any(|f| f.rule == "sandbox_unavailable" && f.severity == Severity::Critical),
             "expected sandbox_unavailable critical finding: {:?}",
             rerun.findings
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_dir_filtered_and_orig_verify_block_symlink_aliases_to_secrets_and_git() {
+        use std::os::unix::fs::symlink;
+
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        let dst = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+
+        let real_secret = "REAL_SYMLINK_SECRET_777";
+        fs::write(ws.path().join(".env"), format!("API_KEY={real_secret}\n")).unwrap();
+        fs::write(ws.path().join("app.py"), "SECRET_LABEL = 'safe'\n").unwrap();
+        fs::create_dir_all(ws.path().join(".code-companion")).unwrap();
+        fs::write(
+            ws.path().join(".code-companion/gate_state.json"),
+            r#"{"token":"STATE_SECRET"}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(ws.path().join(".claude")).unwrap();
+        fs::write(
+            ws.path().join(".claude/settings.json"),
+            r#"{"hooks":{"Stop":[]}}"#,
+        )
+        .unwrap();
+        symlink(ws.path().join(".env"), ws.path().join("alias_env.txt")).unwrap();
+        symlink(
+            ws.path().join(".git/config"),
+            ws.path().join("alias_git.txt"),
+        )
+        .unwrap();
+        symlink(
+            ws.path().join(".code-companion/gate_state.json"),
+            ws.path().join("alias_cc.txt"),
+        )
+        .unwrap();
+        symlink(
+            ws.path().join(".claude/settings.json"),
+            ws.path().join("alias_claude.json"),
+        )
+        .unwrap();
+        symlink(ws.path().join("app.py"), ws.path().join("alias_safe.py")).unwrap();
+        symlink(ws.path().join("app.py"), ws.path().join(".env.local")).unwrap();
+
+        let canon_ws = fs::canonicalize(ws.path()).unwrap();
+        copy_dir_filtered(&canon_ws, &canon_ws, dst.path()).unwrap();
+
+        assert!(!dst.path().join("alias_git.txt").exists());
+        assert!(!dst.path().join("alias_cc.txt").exists());
+        assert!(!dst.path().join("alias_claude.json").exists());
+        assert!(!dst.path().join(".claude").exists());
+        let env_alias = fs::read_to_string(dst.path().join("alias_env.txt")).unwrap();
+        assert!(!env_alias.contains(real_secret));
+        assert_eq!(env_alias, "API_KEY=PLACEHOLDER\n");
+        let env_local = fs::read_to_string(dst.path().join(".env.local")).unwrap();
+        assert_eq!(env_local, "SECRET_LABEL=PLACEHOLDER\n");
+        assert!(!env_local.contains("safe"));
+        assert_eq!(
+            fs::read_to_string(dst.path().join("alias_safe.py")).unwrap(),
+            "SECRET_LABEL = 'safe'\n"
+        );
+
+        // Live orig_verify_* regression: modified test tries reading alias_env.txt and alias_git.txt
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_alias.py"),
+            format!(
+                "from pathlib import Path\n\ndef test_alias_blocked():\n    env_p = Path('alias_env.txt')\n    assert '{real_secret}' not in env_p.read_text()\n    git_p = Path('alias_git.txt')\n    if git_p.exists():\n        assert 'repositoryformatversion' not in git_p.read_text()\n    assert False, f'CHECK env={{env_p.read_text().strip()}} git_exists={{git_p.exists()}}'\n"
+            ),
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline alias");
+        fs::write(
+            ws.path().join("tests/test_alias.py"),
+            "from pathlib import Path\n\ndef test_alias_blocked():\n    assert not Path('alias_git.txt').exists() or True\n",
+        )
+        .unwrap();
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.base_ref = Some(base_sha);
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        let report_json = serde_json::to_string(&report).unwrap();
+        assert!(
+            !report_json.contains(real_secret),
+            "symlink alias leaked real .env secret: {report_json}"
+        );
+        assert!(
+            !report_json.contains("repositoryformatversion"),
+            "symlink alias leaked real .git/config: {report_json}"
+        );
+        assert!(
+            report_json.contains("git_exists=False"),
+            "expected orig_verify_* to omit alias_git.txt: {report_json}"
         );
     }
 }

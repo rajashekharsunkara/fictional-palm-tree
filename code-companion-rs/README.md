@@ -26,7 +26,7 @@ CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --bin code-companion
 CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --release --bin code-companion
 ```
 
-Verified baseline: **0 clippy warnings** (`-D warnings`) and **137/137 workspace tests passing**.
+Verified baseline: **0 clippy warnings** (`-D warnings`) and **139/139 workspace tests passing**.
 
 ### Promoting the Release Binary (`~/.local/bin/code-companion`)
 

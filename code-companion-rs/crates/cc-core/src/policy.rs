@@ -579,7 +579,7 @@ pub fn protected_secret_filename_reason(file_name: &str) -> Option<String> {
     // Credential dotfiles & exact credential filenames
     if matches!(
         lower.as_str(),
-        ".npmrc" | ".pypirc" | ".netrc" | ".git-credentials" | "credentials.json"
+        ".npmrc" | ".pypirc" | ".netrc" | ".git-credentials" | "credentials.json" | "creds.json"
     ) {
         return Some(format!("credential file ({lower})"));
     }

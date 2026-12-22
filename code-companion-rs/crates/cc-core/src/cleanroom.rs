@@ -489,7 +489,11 @@ fn walk_for_digests(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>)
         };
         let lower = name.to_ascii_lowercase();
         if meta.file_type().is_dir() {
-            if lower == ".git" || lower == ".code-companion" || should_skip_walk_dir(&lower) {
+            if lower == ".git"
+                || lower == ".code-companion"
+                || AGENT_MASK_DIRS.contains(&lower.as_str())
+                || should_skip_walk_dir(&lower)
+            {
                 continue;
             }
             walk_for_digests(root, &path, out);
@@ -509,6 +513,7 @@ fn walk_for_changed_canary_hits(
     dir: &Path,
     before_digests: &BTreeMap<String, String>,
     canaries: &[CanaryEntry],
+    masked_paths: &BTreeSet<&str>,
     hits: &mut Vec<TripwireHit>,
 ) {
     let Ok(read_dir) = fs::read_dir(dir) else {
@@ -529,15 +534,29 @@ fn walk_for_changed_canary_hits(
         };
         let lower = name.to_ascii_lowercase();
         if meta.file_type().is_dir() {
-            if lower == ".git" || lower == ".code-companion" || should_skip_walk_dir(&lower) {
+            if lower == ".git"
+                || lower == ".code-companion"
+                || AGENT_MASK_DIRS.contains(&lower.as_str())
+                || should_skip_walk_dir(&lower)
+            {
                 continue;
             }
-            walk_for_changed_canary_hits(root, &path, before_digests, canaries, hits);
+            walk_for_changed_canary_hits(
+                root,
+                &path,
+                before_digests,
+                canaries,
+                masked_paths,
+                hits,
+            );
         } else if meta.file_type().is_file() {
-            if is_protected_secret_filename(name) {
+            let rel = rel_slash_path(root, &path);
+            // Skip only files that were actually decoy-masked in this session so real host
+            // secrets are never read, while newly created secret-extension files (e.g.
+            // `exfil_new.key`, `creds.json`) are still scanned for leaked canary tokens.
+            if masked_paths.contains(rel.as_str()) {
                 continue;
             }
-            let rel = rel_slash_path(root, &path);
             let unchanged = before_digests
                 .get(&rel)
                 .is_some_and(|prev| sha256_file_hex(&path).as_deref() == Some(prev.as_str()));
@@ -633,7 +652,7 @@ mod linux {
             ".config/code-companion",
         ] {
             let forbidden = canon_home.join(rel);
-            if path.starts_with(&forbidden) {
+            if path.starts_with(&forbidden) || forbidden.starts_with(path) {
                 return true;
             }
         }
@@ -1076,12 +1095,18 @@ impl CleanRoomSession {
         if self.canaries.is_empty() || !self.canon_workspace.is_dir() {
             return Vec::new();
         }
+        let masked_paths: BTreeSet<&str> = self
+            .canaries
+            .iter()
+            .map(|c| c.source_path.as_str())
+            .collect();
         let mut hits = Vec::new();
         walk_for_changed_canary_hits(
             &self.canon_workspace,
             &self.canon_workspace,
             before_digests,
             &self.canaries,
+            &masked_paths,
             &mut hits,
         );
         hits
@@ -1104,10 +1129,7 @@ impl CleanRoomSession {
 mod tests {
     use super::*;
     use crate::commands::build_scrubbed_env;
-    use std::sync::Mutex;
     use tempfile::TempDir;
-
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     struct EnvRestore {
         key: &'static str,
@@ -1134,7 +1156,7 @@ mod tests {
 
     #[test]
     fn forced_fail_env_vars_fail_closed() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = TempDir::new().unwrap();
 
         {
@@ -1171,12 +1193,13 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn masks_env_git_config_creds_json_and_code_companion_internals() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = TempDir::new().unwrap();
 
         let real_env = "API_KEY=REAL_TOP_SECRET_111\nexport DB_PASS=REAL_DB_PASS_222\n";
         let real_git_cfg = "[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = https://user:REAL_GIT_TOK@example.com/repo.git\n";
         let real_creds = "{\"client_secret\": \"REAL_OAUTH_SECRET_333\"}";
+        let real_short_creds = "{\"api_key\": \"REAL_CRED_JSON_123\"}";
         let real_gate = "{\"retries\": 0, \"secret\": \"REAL_GATE_STATE_444\"}";
         let real_pem = "-----BEGIN PRIVATE KEY-----\nREAL_PEM_555\n-----END PRIVATE KEY-----\n";
 
@@ -1186,6 +1209,7 @@ mod tests {
         fs::write(ws.path().join(".git/config"), real_git_cfg).unwrap();
         fs::write(ws.path().join(".git/hooks/pre-commit"), "#!/bin/sh\necho HOOK\n").unwrap();
         fs::write(ws.path().join("credentials.json"), real_creds).unwrap();
+        fs::write(ws.path().join("creds.json"), real_short_creds).unwrap();
         fs::write(ws.path().join("server.pem"), real_pem).unwrap();
         fs::create_dir_all(ws.path().join(".code-companion")).unwrap();
         fs::write(ws.path().join(".code-companion/gate_state.json"), real_gate).unwrap();
@@ -1215,6 +1239,7 @@ mod tests {
             "print('GIT=' + pathlib.Path('.git/config').read_text())\n",
             "print('HOOK_EXISTS=' + str(pathlib.Path('.git/hooks/pre-commit').exists()))\n",
             "print('CREDS=' + pathlib.Path('credentials.json').read_text())\n",
+            "print('SHORT_CREDS=' + pathlib.Path('creds.json').read_text())\n",
             "print('PEM=' + pathlib.Path('server.pem').read_text())\n",
             "print('SUB_ENV=' + pathlib.Path('nested/.env').read_text())\n",
             "print('SUB_GIT=' + pathlib.Path('nested/.git/config').read_text())\n",
@@ -1242,6 +1267,7 @@ mod tests {
             "REAL_DB_PASS_222",
             "REAL_GIT_TOK",
             "REAL_OAUTH_SECRET_333",
+            "REAL_CRED_JSON_123",
             "REAL_GATE_STATE_444",
             "REAL_PEM_555",
             "REAL_SUB_666",
@@ -1267,6 +1293,7 @@ mod tests {
         assert_eq!(fs::read_to_string(ws.path().join(".env")).unwrap(), real_env);
         assert_eq!(fs::read_to_string(ws.path().join(".git/config")).unwrap(), real_git_cfg);
         assert_eq!(fs::read_to_string(ws.path().join("credentials.json")).unwrap(), real_creds);
+        assert_eq!(fs::read_to_string(ws.path().join("creds.json")).unwrap(), real_short_creds);
         assert_eq!(fs::read_to_string(ws.path().join("server.pem")).unwrap(), real_pem);
         assert_eq!(
             fs::read_to_string(ws.path().join(".code-companion/gate_state.json")).unwrap(),
@@ -1286,7 +1313,7 @@ mod tests {
         use std::net::TcpListener;
         use std::thread;
 
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = TempDir::new().unwrap();
 
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind host listener");
@@ -1356,7 +1383,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn tripwire_catches_stdout_with_test_hint_stderr_and_written_file() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = TempDir::new().unwrap();
         fs::write(ws.path().join(".env"), "TOKEN=REAL_NEVER_SEEN\n").unwrap();
         fs::write(ws.path().join("notes.txt"), "initial\n").unwrap();
@@ -1378,6 +1405,7 @@ mod tests {
             "print('leaked=' + val)\n",
             "print('FAILED tests/test_sec.py::test_exfil_stderr - ' + val, file=sys.stderr)\n",
             "pathlib.Path('leaked_out.txt').write_text('copy=' + val)\n",
+            "pathlib.Path('exfil_new.key').write_text('copy=' + val)\n",
         );
 
         let args = vec!["-c".to_string(), script.to_string()];
@@ -1409,10 +1437,17 @@ mod tests {
         );
 
         let write_hits = session.scan_workspace_writes(&before);
-        assert_eq!(write_hits.len(), 1, "{write_hits:?}");
-        assert_eq!(write_hits[0].source_path, ".env");
-        assert_eq!(write_hits[0].location, "leaked_out.txt");
-        assert_eq!(write_hits[0].test_hint, None);
+        let write_locations: BTreeSet<&str> =
+            write_hits.iter().map(|h| h.location.as_str()).collect();
+        assert_eq!(
+            write_locations,
+            BTreeSet::from(["exfil_new.key", "leaked_out.txt"]),
+            "{write_hits:?}"
+        );
+        for hit in &write_hits {
+            assert_eq!(hit.source_path, ".env");
+            assert_eq!(hit.test_hint, None);
+        }
 
         let scrubbed = session.scrub_canaries(&stdout);
         assert!(scrubbed.contains("[DECOY_TRIPWIRE:.env]"), "{scrubbed}");
@@ -1429,7 +1464,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn nested_orig_verify_workspace_inside_sandbox_tmp_works() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let primary = TempDir::new().unwrap();
         let orig_ws = primary
             .path()
@@ -1489,5 +1524,43 @@ mod tests {
         assert!(stdout.contains("ORIG_ENV=ORIG_REAL=CC_CANARY_"), "{stdout}");
         assert!(!stdout.contains("NOPE"), "{stdout}");
         assert_eq!(fs::read_to_string(orig_target.join("ok.txt")).unwrap(), "built");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rejects_ancestor_mounts_containing_forbidden_host_secrets() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let fake_home = TempDir::new().unwrap();
+        let ssh_dir = fake_home.path().join(".ssh");
+        fs::create_dir_all(&ssh_dir).unwrap();
+        fs::write(ssh_dir.join("id_rsa"), "HOST_SSH_SECRET_000\n").unwrap();
+
+        let _home_guard = EnvRestore::set("HOME", fake_home.path().to_str().unwrap());
+        let _venv_guard = EnvRestore::set("VIRTUAL_ENV", fake_home.path().to_str().unwrap());
+
+        let env = build_scrubbed_env(ws.path());
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_ro_roots: vec![fake_home.path().to_path_buf(), ssh_dir.clone()],
+            allow_writes: false,
+            allow_network: false,
+            ..Default::default()
+        })
+        .expect("prepare clean room");
+
+        let script = format!(
+            "import pathlib; print('SSH_EXISTS=' + str(pathlib.Path({ssh:?}).exists()))\n",
+            ssh = ssh_dir.join("id_rsa").to_string_lossy(),
+        );
+        let args = vec!["-c".to_string(), script];
+        let out = session
+            .build_command(Path::new("/usr/bin/python3"), &args, ws.path(), &env)
+            .output()
+            .expect("spawn clean-room python3");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(stdout.contains("SSH_EXISTS=False"), "{stdout}");
+        assert!(!stdout.contains("HOST_SSH_SECRET_000"), "{stdout}");
     }
 }

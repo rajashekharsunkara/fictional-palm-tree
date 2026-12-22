@@ -447,11 +447,7 @@ pub fn apply_landlock_sandbox(
 mod tests {
     use super::*;
     use std::fs;
-    use std::sync::Mutex;
     use tempfile::TempDir;
-
-    /// Serializes sandbox tests that temporarily modify process env vars.
-    static SANDBOX_ENV_LOCK: Mutex<()> = Mutex::new(());
 
     struct EnvRestore {
         key: &'static str,
@@ -478,7 +474,7 @@ mod tests {
 
     #[test]
     fn force_landlock_fail_env_fails_closed() {
-        let _lock = SANDBOX_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = TempDir::new().unwrap();
         let _restore = EnvRestore::set("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL", "1");
 
@@ -506,7 +502,7 @@ mod tests {
         use std::os::unix::process::CommandExt;
         use std::process::Command;
 
-        let _lock = SANDBOX_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
         let ws = TempDir::new().unwrap();
         let outside = TempDir::new().unwrap();
@@ -588,7 +584,7 @@ mod tests {
         use std::os::unix::process::CommandExt;
         use std::process::Command;
 
-        let _lock = SANDBOX_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
         let ws = TempDir::new().unwrap();
         let ro_root = TempDir::new().unwrap();

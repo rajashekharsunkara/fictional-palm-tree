@@ -18,7 +18,7 @@
 | **Round 5** | 2026-12-22 | Rust `./code-companion-rs/` | **`94/94`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`** (`clippy 0.1.94`) | Closed all remaining Round 3 polish items: DNS-rebinding IP pinning (`resolve_to_addrs`), headless Chromium `custom_fetch_page(render_js=true)`, workspace-wide clippy |
 | **Round 6** | 2026-12-22 | Docs (`PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, `code-companion-rs/README.md`) | `94/94` unchanged | Zero stale doc links; superseded `PROJECT_DETAILS.md` & `PRODUCT_PLAN_REVISION.md` removed | Consolidated 3 drifting planning docs into 1 Plan of Record + 1 Living Record; closed migration swarm |
 | **Round 7** | 2026-12-22 | Rust `./code-companion-rs/` + root `.git` + docs | **`119/119`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Initialized root git repo; closed all 6 adversarial review findings (5 reproduced stop-gate bypasses + fail-open Landlock) via failing-tests-first workflow |
-| **Round 8** | 2026-12-22 | Rust `./code-companion-rs/` + `action.yml` + docs | **`137/137`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Closed Round 2 security review's 2 new gaps: fail-closed `bwrap` clean room (private network + decoy secret masking + exfiltration tripwire) and `run-tests: auto` Action default with prominent PR banners |
+| **Round 8** | 2026-12-22 | Rust `./code-companion-rs/` + `action.yml` + docs | **`139/139`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Closed Round 2 security review's 2 new gaps: fail-closed `bwrap` clean room (private network + decoy secret masking + exfiltration tripwire) and `run-tests: auto` Action default with prominent PR banners |
 
 ---
 
@@ -322,20 +322,26 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 - **R8-1 (Workspace secret exposure & exfiltration):** Real `.env`, `.git/config`, and credential files remained readable to sandboxed tests/commands -> Masked with random `CC_CANARY_<24-hex>` decoys outside the workspace and guarded by active `stdout`/`stderr`/workspace-write tripwire scanning across `cc-tools`, `cc-verify`, and `cc-cli`.
 - **R8-2 (Host/external network reachability):** Bare Landlock left host loopback ports and external internet reachable -> Isolated by default with `bwrap --unshare-net` (private child loopback still works; opt-in via `--allow-network`).
 - **R8-3 (PR Action default & skipped-check ambiguity):** Defaulting to static checks risked silent misses on tolerance widening while full reruns duplicated CI -> Defaulted `action.yml` to `run-tests: 'auto'` with affected-test scoping, added Ubuntu 24.04 AppArmor setup, and added prominent `SKIPPED`/`auto`/`RAN` banners.
+- **Round 8 adversarial audit follow-up (`d4b2fdc` → follow-up commit):**
+  - **R8-A1 (`creds.json` unmasked):** `protected_secret_filename_reason` missed `creds.json` -> Added `"creds.json"` in `cc-core/src/policy.rs` and delegated `cc-tools/src/protect.rs::is_protected_filename` directly to `cc-core`.
+  - **R8-A2 (Newly created secret-ext file bypassed write tripwire):** `walk_for_changed_canary_hits` skipped all `is_protected_secret_filename` entries (missing newly written `exfil_new.key`) -> Now skips only paths actually decoy-masked in `self.canaries` (and `AGENT_MASK_DIRS`).
+  - **R8-A3 (Ancestor host mount exposed `~/.ssh`):** `is_forbidden_host_secret_path` checked only `path.starts_with(&forbidden)` -> Now also rejects `forbidden.starts_with(path)` so `VIRTUAL_ENV=<home>` or `extra_ro_roots: [<home>]` cannot expose `~/.ssh`/`.aws`/`.gnupg`/`.cargo/credentials*`/`.config/code-companion`.
+  - **R8-A4 (`orig_verify_*` followed symlink aliases to secrets/git):** `copy_dir_filtered` checked only symlink names -> Now inspects canonicalized targets, skips protected trees completely, and writes decoy templates whenever either symlink name or target matches protected paths.
+  - **R8-A5 (MCP `isError: false` on `diagnose_test_failure` tripwire):** `server.rs` wrapped `"Test diagnosis error (pytest): Security Block: ..."` in `ok_text` -> Added `is_security_block_output` returning `blocked_text` (`isError: true`) across `get_diagnostics`, `diagnose_test_failure`, and `inspect_traceback`.
 
 ### Verification Evidence
-- **Git history progression:** `05f0be3` (Round 7 baseline) → `08d2521` (Round 7 hardening) → Round 8 commit (`feat(cleanroom,ci): add bwrap clean room, decoy tripwire, and auto PR test mode`).
+- **Git history progression:** `05f0be3` (Round 7 baseline) → `08d2521` (Round 7 hardening) → `d4b2fdc` (Round 8 initial) → Round 8 audit-hardening commit.
 - **Clippy:** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo clippy --workspace --all-targets --manifest-path code-companion-rs/Cargo.toml -- -D warnings` → **PASS (0 warnings)**.
-- **Workspace tests:** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo test --workspace --manifest-path code-companion-rs/Cargo.toml` → **137 passed, 0 failed**:
-  - `cc-core`: `27/27` (`8` unit + `19` `security_tests`)
+- **Workspace tests:** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo test --workspace --manifest-path code-companion-rs/Cargo.toml` → **139 passed, 0 failed**:
+  - `cc-core`: `28/28` (`9` unit + `19` `security_tests`)
   - `cc-storage`: `17/17`
   - `cc-tools`: `29/29`
-  - `cc-verify`: `37/37`
+  - `cc-verify`: `38/38`
   - `cc-cli`: `27/27` (`2` unit + `5` `integration_tests` + `7` `remediation_tests` + `8` `round7_review_tests` + `5` `round8_cleanroom_tests`)
 - **Release build & cleanup:** `code-companion-rs/target/release/code-companion` built cleanly; temporary `~/.cache/cc-build` removed.
 
 ### Updates Made to `PRODUCT_PLAN.md`
-- Updated companion range (`Rounds 0–8`), repository status & 5-crate map (`137/137` tests), Security Invariant #5 (fail-closed `bwrap` clean room, private network, decoy masking + tripwire, honest trade-offs), Security Invariant #10 (`run-tests: auto`, prominent banners, brand-new weak-test limit), Built & Verified Today CLI/MCP/verify/Action tables + install separation note, and Stage 1/2 roadmap status.
+- Updated companion range (`Rounds 0–8`), repository status & 5-crate map (`139/139` tests), Security Invariant #5 (fail-closed `bwrap` clean room, private network, decoy masking + tripwire, honest trade-offs), Security Invariant #10 (`run-tests: auto`, prominent banners, brand-new weak-test limit), Built & Verified Today CLI/MCP/verify/Action tables + install separation note, and Stage 1/2 roadmap status.
 
 ---
 
