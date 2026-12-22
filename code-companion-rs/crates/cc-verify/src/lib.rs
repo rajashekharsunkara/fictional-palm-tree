@@ -12,15 +12,17 @@ pub use checks::{
     VerificationReport, VerifierEngine, VerifyOptions,
 };
 pub use diff::{
-    collect_git_diff, parse_unified_diff, DiffHunk, DiffLine, DiffLineKind, FileChangeKind,
-    FileDiff, ParsedDiff,
+    collect_git_diff, current_git_head_or_empty_tree, parse_unified_diff, DiffHunk, DiffLine,
+    DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
 };
 pub use format::{format_json, format_markdown, format_report, format_text, ReportFormat};
 pub use hits::{CheckHitStats, CheckHitStore};
 pub use hooks::{
-    evaluate_stop_gate, evaluate_stop_gate_with_options, extract_session_id_from_hook_json,
-    install_hook, reset_gate_state, scan_agent_configs, uninstall_hook, AgentConfigScanReport,
-    AgentKind, DiscoveredHook, GateOutcome, GateState, HookScanFinding, HookScanIssueKind,
+    approve_current_test_changes, ensure_baseline_recorded, evaluate_stop_gate,
+    evaluate_stop_gate_with_options, extract_session_id_from_hook_json, install_hook,
+    record_session_start, reset_gate_state, scan_agent_configs, uninstall_hook,
+    AgentConfigScanReport, AgentKind, ApprovedTestChangeRecord, ApprovedTestChangesManifest,
+    DiscoveredHook, GateOutcome, GateState, HookScanFinding, HookScanIssueKind,
     InstalledHookRecord, InstalledHooksManifest, StopGateDecision, DEFAULT_MAX_RETRIES,
 };
 
@@ -76,35 +78,233 @@ pub(crate) fn resolve_config_dir() -> std::path::PathBuf {
     std::env::temp_dir().join("code-companion-config")
 }
 
-/// Locate a binary on `PATH`, `~/.local/bin`, or `~/.cargo/bin` (no hardcoded usernames).
-pub(crate) fn find_binary(name: &str) -> Option<std::path::PathBuf> {
-    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-    if let Some(path_var) = std::env::var_os("PATH") {
-        dirs.extend(std::env::split_paths(&path_var));
+#[cfg(test)]
+pub(crate) static TEST_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+    use tempfile::TempDir;
+
+    pub struct EnvRestore {
+        key: &'static str,
+        prev: Option<OsString>,
     }
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = std::path::PathBuf::from(home);
-        dirs.push(home.join(".local").join("bin"));
-        dirs.push(home.join(".cargo").join("bin"));
-    }
-    for dir in dirs {
-        let candidate = dir.join(name);
-        if candidate.is_file() && is_executable(&candidate) {
-            return Some(candidate);
+
+    impl EnvRestore {
+        pub fn set(key: &'static str, val: impl AsRef<std::ffi::OsStr>) -> Self {
+            let prev = std::env::var_os(key);
+            std::env::set_var(key, val);
+            Self { key, prev }
         }
     }
-    None
-}
 
-#[cfg(unix)]
-fn is_executable(path: &std::path::Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path)
-        .map(|m| m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            if let Some(ref prev) = self.prev {
+                std::env::set_var(self.key, prev);
+            } else {
+                std::env::remove_var(self.key);
+            }
+        }
+    }
 
-#[cfg(not(unix))]
-fn is_executable(path: &std::path::Path) -> bool {
-    path.is_file()
+    /// Provides a working `pytest` executable outside the workspace and sets `PATH` + `VIRTUAL_ENV`
+    /// while held (caller MUST hold `crate::TEST_ENV_LOCK`).
+    pub struct PytestToolEnv {
+        _dir: TempDir,
+        _path_restore: EnvRestore,
+        _venv_restore: EnvRestore,
+    }
+
+    impl PytestToolEnv {
+        pub fn new() -> Self {
+            let dir = TempDir::new().expect("create pytest helper dir");
+            let venv_root =
+                std::fs::canonicalize(dir.path()).unwrap_or_else(|_| dir.path().to_path_buf());
+            let bin_dir = venv_root.join("bin");
+            std::fs::create_dir_all(&bin_dir).expect("create helper bin dir");
+
+            let pytest_bin = bin_dir.join("pytest");
+            if let Some((py_exe, site_pkgs)) = find_uv_python_with_pytest() {
+                let entry_py = bin_dir.join("_pytest_main.py");
+                let entry_src = format!(
+                    "import os, sys\nos.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'\nsys.path.insert(0, {})\nfrom pytest import console_main\nsys.exit(console_main())\n",
+                    serde_json::to_string(&site_pkgs.to_string_lossy()).unwrap()
+                );
+                std::fs::write(&entry_py, entry_src).expect("write _pytest_main.py");
+                let wrapper = format!(
+                    "#!/bin/sh\nexec '{}' -s '{}' \"$@\"\n",
+                    py_exe.display(),
+                    entry_py.display()
+                );
+                std::fs::write(&pytest_bin, wrapper).expect("write pytest wrapper");
+            } else if ambient_pytest_works() {
+                let wrapper = "#!/bin/sh\nexec pytest \"$@\"\n";
+                std::fs::write(&pytest_bin, wrapper).expect("write ambient pytest wrapper");
+            } else {
+                let fallback = r#"#!/usr/bin/python3
+import importlib.util
+import sys
+import traceback
+from pathlib import Path
+
+def main():
+    cwd = Path.cwd()
+    sys.path.insert(0, str(cwd))
+    test_files = sorted(
+        p for p in cwd.rglob("test_*.py")
+        if ".code-companion" not in p.parts and ".git" not in p.parts
+    )
+    passed = 0
+    failed = []
+    for tf in test_files:
+        rel = tf.relative_to(cwd).as_posix()
+        spec = importlib.util.spec_from_file_location(tf.stem, tf)
+        mod = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(mod)
+        except BaseException as exc:
+            tb = traceback.extract_tb(exc.__traceback__)
+            line = tb[-1].lineno if tb else 1
+            failed.append((rel, "<module>", line, f"{type(exc).__name__}: {exc}"))
+            continue
+        for name, fn in vars(mod).items():
+            if name.startswith("test_") and callable(fn):
+                try:
+                    fn()
+                    passed += 1
+                except BaseException as exc:
+                    tb = traceback.extract_tb(exc.__traceback__)
+                    line = tb[-1].lineno if tb else 1
+                    failed.append((rel, name, line, f"{type(exc).__name__}: {exc}"))
+    for rel, name, line, detail in failed:
+        print(f"___ {name} ___")
+        print(f"{rel}:{line}: in {name}")
+        print(f"E   {detail}")
+    for rel, name, _, detail in failed:
+        print(f"FAILED {rel}::{name} - {detail}")
+    if failed:
+        print(f"{len(failed)} failed, {passed} passed")
+        sys.exit(1)
+    print(f"{passed} passed")
+    sys.exit(0)
+
+if __name__ == "__main__":
+    main()
+"#;
+                std::fs::write(&pytest_bin, fallback).expect("write fallback pytest");
+            }
+
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&pytest_bin, std::fs::Permissions::from_mode(0o755))
+                    .expect("chmod pytest wrapper");
+            }
+
+            let mut paths = vec![bin_dir];
+            if let Some(existing) = std::env::var_os("PATH") {
+                paths.extend(std::env::split_paths(&existing));
+            }
+            let path_env = std::env::join_paths(paths).expect("join PATH");
+            let path_restore = EnvRestore::set("PATH", path_env);
+            let venv_restore = EnvRestore::set("VIRTUAL_ENV", &venv_root);
+
+            Self {
+                _dir: dir,
+                _path_restore: path_restore,
+                _venv_restore: venv_restore,
+            }
+        }
+    }
+
+    fn find_uv_python_with_pytest() -> Option<(PathBuf, PathBuf)> {
+        let home = std::env::var_os("HOME").map(PathBuf::from)?;
+        let uv_py_dir = home.join(".local/share/uv/python");
+        let entries = std::fs::read_dir(&uv_py_dir).ok()?;
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        dirs.reverse();
+
+        for dir in dirs {
+            let name = dir.file_name()?.to_str()?;
+            let rest = name.strip_prefix("cpython-")?;
+            let mut parts = rest.split(['.', '-']);
+            let major = parts.next()?;
+            let minor = parts.next()?;
+            if !major.chars().all(|c| c.is_ascii_digit())
+                || !minor.chars().all(|c| c.is_ascii_digit())
+            {
+                continue;
+            }
+            let py_ver = format!("python{major}.{minor}");
+            let py_exe = dir.join("bin").join(&py_ver);
+            let site_pkgs = home.join(".local/lib").join(&py_ver).join("site-packages");
+            if py_exe.is_file() && site_pkgs.join("pytest/__init__.py").is_file() {
+                return Some((py_exe, site_pkgs));
+            }
+        }
+        None
+    }
+
+    fn ambient_pytest_works() -> bool {
+        Command::new("pytest")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    pub fn init_git_repo(dir: &Path) {
+        let run = |args: &[&str]| {
+            let out = Command::new("git")
+                .args(args)
+                .current_dir(dir)
+                .output()
+                .expect("git available");
+            assert!(
+                out.status.success(),
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        run(&["init"]);
+        run(&["config", "user.name", "Test"]);
+        run(&["config", "user.email", "test@example.com"]);
+    }
+
+    pub fn git_commit_all(dir: &Path, msg: &str) -> String {
+        let add = Command::new("git")
+            .args(["add", "-A"])
+            .current_dir(dir)
+            .output()
+            .expect("git add");
+        assert!(add.status.success());
+        let commit = Command::new("git")
+            .args(["commit", "-m", msg])
+            .current_dir(dir)
+            .output()
+            .expect("git commit");
+        assert!(
+            commit.status.success(),
+            "git commit failed: {}",
+            String::from_utf8_lossy(&commit.stderr)
+        );
+        let head = Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(dir)
+            .output()
+            .expect("git rev-parse HEAD");
+        assert!(head.status.success());
+        String::from_utf8_lossy(&head.stdout).trim().to_string()
+    }
 }

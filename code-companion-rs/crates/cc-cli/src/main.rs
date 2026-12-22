@@ -30,6 +30,7 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
         allow_localhost: args.allow_localhost,
         browser_allow_localhost: !args.no_browser_localhost,
         bound_http_port: None,
+        unsafe_no_sandbox: args.unsafe_no_sandbox,
     };
 
     tracing::info!(
@@ -112,7 +113,16 @@ async fn main() -> anyhow::Result<()> {
             run_tests,
             scope,
             format,
-        }) => run_verify(root, base, pr_body, run_tests, scope, format)?,
+            unsafe_no_sandbox,
+        }) => run_verify(
+            root,
+            base,
+            pr_body,
+            run_tests,
+            scope,
+            format,
+            unsafe_no_sandbox,
+        )?,
         Some(Commands::Hook {
             root,
             max_retries,

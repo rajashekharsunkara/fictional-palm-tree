@@ -6,6 +6,7 @@ description = "Polyglot AST editing, workspace exploration, diagnostics, web res
 
 [dependencies]
 base64 = "0.22"
+cc-core = { path = "../cc-core" }
 futures-util = "0.3"
 globset = "0.4"
 libc = "0.2"

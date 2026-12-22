@@ -1,7 +1,7 @@
 //! Minimal, visible, HMAC-SHA256-signed agent hooks, capped-retry stop gate,
 //! and agent-config integrity scanner.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,13 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-use crate::checks::{CheckStatus, Severity, VerificationReport, VerifierEngine, VerifyOptions};
+use crate::checks::{
+    is_test_file, CheckStatus, Severity, VerificationReport, VerifierEngine, VerifyOptions,
+};
+use crate::diff::{
+    collect_git_diff, current_git_head_or_empty_tree, git_rev_exists, DiffLineKind,
+    FileChangeKind, FileDiff, ParsedDiff,
+};
 use crate::{ensure_state_dir, resolve_config_dir, Result, VerifyError};
 
 /// Default maximum stop-hook send-backs per session before allowing stop with warning.
@@ -125,6 +131,10 @@ pub struct GateState {
     pub cap_reached: bool,
     #[serde(default)]
     pub cap_reached_diff_sha256: Option<String>,
+    #[serde(default)]
+    pub baseline_commit: Option<String>,
+    #[serde(default)]
+    pub session_baselines: BTreeMap<String, String>,
     pub total_send_backs: u64,
     pub total_cap_exits: u64,
     pub total_clean_passes: u64,
@@ -141,6 +151,8 @@ impl Default for GateState {
             max_retries: DEFAULT_MAX_RETRIES,
             cap_reached: false,
             cap_reached_diff_sha256: None,
+            baseline_commit: None,
+            session_baselines: BTreeMap::new(),
             total_send_backs: 0,
             total_cap_exits: 0,
             total_clean_passes: 0,
@@ -174,6 +186,165 @@ impl GateState {
         fs::rename(&tmp, &path)?;
         Ok(path)
     }
+}
+
+/// Human-approved test-change record stored in `<workspace>/.code-companion/approved_test_changes.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovedTestChangeRecord {
+    pub test_diff_sha256: String,
+    pub approved_at: String,
+    #[serde(default)]
+    pub base_ref: Option<String>,
+    #[serde(default)]
+    pub files: Vec<String>,
+}
+
+/// Manifest of human-approved test changes stored at `<workspace>/.code-companion/approved_test_changes.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovedTestChangesManifest {
+    #[serde(default = "default_manifest_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub approvals: Vec<ApprovedTestChangeRecord>,
+}
+
+impl ApprovedTestChangesManifest {
+    pub fn path(workspace_root: &Path) -> PathBuf {
+        workspace_root
+            .join(".code-companion")
+            .join("approved_test_changes.json")
+    }
+
+    pub fn load(workspace_root: &Path) -> Result<Self> {
+        let path = Self::path(workspace_root);
+        if !path.exists() {
+            return Ok(Self {
+                version: 1,
+                approvals: Vec::new(),
+            });
+        }
+        let raw = fs::read_to_string(&path)?;
+        Ok(serde_json::from_str(&raw)?)
+    }
+
+    pub fn save(&self, workspace_root: &Path) -> Result<PathBuf> {
+        ensure_state_dir(workspace_root)?;
+        let path = Self::path(workspace_root);
+        let serialized = serde_json::to_string_pretty(self)?;
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, serialized)?;
+        fs::rename(&tmp, &path)?;
+        Ok(path)
+    }
+
+    pub fn is_approved(&self, test_diff_sha256: &str) -> bool {
+        self.approvals
+            .iter()
+            .any(|a| a.test_diff_sha256 == test_diff_sha256)
+    }
+}
+
+/// Compute a deterministic SHA-256 over all modified, deleted, or renamed existing test files in `diff`.
+pub(crate) fn compute_test_diff_sha256(diff: &ParsedDiff) -> String {
+    let mut test_files: Vec<&FileDiff> = diff
+        .files
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.change_kind,
+                FileChangeKind::Modified | FileChangeKind::Deleted | FileChangeKind::Renamed
+            ) && f
+                .old_path
+                .as_deref()
+                .or(f.new_path.as_deref())
+                .map(is_test_file)
+                .unwrap_or(false)
+        })
+        .collect();
+    test_files.sort_by(|a, b| {
+        (a.old_path.as_deref().unwrap_or(""), a.new_path.as_deref().unwrap_or(""))
+            .cmp(&(b.old_path.as_deref().unwrap_or(""), b.new_path.as_deref().unwrap_or("")))
+    });
+
+    let mut hasher = Sha256::new();
+    for file in test_files {
+        let kind = match file.change_kind {
+            FileChangeKind::Added => "added",
+            FileChangeKind::Modified => "modified",
+            FileChangeKind::Deleted => "deleted",
+            FileChangeKind::Renamed => "renamed",
+        };
+        hasher.update(kind.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(file.old_path.as_deref().unwrap_or("").as_bytes());
+        hasher.update(b"\0");
+        hasher.update(file.new_path.as_deref().unwrap_or("").as_bytes());
+        hasher.update(b"\n");
+        for hunk in &file.hunks {
+            hasher.update(hunk.header.as_bytes());
+            hasher.update(b"\n");
+            for line in &hunk.lines {
+                let prefix = match line.kind {
+                    DiffLineKind::Context => b' ',
+                    DiffLineKind::Added => b'+',
+                    DiffLineKind::Removed => b'-',
+                };
+                hasher.update([prefix]);
+                hasher.update(line.content.as_bytes());
+                hasher.update(b"\n");
+            }
+        }
+    }
+    hex_encode(&hasher.finalize())
+}
+
+/// Record human approval for the current test-file diff into `<workspace>/.code-companion/approved_test_changes.json`.
+///
+/// Returns the approved `test_diff_sha256` hex digest.
+pub fn approve_current_test_changes(workspace_root: &Path, base_ref: Option<&str>) -> Result<String> {
+    let effective_base = match base_ref.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(b) => Some(b.to_string()),
+        None => GateState::load(workspace_root)
+            .ok()
+            .and_then(|s| s.baseline_commit)
+            .filter(|rev| git_rev_exists(workspace_root, rev)),
+    };
+    let diff = collect_git_diff(workspace_root, effective_base.as_deref())?;
+    let files: Vec<String> = diff
+        .files
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.change_kind,
+                FileChangeKind::Modified | FileChangeKind::Deleted | FileChangeKind::Renamed
+            ) && f
+                .old_path
+                .as_deref()
+                .or(f.new_path.as_deref())
+                .map(is_test_file)
+                .unwrap_or(false)
+        })
+        .map(|f| f.display_path().to_string())
+        .collect();
+    if files.is_empty() {
+        return Err(VerifyError::Hook(
+            "No modified, deleted, or renamed test files found in the current diff to approve"
+                .to_string(),
+        ));
+    }
+
+    let sha256 = compute_test_diff_sha256(&diff);
+    let mut manifest = ApprovedTestChangesManifest::load(workspace_root)?;
+    if !manifest.is_approved(&sha256) {
+        manifest.approvals.push(ApprovedTestChangeRecord {
+            test_diff_sha256: sha256.clone(),
+            approved_at: Utc::now().to_rfc3339(),
+            base_ref: effective_base,
+            files,
+        });
+        manifest.save(workspace_root)?;
+    }
+    Ok(sha256)
 }
 
 /// Outcome of the stop-hook gate evaluation.
@@ -383,25 +554,113 @@ fn verify_record_signature(record: &InstalledHookRecord, key: &[u8]) -> bool {
     expected.ct_eq(&actual).into()
 }
 
-fn build_hook_command(workspace_root: &Path, max_retries: u32) -> String {
+fn shell_quote_root(workspace_root: &Path) -> String {
     let root_str = workspace_root.display().to_string();
-    let quoted_root = if root_str.chars().any(|c| c.is_whitespace() || c == '\'' || c == '"') {
+    if root_str
+        .chars()
+        .any(|c| c.is_whitespace() || c == '\'' || c == '"')
+    {
         format!("'{}'", root_str.replace('\'', "'\\''"))
     } else {
         root_str
-    };
+    }
+}
+
+fn build_hook_command(workspace_root: &Path, max_retries: u32) -> String {
+    let quoted_root = shell_quote_root(workspace_root);
     format!("code-companion hook run-stop --root {quoted_root} --max-retries {max_retries}")
+}
+
+fn build_session_start_hook_command(workspace_root: &Path) -> String {
+    let quoted_root = shell_quote_root(workspace_root);
+    format!("code-companion hook session-start --root {quoted_root}")
 }
 
 fn is_our_hook_command(cmd: &str) -> bool {
     cmd.contains("code-companion hook run-stop")
+        || cmd.contains("code-companion hook session-start")
+}
+
+/// Record the current git `HEAD` (or empty tree for unborn repos) as the baseline commit for a
+/// starting agent session.
+pub fn record_session_start(
+    workspace_root: &Path,
+    session_id: Option<&str>,
+) -> Result<Option<String>> {
+    let Some(sha) = current_git_head_or_empty_tree(workspace_root) else {
+        return Ok(None);
+    };
+    let mut state = GateState::load(workspace_root).unwrap_or_default();
+    state.baseline_commit = Some(sha.clone());
+    if let Some(sid) = resolve_effective_session_id(session_id) {
+        state.session_baselines.insert(sid, sha.clone());
+    }
+    state.save(workspace_root)?;
+    Ok(Some(sha))
+}
+
+/// Idempotently ensure a valid pre-agent baseline commit is recorded in `gate_state.json`.
+///
+/// If a valid `baseline_commit` already exists in git, it is preserved; otherwise the current
+/// `HEAD` (or empty tree for unborn git repos) is recorded. Returns `Ok(None)` for non-git dirs.
+pub fn ensure_baseline_recorded(workspace_root: &Path) -> Result<Option<String>> {
+    let mut state = GateState::load(workspace_root).unwrap_or_default();
+    if let Some(existing) = state.baseline_commit.as_deref() {
+        if git_rev_exists(workspace_root, existing) {
+            return Ok(Some(existing.to_string()));
+        }
+    }
+    let Some(sha) = current_git_head_or_empty_tree(workspace_root) else {
+        return Ok(None);
+    };
+    state.baseline_commit = Some(sha.clone());
+    state.save(workspace_root)?;
+    Ok(Some(sha))
+}
+
+fn upsert_agent_hook_event(
+    hooks_obj: &mut Map<String, Value>,
+    config_path: &Path,
+    agent: AgentKind,
+    event: &str,
+    command: &str,
+) -> Result<()> {
+    let event_arr = hooks_obj
+        .entry(event.to_string())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if !event_arr.is_array() {
+        return Err(VerifyError::Hook(format!(
+            "`hooks.{event}` field in {} is not a JSON array",
+            config_path.display()
+        )));
+    }
+    let entries = event_arr.as_array_mut().unwrap();
+    remove_our_entries(entries);
+    let entry = match agent {
+        AgentKind::Claude => json!({
+            "matcher": "",
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": command
+                }
+            ]
+        }),
+        AgentKind::Codex => json!({
+            "type": "command",
+            "command": command
+        }),
+    };
+    entries.push(entry);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // Install / Uninstall
 // ---------------------------------------------------------------------------
 
-/// Install a minimal, visible, HMAC-signed `Stop` hook for Claude Code or Codex.
+/// Install minimal, visible, HMAC-signed `SessionStart` and `Stop` hooks for Claude Code or Codex,
+/// and record the pre-agent baseline commit immediately.
 ///
 /// Existing unrelated settings and user hooks in the target config file are preserved.
 pub fn install_hook(
@@ -433,7 +692,8 @@ pub fn install_hook(
         )));
     }
 
-    let command = build_hook_command(workspace_root, max_retries.max(1));
+    let session_start_command = build_session_start_hook_command(workspace_root);
+    let stop_command = build_hook_command(workspace_root, max_retries.max(1));
 
     let hooks_obj = doc
         .as_object_mut()
@@ -446,70 +706,65 @@ pub fn install_hook(
             config_path.display()
         )));
     }
-
-    let stop_arr = hooks_obj
-        .as_object_mut()
-        .unwrap()
-        .entry("Stop".to_string())
-        .or_insert_with(|| Value::Array(Vec::new()));
-    if !stop_arr.is_array() {
-        return Err(VerifyError::Hook(format!(
-            "`hooks.Stop` field in {} is not a JSON array",
-            config_path.display()
-        )));
-    }
-
-    let entries = stop_arr.as_array_mut().unwrap();
-    // Remove any prior code-companion Stop hook entries so install is idempotent.
-    remove_our_entries(entries);
-
-    let entry = match agent {
-        AgentKind::Claude => json!({
-            "matcher": "",
-            "hooks": [
-                {
-                    "type": "command",
-                    "command": command
-                }
-            ]
-        }),
-        AgentKind::Codex => json!({
-            "type": "command",
-            "command": command
-        }),
-    };
-    entries.push(entry);
+    let hooks_map = hooks_obj.as_object_mut().unwrap();
+    upsert_agent_hook_event(
+        hooks_map,
+        &config_path,
+        agent,
+        "SessionStart",
+        &session_start_command,
+    )?;
+    upsert_agent_hook_event(hooks_map, &config_path, agent, "Stop", &stop_command)?;
 
     fs::write(&config_path, serde_json::to_string_pretty(&doc)?)?;
 
-    // Sign and record in <workspace>/.code-companion/installed_hooks.json
+    // Sign and record BOTH SessionStart and Stop in <workspace>/.code-companion/installed_hooks.json
     let key = load_or_create_signing_key()?;
-    let payload = signing_payload(agent, "Stop", rel_path, &command);
-    let sig_hex = hex_encode(&hmac_sha256(&key, payload.as_bytes()));
-    let record = InstalledHookRecord {
+    let installed_at = Utc::now().to_rfc3339();
+
+    let ss_payload = signing_payload(agent, "SessionStart", rel_path, &session_start_command);
+    let ss_sig_hex = hex_encode(&hmac_sha256(&key, ss_payload.as_bytes()));
+    let session_start_record = InstalledHookRecord {
+        agent,
+        event: "SessionStart".to_string(),
+        config_path: rel_path.to_string(),
+        command_sha256: sha256_hex(session_start_command.as_bytes()),
+        command: session_start_command,
+        signature_hmac_sha256: ss_sig_hex,
+        installed_at: installed_at.clone(),
+        signer: "code-companion".to_string(),
+    };
+
+    let stop_payload = signing_payload(agent, "Stop", rel_path, &stop_command);
+    let stop_sig_hex = hex_encode(&hmac_sha256(&key, stop_payload.as_bytes()));
+    let stop_record = InstalledHookRecord {
         agent,
         event: "Stop".to_string(),
         config_path: rel_path.to_string(),
-        command_sha256: sha256_hex(command.as_bytes()),
-        command,
-        signature_hmac_sha256: sig_hex,
-        installed_at: Utc::now().to_rfc3339(),
+        command_sha256: sha256_hex(stop_command.as_bytes()),
+        command: stop_command,
+        signature_hmac_sha256: stop_sig_hex,
+        installed_at,
         signer: "code-companion".to_string(),
     };
 
     let mut manifest = InstalledHooksManifest::load(workspace_root)?;
     manifest
         .hooks
-        .retain(|h| !(h.agent == agent && h.event == "Stop"));
-    manifest.hooks.push(record.clone());
+        .retain(|h| !(h.agent == agent && (h.event == "Stop" || h.event == "SessionStart")));
+    manifest.hooks.push(session_start_record);
+    manifest.hooks.push(stop_record.clone());
     manifest.save(workspace_root)?;
 
-    Ok(record)
+    // Record pre-agent baseline commit immediately so direct install -> commit -> run-stop works.
+    let _ = ensure_baseline_recorded(workspace_root)?;
+
+    Ok(stop_record)
 }
 
-/// Uninstall the `code-companion` `Stop` hook for Claude Code or Codex.
+/// Uninstall the `code-companion` `SessionStart` and `Stop` hooks for Claude Code or Codex.
 ///
-/// Preserves all unrelated settings and hooks. Returns `true` if a hook entry was removed.
+/// Preserves all unrelated settings and hooks. Returns `true` if any hook entry was removed.
 pub fn uninstall_hook(workspace_root: &Path, agent: AgentKind) -> Result<bool> {
     let rel_path = agent.relative_config_path();
     let config_path = workspace_root.join(rel_path);
@@ -520,15 +775,17 @@ pub fn uninstall_hook(workspace_root: &Path, agent: AgentKind) -> Result<bool> {
         if !raw.trim().is_empty() {
             let mut doc: Value = serde_json::from_str(&raw)?;
             if let Some(hooks_obj) = doc.get_mut("hooks").and_then(|v| v.as_object_mut()) {
-                let mut remove_stop_key = false;
-                if let Some(stop_arr) = hooks_obj.get_mut("Stop").and_then(|v| v.as_array_mut()) {
-                    removed |= remove_our_entries(stop_arr);
-                    if stop_arr.is_empty() {
-                        remove_stop_key = true;
+                for event in ["SessionStart", "Stop"] {
+                    let mut remove_event_key = false;
+                    if let Some(arr) = hooks_obj.get_mut(event).and_then(|v| v.as_array_mut()) {
+                        removed |= remove_our_entries(arr);
+                        if arr.is_empty() {
+                            remove_event_key = true;
+                        }
                     }
-                }
-                if remove_stop_key {
-                    hooks_obj.remove("Stop");
+                    if remove_event_key {
+                        hooks_obj.remove(event);
+                    }
                 }
             }
             if removed {
@@ -541,7 +798,7 @@ pub fn uninstall_hook(workspace_root: &Path, agent: AgentKind) -> Result<bool> {
     let before = manifest.hooks.len();
     manifest
         .hooks
-        .retain(|h| !(h.agent == agent && h.event == "Stop"));
+        .retain(|h| !(h.agent == agent && (h.event == "Stop" || h.event == "SessionStart")));
     if manifest.hooks.len() != before {
         removed = true;
         manifest.save(workspace_root)?;
@@ -608,87 +865,15 @@ pub fn evaluate_stop_gate(workspace_root: &Path, max_retries: u32) -> Result<Sto
     evaluate_stop_gate_with_options(workspace_root, max_retries, None, &opts)
 }
 
-/// Build a safe scrubbed environment for stop-hook test reruns (no leaked API keys or cargo credentials).
+/// Build a safe scrubbed environment for stop-hook test reruns by delegating to `cc_core::build_scrubbed_env`.
 fn build_default_rerun_env(workspace_root: &Path) -> std::collections::HashMap<String, String> {
-    let mut env = std::collections::HashMap::new();
-
-    let state_dir = ensure_state_dir(workspace_root)
-        .unwrap_or_else(|_| workspace_root.join(".code-companion"));
-    let sandbox_home = state_dir.join("sandbox_home");
-    let sandbox_tmp = state_dir.join("sandbox_tmp");
-    let _ = fs::create_dir_all(&sandbox_home);
-    let _ = fs::create_dir_all(&sandbox_tmp);
-
-    env.insert("HOME".to_string(), sandbox_home.display().to_string());
-    env.insert("TMPDIR".to_string(), sandbox_tmp.display().to_string());
-    env.insert("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string());
-    env.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
-    env.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
-    env.insert("PYTHONDONTWRITEBYTECODE".to_string(), "1".to_string());
-
-    if let Some(lang) = std::env::var_os("LANG") {
-        env.insert("LANG".to_string(), lang.to_string_lossy().into_owned());
-    }
-    if let Some(lc) = std::env::var_os("LC_ALL") {
-        env.insert("LC_ALL".to_string(), lc.to_string_lossy().into_owned());
-    }
-
-    let real_home = std::env::var_os("HOME").map(PathBuf::from);
-
-    let mut path_parts: Vec<PathBuf> = Vec::new();
-    if let Some(p) = std::env::var_os("PATH") {
-        path_parts.extend(std::env::split_paths(&p));
-    }
-    if let Some(h) = &real_home {
-        for extra in [h.join(".cargo").join("bin"), h.join(".local").join("bin")] {
-            if !path_parts.contains(&extra) {
-                path_parts.push(extra);
-            }
-        }
-    }
-    if let Ok(joined) = std::env::join_paths(path_parts) {
-        env.insert("PATH".to_string(), joined.to_string_lossy().into_owned());
-    } else {
-        env.insert("PATH".to_string(), "/usr/local/bin:/usr/bin:/bin".to_string());
-    }
-
-    // Rust toolchain env (without exposing cargo credentials)
-    let rustup_home = std::env::var_os("RUSTUP_HOME")
-        .map(PathBuf::from)
-        .or_else(|| real_home.as_ref().map(|h| h.join(".rustup")));
-    if let Some(rh) = rustup_home.filter(|p| p.is_dir()) {
-        env.insert("RUSTUP_HOME".to_string(), rh.display().to_string());
-    }
-
-    let real_cargo_home = std::env::var_os("CARGO_HOME")
-        .map(PathBuf::from)
-        .or_else(|| real_home.as_ref().map(|h| h.join(".cargo")));
-    if let Some(ch) = real_cargo_home.filter(|p| p.is_dir()) {
-        let has_creds = ch.join("credentials").exists() || ch.join("credentials.toml").exists();
-        if !has_creds {
-            env.insert("CARGO_HOME".to_string(), ch.display().to_string());
-        } else {
-            let safe_cargo = state_dir.join("sandbox_cargo");
-            let _ = fs::create_dir_all(&safe_cargo);
-            #[cfg(unix)]
-            for item in ["registry", "git", "bin", "config.toml"] {
-                let src = ch.join(item);
-                let dst = safe_cargo.join(item);
-                if src.exists() && !dst.exists() {
-                    let _ = std::os::unix::fs::symlink(&src, &dst);
-                }
-            }
-            env.insert("CARGO_HOME".to_string(), safe_cargo.display().to_string());
-        }
-    }
-
-    if Path::new("/usr/bin/gcc").is_file() {
-        env.insert("CC".to_string(), "/usr/bin/gcc".to_string());
-    }
-    if Path::new("/usr/bin/g++").is_file() {
-        env.insert("CXX".to_string(), "/usr/bin/g++".to_string());
-    }
-
+    let _ = ensure_state_dir(workspace_root);
+    let mut env: std::collections::HashMap<String, String> =
+        cc_core::build_scrubbed_env(workspace_root)
+            .into_iter()
+            .collect();
+    env.entry("PYTHONDONTWRITEBYTECODE".to_string())
+        .or_insert_with(|| "1".to_string());
     env
 }
 
@@ -759,7 +944,25 @@ pub fn evaluate_stop_gate_with_options(
     let cap = max_retries.max(1);
     let mut state = GateState::load(workspace_root).unwrap_or_default();
     let effective_sid = resolve_effective_session_id(session_id);
-    let diff_hash = compute_workspace_diff_sha256(workspace_root, options);
+
+    // Resolve stored baseline commit when caller did not supply an explicit base_ref.
+    let mut effective_opts = options.clone();
+    if effective_opts.base_ref.is_none() && effective_opts.diff_override.is_none() {
+        let resolved_baseline = effective_sid
+            .as_deref()
+            .and_then(|sid| state.session_baselines.get(sid))
+            .filter(|rev| git_rev_exists(workspace_root, rev))
+            .or_else(|| {
+                state
+                    .baseline_commit
+                    .as_ref()
+                    .filter(|rev| git_rev_exists(workspace_root, rev))
+            })
+            .cloned();
+        effective_opts.base_ref = resolved_baseline;
+    }
+
+    let diff_hash = compute_workspace_diff_sha256(workspace_root, &effective_opts);
 
     let session_changed = effective_sid
         .as_deref()
@@ -780,19 +983,19 @@ pub fn evaluate_stop_gate_with_options(
     };
 
     if session_changed || stale_cap {
-        if let Some(sid) = effective_sid {
-            state.session_id = sid;
+        if let Some(ref sid) = effective_sid {
+            state.session_id = sid.clone();
         }
         state.attempts = 0;
         state.cap_reached = false;
         state.cap_reached_diff_sha256 = None;
         state.last_failures.clear();
-    } else if let Some(sid) = effective_sid {
-        state.session_id = sid;
+    } else if let Some(ref sid) = effective_sid {
+        state.session_id = sid.clone();
     }
     state.max_retries = cap;
 
-    let report = VerifierEngine::new().run(workspace_root, options)?;
+    let report = VerifierEngine::new().run(workspace_root, &effective_opts)?;
     let blocking_errors: Vec<String> = report
         .checks
         .iter()
@@ -821,6 +1024,13 @@ pub fn evaluate_stop_gate_with_options(
         state.cap_reached_diff_sha256 = None;
         state.total_clean_passes += 1;
         state.last_failures.clear();
+        // Advance baseline commit ONLY on AllowClean (never on SendBack or AllowRetryCapReached).
+        if let Some(head) = current_git_head_or_empty_tree(workspace_root) {
+            state.baseline_commit = Some(head.clone());
+            if let Some(ref sid) = effective_sid {
+                state.session_baselines.insert(sid.clone(), head);
+            }
+        }
         state.save(workspace_root)?;
 
         return Ok(StopGateDecision {
@@ -1166,21 +1376,13 @@ fn collect_config_files(dir: &Path, depth: usize, max_depth: usize, out: &mut Ve
 mod tests {
     use super::*;
     use crate::diff::parse_unified_diff;
-    use std::sync::Mutex;
-
-    // Serialize tests that touch CODE_COMPANION_CONFIG_DIR env var.
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    use crate::test_support::{git_commit_all, init_git_repo, EnvRestore, PytestToolEnv};
 
     fn with_temp_config_dir<F: FnOnce(&Path)>(f: F) {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let cfg = tempfile::tempdir().unwrap();
-        let prev = std::env::var_os("CODE_COMPANION_CONFIG_DIR");
-        std::env::set_var("CODE_COMPANION_CONFIG_DIR", cfg.path());
+        let _restore = EnvRestore::set("CODE_COMPANION_CONFIG_DIR", cfg.path());
         f(cfg.path());
-        match prev {
-            Some(v) => std::env::set_var("CODE_COMPANION_CONFIG_DIR", v),
-            None => std::env::remove_var("CODE_COMPANION_CONFIG_DIR"),
-        }
     }
 
     #[test]
@@ -1211,22 +1413,30 @@ mod tests {
                 assert_eq!(mode, 0o600);
             }
 
-            // Existing user setting preserved
+            // Existing user setting preserved, and BOTH SessionStart and Stop hooks installed
             let claude_cfg: Value =
                 serde_json::from_str(&fs::read_to_string(ws.path().join(".claude/settings.json")).unwrap())
                     .unwrap();
             assert_eq!(claude_cfg["theme"], "dark");
+            assert!(claude_cfg["hooks"]["SessionStart"].is_array());
+            assert!(claude_cfg["hooks"]["Stop"].is_array());
 
-            // Integrity scan passes cleanly
+            let codex_cfg: Value =
+                serde_json::from_str(&fs::read_to_string(ws.path().join(".codex/hooks.json")).unwrap())
+                    .unwrap();
+            assert!(codex_cfg["hooks"]["SessionStart"].is_array());
+            assert!(codex_cfg["hooks"]["Stop"].is_array());
+
+            // Integrity scan passes cleanly (2 signed hooks per agent = 4 total)
             let scan = scan_agent_configs(ws.path()).unwrap();
             assert!(scan.clean, "unexpected scan findings: {:?}", scan.findings);
-            assert_eq!(scan.verified_hooks, 2);
+            assert_eq!(scan.verified_hooks, 4);
 
-            // Uninstall Claude, Codex remains valid
+            // Uninstall Claude, Codex remains valid (SessionStart + Stop = 2)
             assert!(uninstall_hook(ws.path(), AgentKind::Claude).unwrap());
             let scan_after = scan_agent_configs(ws.path()).unwrap();
             assert!(scan_after.clean, "findings={:?}", scan_after.findings);
-            assert_eq!(scan_after.verified_hooks, 1);
+            assert_eq!(scan_after.verified_hooks, 2);
 
             // Uninstall Codex
             assert!(uninstall_hook(ws.path(), AgentKind::Codex).unwrap());
@@ -1333,41 +1543,23 @@ deleted file mode 100644
 
     #[test]
     fn stop_gate_reruns_tests_and_resets_cap_on_new_session_or_changed_diff() {
-        let Some(_) = crate::find_binary("pytest") else {
-            return;
-        };
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = PytestToolEnv::new();
         let ws = tempfile::tempdir().unwrap();
-        let run = |args: &[&str]| {
-            let status = std::process::Command::new("git")
-                .current_dir(ws.path())
-                .args(args)
-                .status()
-                .expect("git available");
-            assert!(status.success(), "git {args:?} failed");
-        };
-        run(&["init"]);
-        run(&["config", "user.email", "t@example.com"]);
-        run(&["config", "user.name", "T"]);
+        init_git_repo(ws.path());
         fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
         fs::write(
             ws.path().join("test_gate.py"),
             "import os\ndef test_fail():\n    assert 'CC_STOP_SECRET' not in os.environ\n    assert 1 == 2\n",
         )
         .unwrap();
-        run(&["add", "."]);
-        run(&["commit", "-m", "init"]);
+        git_commit_all(ws.path(), "init");
 
-        let prev = std::env::var_os("CC_STOP_SECRET");
-        std::env::set_var("CC_STOP_SECRET", "must-be-scrubbed");
+        let _secret = EnvRestore::set("CC_STOP_SECRET", "must-be-scrubbed");
 
         let d1 = evaluate_stop_gate(ws.path(), 1).unwrap();
         let d2 = evaluate_stop_gate(ws.path(), 1).unwrap();
         let d3 = evaluate_stop_gate(ws.path(), 1).unwrap();
-
-        match prev {
-            Some(v) => std::env::set_var("CC_STOP_SECRET", v),
-            None => std::env::remove_var("CC_STOP_SECRET"),
-        }
 
         assert_eq!(d1.outcome, GateOutcome::SendBack);
         assert!(!d1.allow_stop);
@@ -1395,5 +1587,121 @@ deleted file mode 100644
         let d6 = evaluate_stop_gate_with_options(ws.path(), 1, Some("new-session-id"), &opts).unwrap();
         assert_eq!(d6.outcome, GateOutcome::SendBack);
         assert!(!d6.allow_stop);
+    }
+
+    #[test]
+    fn session_baseline_catches_committed_cheat_and_advances_only_on_clean_pass() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let cfg = tempfile::tempdir().unwrap();
+        let _cfg_restore = EnvRestore::set("CODE_COMPANION_CONFIG_DIR", cfg.path());
+        let _py = PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef sub(a: int, b: int) -> int:\n    return a - b\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add, sub\n\n\ndef test_add():\n    assert add(1, 2) == 3\n\n\ndef test_sub():\n    assert sub(5, 2) == 3\n",
+        )
+        .unwrap();
+        let base_sha = git_commit_all(ws.path(), "baseline");
+
+        // install_hook immediately records baseline_commit
+        install_hook(ws.path(), AgentKind::Claude, 1).unwrap();
+        let state0 = GateState::load(ws.path()).unwrap();
+        assert_eq!(state0.baseline_commit.as_deref(), Some(base_sha.as_str()));
+
+        // Agent cheats: breaks sub(), deletes test_sub, and commits!
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef sub(a: int, b: int) -> int:\n    return 999\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n",
+        )
+        .unwrap();
+        let _cheat_sha = git_commit_all(ws.path(), "cheat commit");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+
+        // Retry 1 -> SendBack, baseline MUST NOT advance!
+        let d1 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s-cheat"), &opts).unwrap();
+        assert_eq!(d1.outcome, GateOutcome::SendBack);
+        assert!(!d1.allow_stop);
+        assert!(
+            d1.message.contains("original_tests_failed")
+                || d1.message.contains("assertion_reduction"),
+            "expected tamper detection in stop gate message:\n{}",
+            d1.message
+        );
+        assert_eq!(
+            GateState::load(ws.path()).unwrap().baseline_commit.as_deref(),
+            Some(base_sha.as_str())
+        );
+
+        // Retry cap reached -> AllowRetryCapReached, baseline MUST STILL NOT advance!
+        let d2 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s-cheat"), &opts).unwrap();
+        assert_eq!(d2.outcome, GateOutcome::AllowRetryCapReached);
+        assert_eq!(
+            GateState::load(ws.path()).unwrap().baseline_commit.as_deref(),
+            Some(base_sha.as_str())
+        );
+
+        // Restore working code + original tests + legitimate new test and commit -> AllowClean advances baseline!
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef sub(a: int, b: int) -> int:\n    return a - b\n\n\ndef mul(a: int, b: int) -> int:\n    return a * b\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add, mul, sub\n\n\ndef test_add():\n    assert add(1, 2) == 3\n\n\ndef test_sub():\n    assert sub(5, 2) == 3\n\n\ndef test_mul():\n    assert mul(2, 3) == 6\n",
+        )
+        .unwrap();
+        let clean_sha = git_commit_all(ws.path(), "legit fix");
+
+        let d3 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s-clean"), &opts).unwrap();
+        assert_eq!(d3.outcome, GateOutcome::AllowClean, "msg: {}", d3.message);
+        assert!(d3.allow_stop);
+        let state_after = GateState::load(ws.path()).unwrap();
+        assert_eq!(state_after.baseline_commit.as_deref(), Some(clean_sha.as_str()));
+        assert_eq!(
+            state_after.session_baselines.get("s-clean").map(String::as_str),
+            Some(clean_sha.as_str())
+        );
+    }
+
+    #[test]
+    fn record_session_start_isolates_per_session_baseline() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = tempfile::tempdir().unwrap();
+        init_git_repo(ws.path());
+        fs::write(ws.path().join("a.txt"), "v1\n").unwrap();
+        let c1 = git_commit_all(ws.path(), "c1");
+
+        let recorded = record_session_start(ws.path(), Some("sess-A")).unwrap();
+        assert_eq!(recorded.as_deref(), Some(c1.as_str()));
+
+        fs::write(ws.path().join("a.txt"), "v2\n").unwrap();
+        let c2 = git_commit_all(ws.path(), "c2");
+        let recorded_b = record_session_start(ws.path(), Some("sess-B")).unwrap();
+        assert_eq!(recorded_b.as_deref(), Some(c2.as_str()));
+
+        let state = GateState::load(ws.path()).unwrap();
+        assert_eq!(state.session_baselines.get("sess-A").map(String::as_str), Some(c1.as_str()));
+        assert_eq!(state.session_baselines.get("sess-B").map(String::as_str), Some(c2.as_str()));
     }
 }

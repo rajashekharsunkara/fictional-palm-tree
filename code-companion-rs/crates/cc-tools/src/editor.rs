@@ -9,7 +9,6 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use crate::ast_engine::{find_symbol_span, validate_syntax};
-use crate::protect::build_minimal_safe_env;
 
 /// Maximum in-memory undo snapshots retained per file.
 pub const MAX_UNDO_SNAPSHOTS: usize = 20;
@@ -279,22 +278,53 @@ pub(crate) fn display_path(workspace_root: &Path, target: &Path) -> String {
 }
 
 /// Run a fast isolated `ruff check --isolated --no-fix --output-format=concise`
-/// on Python edits if `ruff` is installed, using a cleared minimal safe environment.
+/// on Python edits if `ruff` is installed in a trusted system/toolchain directory,
+/// confined inside a read-only Landlock sandbox and scrubbed environment.
 pub fn get_linter_feedback(workspace_root: &Path, target_path: &Path) -> String {
     if target_path.extension().and_then(|e| e.to_str()) != Some("py") {
         return String::new();
     }
-    let Some(ruff_bin) = find_binary_in_path("ruff") else {
+    let Ok(policy) = cc_core::WorkspacePolicy::new(workspace_root) else {
         return String::new();
     };
+    let Ok(ruff_bin) = cc_core::resolve_trusted_command_binary("ruff", &policy) else {
+        return String::new();
+    };
+    let sandbox = match cc_core::PreparedLandlockSandbox::prepare(workspace_root, &[], false) {
+        Ok(s) => s,
+        Err(e) => {
+            return format!(
+                "\n[Linter Status]: Security Block: Landlock sandbox unavailable ({e}); refusing to run ruff unsandboxed."
+            );
+        }
+    };
+
     let mut cmd = Command::new(ruff_bin);
     cmd.args(["check", "--isolated", "--no-fix", "--output-format=concise"])
         .arg(target_path)
         .current_dir(workspace_root)
         .env_clear();
-    for (k, v) in build_minimal_safe_env(workspace_root, false) {
+    for (k, v) in cc_core::build_scrubbed_env(workspace_root) {
         cmd.env(k, v);
     }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                sandbox.apply()
+            });
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = sandbox;
+    }
+
     let output = cmd.output();
 
     match output {
@@ -887,6 +917,7 @@ mod tests {
 
     #[test]
     fn replace_content_three_stages_and_ambiguity() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().unwrap();
         let file = dir.path().join("demo.py");
         fs::write(
@@ -934,6 +965,7 @@ mod tests {
 
     #[test]
     fn replace_symbol_polyglot() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().unwrap();
         let undo = UndoHistory::new();
 

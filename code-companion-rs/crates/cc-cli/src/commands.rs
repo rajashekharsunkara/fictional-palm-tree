@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::{IsTerminal, Read};
+use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 
 use anyhow::{anyhow, Context};
@@ -7,19 +7,41 @@ use cc_core::{build_scrubbed_env, find_binary, TokenManager};
 use cc_storage::{ensure_state_dir, ActivityLedger, CheckpointManager};
 use cc_tools::browser::find_chromium_binary;
 use cc_verify::{
-    evaluate_stop_gate_with_options, extract_session_id_from_hook_json, format_report,
-    install_hook, scan_agent_configs, uninstall_hook, GateOutcome, ReportFormat, VerifierEngine,
-    VerifyOptions,
+    approve_current_test_changes, evaluate_stop_gate_with_options,
+    extract_session_id_from_hook_json, format_report, install_hook, record_session_start,
+    scan_agent_configs, uninstall_hook, GateOutcome, ReportFormat, VerifierEngine, VerifyOptions,
 };
 
 use crate::cli::{CheckpointAction, HookAction, HookAgentArg, OutputFormatArg, TokenAction};
 
 pub fn resolve_workspace_root(opt: Option<PathBuf>) -> anyhow::Result<PathBuf> {
-    let raw = match opt {
+    let raw = match opt.filter(|p| !p.as_os_str().is_empty()) {
         Some(p) => p,
-        None => std::env::current_dir().context("Failed to determine current directory")?,
+        None => match std::env::var_os("ZED_WORKSPACE_ROOT").filter(|v| !v.is_empty()) {
+            Some(zed_root) => PathBuf::from(zed_root),
+            None => std::env::current_dir().context("Failed to determine current directory")?,
+        },
     };
     Ok(std::fs::canonicalize(&raw).unwrap_or(raw))
+}
+
+fn resolve_hook_session_id(session_id: Option<String>) -> Option<String> {
+    match session_id {
+        Some(s) if !s.trim().is_empty() => Some(s),
+        _ => {
+            let stdin = std::io::stdin();
+            if !stdin.is_terminal() {
+                let mut buf = String::new();
+                if stdin.lock().read_to_string(&mut buf).is_ok() && !buf.trim().is_empty() {
+                    extract_session_id_from_hook_json(&buf)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+    }
 }
 
 pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
@@ -249,6 +271,7 @@ pub fn run_verify(
     run_tests: bool,
     scope: Vec<String>,
     format: OutputFormatArg,
+    unsafe_no_sandbox: bool,
 ) -> anyhow::Result<i32> {
     let workspace = resolve_workspace_root(root)?;
     let mut opts = VerifyOptions::new();
@@ -256,6 +279,7 @@ pub fn run_verify(
     opts.pr_body = pr_body;
     opts.run_tests = run_tests;
     opts.scope_paths = scope;
+    opts.allow_unsandboxed = unsafe_no_sandbox;
     if run_tests {
         let scrubbed: HashMap<String, String> =
             build_scrubbed_env(&workspace).into_iter().collect();
@@ -277,7 +301,7 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
         HookAction::Install { agent } => {
             let record = install_hook(&workspace, agent.into(), max_retries)?;
             println!(
-                "Installed signed Stop hook for {:?} at {} (command: '{}', sha256: {})",
+                "Installed signed SessionStart and Stop hooks for {:?} at {} (stop command: '{}', sha256: {})",
                 record.agent,
                 record.config_path,
                 record.command,
@@ -292,35 +316,36 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
                 HookAgentArg::Codex => "codex",
             };
             if removed {
-                println!("Uninstalled managed Stop hook for {label}.");
+                println!("Uninstalled managed SessionStart and Stop hooks for {label}.");
             } else {
-                println!("No managed Stop hook found for {label}.");
+                println!("No managed hooks found for {label}.");
+            }
+            Ok(0)
+        }
+        HookAction::SessionStart { session_id } => {
+            let effective_session_id = resolve_hook_session_id(session_id);
+            match record_session_start(&workspace, effective_session_id.as_deref())? {
+                Some(sha) => {
+                    println!("Recorded session-start baseline commit {sha}.");
+                }
+                None => {
+                    println!("No git repository detected; session-start baseline not recorded.");
+                }
             }
             Ok(0)
         }
         HookAction::RunStop {
             no_run_tests,
             session_id,
+            base,
+            unsafe_no_sandbox,
         } => {
-            let effective_session_id = match session_id {
-                Some(s) if !s.trim().is_empty() => Some(s),
-                _ => {
-                    let stdin = std::io::stdin();
-                    if !stdin.is_terminal() {
-                        let mut buf = String::new();
-                        if stdin.lock().read_to_string(&mut buf).is_ok() && !buf.trim().is_empty() {
-                            extract_session_id_from_hook_json(&buf)
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                }
-            };
+            let effective_session_id = resolve_hook_session_id(session_id);
 
             let mut opts = VerifyOptions::new();
+            opts.base_ref = base;
             opts.run_tests = !no_run_tests;
+            opts.allow_unsandboxed = unsafe_no_sandbox;
             if opts.run_tests {
                 let scrubbed: HashMap<String, String> =
                     build_scrubbed_env(&workspace).into_iter().collect();
@@ -347,6 +372,35 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
                     Ok(0)
                 }
             }
+        }
+        HookAction::ApproveTests { base } => {
+            let stdin = std::io::stdin();
+            if !stdin.is_terminal() {
+                eprintln!(
+                    "Refusing to approve test changes: an interactive terminal (TTY) is required so automated agents cannot self-approve test modifications."
+                );
+                return Ok(1);
+            }
+            println!(
+                "You are about to approve the current test-file changes in {}.",
+                workspace.display()
+            );
+            if let Some(ref b) = base {
+                println!("Base ref: {b}");
+            }
+            print!("Type 'yes' to confirm approval: ");
+            std::io::stdout().flush()?;
+
+            let mut input = String::new();
+            stdin.read_line(&mut input)?;
+            if input.trim() != "yes" {
+                eprintln!("Approval cancelled: confirmation did not match 'yes'.");
+                return Ok(1);
+            }
+
+            let sha = approve_current_test_changes(&workspace, base.as_deref())?;
+            println!("Approved current test-file changes (test_diff_sha256: {sha}).");
+            Ok(0)
         }
         HookAction::Scan => {
             let report = scan_agent_configs(&workspace)?;

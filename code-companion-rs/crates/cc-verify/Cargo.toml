@@ -6,6 +6,7 @@ license = "MIT"
 description = "Verification checks pack, report card formatter, signed agent hooks, and capped-retry stop gate for Code Companion."
 
 [dependencies]
+cc-core = { path = "../cc-core" }
 chrono = { version = "0.4", features = ["serde"] }
 rand = "0.8"
 regex = "1"

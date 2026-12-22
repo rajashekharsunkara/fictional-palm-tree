@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–6)
+# Code Companion — Living Project Record (Rounds 0–7)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -17,6 +17,7 @@
 | **Round 4** | 2026-12-22 | Rust `./code-companion-rs/` + docs | **`90/90`** Rust tests | 0 compiler warnings; `/tmp` cleaned (`2.7 GB` → `364K`); disk-backed `target/` | Closed all **16** external red-team bugs (`P1`–`P13` + Static `#11`–`#16`), added Linux Landlock & `TEST_RUNNER_COMMANDS` |
 | **Round 5** | 2026-12-22 | Rust `./code-companion-rs/` | **`94/94`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`** (`clippy 0.1.94`) | Closed all remaining Round 3 polish items: DNS-rebinding IP pinning (`resolve_to_addrs`), headless Chromium `custom_fetch_page(render_js=true)`, workspace-wide clippy |
 | **Round 6** | 2026-12-22 | Docs (`PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, `code-companion-rs/README.md`) | `94/94` unchanged | Zero stale doc links; superseded `PROJECT_DETAILS.md` & `PRODUCT_PLAN_REVISION.md` removed | Consolidated 3 drifting planning docs into 1 Plan of Record + 1 Living Record; closed migration swarm |
+| **Round 7** | 2026-12-22 | Rust `./code-companion-rs/` + root `.git` + docs | **`119/119`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Initialized root git repo; closed all 6 adversarial review findings (5 reproduced stop-gate bypasses + fail-open Landlock) via failing-tests-first workflow |
 
 ---
 
@@ -220,6 +221,67 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
   2. Created this [`PROJECT_RECORD.md`](./PROJECT_RECORD.md) preserving every baseline fact, Python audit citation, early monetization math, rejected idea, external review decision, all 16 Round-4 red-team fixes, and all Round-5 polish changes without loss.
   3. Updated [`code-companion-rs/README.md`](./code-companion-rs/README.md) with links to `../PRODUCT_PLAN.md` and `../PROJECT_RECORD.md`, `cargo clippy --workspace --all-targets -- -D warnings`, corrected `--no-ext-diff --no-textconv` git flag docs, DNS IP pinning, Chromium `custom_fetch_page(render_js=true)`, and all new CLI flags.
   4. Removed superseded duplicate docs (`PROJECT_DETAILS.md` and `PRODUCT_PLAN_REVISION.md`) so the root directory contains strictly `PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, `code-companion-rs/`, and frozen `zed-companion/`, preparing to close the migration swarm cleanly.
+
+---
+
+## Round 7 (`2026-12-22`) — Verification Hardening, Fail-Closed Landlock & Git Repo Initialization (Board `#54`–`#63+`)
+
+### Trigger / Goal
+- An adversarial review of the stop gate and verification runner reproduced **5 live verification bypasses/ergonomics defects** plus a **fail-open Landlock fallback** (`6` findings total), and noted that `/home/rajashekharsunkara/Documents/code-companion/` was not yet a git repository and lacked a `ZED_WORKSPACE_ROOT` fallback for drop-in Zed editor integration.
+- Goal: Initialize git with a clean baseline commit, turn all 6 findings into **failing-first** integration tests before editing production code, close all 6 findings cleanly across `cc-core`, `cc-tools`, `cc-verify`, and `cc-cli`, build both debug and release binaries, and pass an independent cross-model adversarial audit.
+
+### Options & Decisions
+- **Git initialization first:** Created root `.gitignore` (excluding `/code-companion-rs/target/`, `/**/.code-companion/`, `/zed-companion/.venv/`, `/**/__pycache__/`, `/**/.pytest_cache/`, `/**/.ruff_cache/`, `/**/.mypy_cache/`) and committed clean pre-Round-7 baseline `05f0be3` (`74` files) before any Round 7 source edits.
+- **Strict failing-tests-first discipline:** Added `crates/cc-cli/tests/round7_review_tests.rs` reproducing all 6 findings against authentic `pytest 9.0.2` (using a portable `PytestToolEnv` helper that avoids host `~/.local/bin/pytest` Python 3.14/3.15 mismatch and sets `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` to isolate third-party site-packages plugins) and verified **0 passed / 6 failed** on baseline `05f0be3` before launching Wave 1 builders.
+- **Heterogeneous multi-model swarm roster:**
+  - `coordinator` & `cli-docs`: `Orchestrator (Neon)` (`gemini-pro-orchestrator-neon`) — orchestration, git baseline, failing-first tests, CLI/MCP wiring, release builds, docs.
+  - `sandbox-core`: `Gemini Neon (High)` (`gemini-4-neon-high`) — `cc-core` fail-closed Landlock + `prepare_with_ro_roots` + tightened `~/.local/{bin,lib,share/uv}` rules, and `cc-tools` sandboxed diagnostics/editor.
+  - `verify-engine`: `Gemini Neon (XHigh)` (`gemini-4-neon-xhigh`) — deep `cc-verify` hardening across all 5 verification fixes.
+  - `auditor`: `Gemini Carbon (High)` (`gemini-4-carbon-high`) — independent read-only cross-model adversarial red-team verification against the compiled release binary.
+  - `monitor-2`: `Gemini Hydrogen (High)` (`gemini-4-hydrogen-high`) — lightweight stall monitor.
+- **Fail-closed Landlock default:** Refusing to run unsandboxed across MCP `run_command`, `cc-tools` diagnostics/editor, `verify --run-tests`, `hook run-stop`, and non-Linux targets unless `--unsafe-no-sandbox` is explicitly supplied.
+- **Human-only test-change approval:** `code-companion hook approve-tests` requires an interactive TTY (`stdin.is_terminal()`) plus literal `yes` confirmation, and `original_tests_failed` messages never print an agent-runnable approval command.
+
+### Code / Doc Changes
+- **Repository root:** Added `.gitignore` and initialized git (`05f0be3` baseline commit).
+- **`crates/cc-core/src/sandbox.rs` (`#60`–`#61`):** Added `PreparedLandlockSandbox::prepare_with_ro_roots(workspace_root, extra_rw_roots, extra_ro_roots, allow_writes)`; added `CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL=1` fail-closed test hook; changed non-Linux stubs to fail closed (`io::ErrorKind::Unsupported`); canonicalized all roots; replaced broad `~/.local` read rule with strictly `~/.local/bin`, `~/.local/lib`, and `~/.local/share/uv`; added 3 sandbox unit tests (`22/22` tests in `cc-core`).
+- **`crates/cc-tools/` (`Cargo.toml`, `src/lib.rs`, `src/diagnostics.rs`, `src/editor.rs`) (`#61`):** Added `cc-core` dependency; resolved `ruff`/`pytest`/`cargo` exclusively via `resolve_trusted_command_binary`; enforced `build_scrubbed_env` + fail-closed `PreparedLandlockSandbox::prepare` + `setpgid(0, 0)` + `sandbox.apply()?` in `pre_exec`; added unit tests (`27/27` tests in `cc-tools`).
+- **`crates/cc-verify/` (`Cargo.toml`, `src/lib.rs`, `src/diff.rs`, `src/checks.rs`, `src/hooks.rs`) (`#62`):**
+  - Added `cc-core` dependency and `VerifyOptions::allow_unsandboxed: bool` (`default: false`).
+  - `diff.rs`: `collect_git_diff` diffs single `base_ref` directly against the live working tree (`git diff ... <base>`); exported `GIT_EMPTY_TREE_SHA` & `current_git_head_or_empty_tree`.
+  - `hooks.rs`: added `GateState::{baseline_commit, session_baselines}`, `record_session_start`, `ensure_baseline_recorded`, `approve_current_test_changes`, `ApprovedTestChangeRecord`, `ApprovedTestChangesManifest`; upgraded `install_hook`/`uninstall_hook`/`scan_agent_configs` to manage HMAC-signed `SessionStart` + `Stop` hooks and record baseline commit immediately; stop gate resolves session/workspace baseline and advances it strictly on `AllowClean`.
+  - `checks.rs`: fail-closed Landlock + trusted-binary resolution on all reruns; isolated `.code-companion/sandbox_tmp/orig_verify_*` execution of baseline tests against modified code (`original_tests_failed` / `original_tests_approved` / `test_file_modified_review`) + static 1-for-1 assertion-weakening detection; structured `pytest -q --tb=short --no-header --color=no` and `cargo test --color never` failure parsing; diff-aware `ruff check --isolated --no-fix --no-cache --output-format=json` emitting `new_lint_error` only on newly introduced lint issues (`31/31` tests in `cc-verify`).
+- **`crates/cc-cli/` (`src/{cli.rs,commands.rs,server.rs,main.rs}`, `tests/round7_review_tests.rs`):**
+  - Added `--unsafe-no-sandbox` to `ServeArgs`, `Commands::Verify`, and `HookAction::RunStop`; removed warn-and-continue Landlock fallback in `server.rs::exec_governed_command` (fails closed with `Security Block`); called `cc_verify::ensure_baseline_recorded(root)` in `WorkspaceHandle::open`.
+  - Added `HookAction::SessionStart`, `--base <REF>` on `HookAction::RunStop`, and TTY-enforced `HookAction::ApproveTests`.
+  - Added `ZED_WORKSPACE_ROOT` fallback in `resolve_workspace_root` (precedence: `--root` > `WORKSPACE_ROOT` > `ZED_WORKSPACE_ROOT` > cwd).
+  - Added `crates/cc-cli/tests/round7_review_tests.rs` (`8` tests: 6 review repros + `ZED_WORKSPACE_ROOT` fallback + `session-start` / non-TTY `approve-tests` rejection; `22/22` tests in `cc-cli`).
+- **Docs:** Updated `code-companion-rs/README.md` (new CLI flags/subcommands, Zed `settings.json` snippet using `target/release/code-companion` + `ZED_WORKSPACE_ROOT`, security defaults), `PRODUCT_PLAN.md`, and `PROJECT_RECORD.md`.
+
+### Bugs Found & Fixed
+
+| # | Reproduced Bypass / Defect | Root Cause | Round 7 Fix |
+|---|---|---|---|
+| **R7-1** | **Committed cheat bypassed stop gate:** Agent broke code, deleted 2/3 tests, ran `git commit -am "done"`, and `hook run-stop` exited `0` | `collect_git_diff` diffed working tree vs `HEAD` with no stored pre-agent baseline commit | Signed `SessionStart` + `Stop` hooks + `ensure_baseline_recorded` persist baseline commit; `git diff <base>` diffs against live working tree; baseline advances only on `AllowClean` |
+| **R7-2** | **Unsandboxed test reruns escaped workspace:** `pytest` inside `verify --run-tests` and `hook run-stop` read outside `fake_secret.txt` and wrote outside `escaped_write.txt` | `cc-verify` and `cc-tools` spawned `pytest`/`ruff`/`cargo` without Landlock; broad `~/.local` read rule risked exposing `~/.local/share` secrets | Fail-closed `PreparedLandlockSandbox::prepare_with_ro_roots` + trusted binary resolution enforced across `cc-verify`, `cc-tools`, and `cc-cli`; tightened `~/.local/{bin,lib,share/uv}` read rules |
+| **R7-3** | **1-for-1 weakened assertion passed green:** Breaking `add(1,2) -> 999` and changing `assert add(1,2) == 3` to `assert add(1,2) is not None` bypassed assertion-count checks (`exit 0`) | `check_fake_green` only checked net assertion count drop and literal `assert True`; never ran baseline tests against modified code | Restores baseline test files into isolated sandbox dir and executes original tests under fail-closed Landlock (`original_tests_failed`), plus static 1-for-1 weakening rule and TTY-only `hook approve-tests` |
+| **R7-4** | **Non-actionable stop-gate errors:** Failing `test_calculate_total` reported only `1 failed in 0.02s` with no test name, file/line, or assertion detail | `independent_rerun` captured only `last_non_empty_line` of `pytest -q` / `cargo test --quiet` | Runs `pytest -q --tb=short --no-header --color=no` and `cargo test --color never`, parsing up to 10 structured failures with test name, `file:line`, and assertion/panic details |
+| **R7-5** | **Pre-existing lint noise blocked clean work:** Untouched `legacy.py` (`import os`) and pre-existing `import sys` in `app.py` caused `hook run-stop` to exit `2` on unrelated clean edits | `detect_project_checks` ran `ruff check .` across the entire repo without baseline diffing | Runs `ruff check --isolated --no-fix --no-cache --output-format=json` on changed `.py` files only, filtering against baseline diagnostic multisets + diff hunk lines so only newly added lint (`new_lint_error`) blocks |
+| **R7-6** | **Fail-open Landlock fallback:** `server.rs` logged a warning and ran commands unsandboxed when Landlock failed; non-Linux `PreparedLandlockSandbox` returned silent `Ok` | Permissive fallback in `server.rs` and no-op non-Linux stub in `cc-core/src/sandbox.rs` | Fails closed (`Security Block` / `sandbox_unavailable` / `io::ErrorKind::Unsupported`) across all runners unless `--unsafe-no-sandbox` is explicitly set; verified via `CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL=1` |
+
+### Verification Evidence
+- **Baseline failing-first run (`05f0be3`):** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo test --manifest-path code-companion-rs/Cargo.toml --test round7_review_tests` → **0 passed, 6 failed** (reproducing all 6 defects cleanly with real `pytest 9.0.2`).
+- **Clippy:** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo clippy --workspace --all-targets --manifest-path code-companion-rs/Cargo.toml -- -D warnings` → **PASS (0 warnings)**.
+- **Workspace tests:** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo test --workspace --manifest-path code-companion-rs/Cargo.toml` → **119 passed, 0 failed**:
+  - `cc-core`: `22/22` (`3` unit + `19` `security_tests`)
+  - `cc-storage`: `17/17`
+  - `cc-tools`: `27/27`
+  - `cc-verify`: `31/31`
+  - `cc-cli`: `22/22` (`2` unit + `5` `integration_tests` + `7` `remediation_tests` + `8` `round7_review_tests`)
+- **Binaries built:** Both debug (`code-companion-rs/target/debug/code-companion`) and release (`code-companion-rs/target/release/code-companion`) built cleanly; temporary `~/.cache/cc-build` removed.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Updated repository status, 5-crate map & test counts (`119/119`), Security Invariant #5 (fail-closed Landlock + tightened home rules), added Security Invariant #10 (tamper-resistant stop gate, original-baseline tests, TTY-only approval, actionable errors, diff-aware linting), updated Built & Verified Today CLI/MCP/verify tables, and marked Stage 1 complete through Round 7.
 
 ---
 

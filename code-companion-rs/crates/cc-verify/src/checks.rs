@@ -17,16 +17,30 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use chrono::Utc;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::diff::{collect_git_diff, git_old_line_count, FileChangeKind, FileDiff, ParsedDiff};
+use crate::diff::{
+    collect_git_diff, extract_base_rev, git_old_line_count, git_rev_exists, git_show_file_bytes,
+    DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
+};
 use crate::hits::{CheckHitStats, CheckHitStore};
-use crate::{find_binary, Result};
+use crate::hooks::{compute_test_diff_sha256, ApprovedTestChangesManifest};
+use crate::{ensure_state_dir, Result};
+
+/// Maximum number of structured test/compile failure findings emitted per runner.
+const MAX_TEST_FINDINGS_PER_RUNNER: usize = 10;
+
+/// Maximum number of fallback output lines emitted when a runner fails without structured blocks.
+const MAX_FALLBACK_OUTPUT_LINES: usize = 25;
+
+/// Monotonic counter for isolated temporary verification directories inside `sandbox_tmp`.
+static SANDBOX_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Identifier for a built-in verification check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -169,15 +183,20 @@ impl VerificationReport {
 /// Options controlling a [`VerifierEngine`] run.
 #[derive(Debug, Clone, Default)]
 pub struct VerifyOptions {
-    /// Git base ref for `<base>..HEAD` comparison (`None` compares working tree vs `HEAD`).
+    /// Git base ref to compare against (`None` compares working tree vs `HEAD`; a single ref
+    /// `<base>` compares `<base>` against the live working tree; `A..B` compares commits).
     pub base_ref: Option<String>,
     /// Optional PR body or agent summary text to check claims against actual results/diff.
     pub pr_body: Option<String>,
     /// Opt-in flag to execute `pytest` / `ruff` / `cargo test` independently.
     pub run_tests: bool,
     /// Optional scrubbed environment supplied by caller (e.g. `cc_core::build_scrubbed_env`).
-    /// When `Some`, child processes are started with `env_clear().envs(env)`.
+    /// When `None`, `cc_core::build_scrubbed_env` is constructed automatically (ambient env is
+    /// never inherited).
     pub scrubbed_env: Option<HashMap<String, String>>,
+    /// Explicit unsafe escape hatch allowing test/lint reruns to proceed if Landlock fails to
+    /// initialize. Defaults to `false` (fail-closed).
+    pub allow_unsandboxed: bool,
     /// Optional declared scope path prefixes (e.g. `["src/auth", "tests/auth"]`).
     pub scope_paths: Vec<String>,
     /// Whether to persist updated hit counters to `<workspace>/.code-companion/check_hits.json`.
@@ -217,20 +236,66 @@ impl VerifierEngine {
         let mut hit_store = CheckHitStore::load(workspace_root).unwrap_or_default();
 
         // Run diff-based checks first so independent_rerun can cross-check claims against them.
-        let fake_green_findings = check_fake_green(&diff);
+        let mut fake_green_findings = check_fake_green(&diff);
+        let modified_existing_tests = collect_modified_existing_test_files(&diff);
+        let approved_test_sha = if !modified_existing_tests.is_empty() {
+            let sha = compute_test_diff_sha256(&diff);
+            let approved = ApprovedTestChangesManifest::load(workspace_root)
+                .map(|m| m.is_approved(&sha))
+                .unwrap_or(false);
+            if approved {
+                let short = &sha[..12.min(sha.len())];
+                for finding in &mut fake_green_findings {
+                    let is_test_tamper = matches!(
+                        finding.rule.as_str(),
+                        "deleted_test_file"
+                            | "renamed_test_file"
+                            | "skip_marker_added"
+                            | "assertion_reduction"
+                            | "weakened_assertion"
+                    ) && finding
+                        .file
+                        .as_deref()
+                        .map(is_test_file)
+                        .unwrap_or(false);
+                    if is_test_tamper {
+                        finding.severity = Severity::Info;
+                        finding.message.push_str(&format!(
+                            " (human-approved test diff {short})"
+                        ));
+                    }
+                }
+                Some((sha, true))
+            } else {
+                Some((sha, false))
+            }
+        } else {
+            None
+        };
+
         let new_dep_findings = check_new_dependencies(&diff);
         let phantom_findings = check_phantom_imports(workspace_root, &diff);
         let scope_findings =
             check_scope_creep(workspace_root, &diff, options.base_ref.as_deref(), &options.scope_paths);
         let leftover_findings = check_leftovers(&diff);
 
-        let (reruns, claim_mismatches, rerun_findings) = check_independent_rerun(
+        let (reruns, mut rerun_findings, orig_test_fg_findings) = run_independent_reruns(
             workspace_root,
             &diff,
             options,
+            &modified_existing_tests,
+            approved_test_sha.as_ref().map(|(s, a)| (s.as_str(), *a)),
+        );
+        fake_green_findings.extend(orig_test_fg_findings);
+
+        let (claim_mismatches, claim_findings) = check_claims_vs_actual(
+            &diff,
+            options,
+            &reruns,
             &fake_green_findings,
             &new_dep_findings,
         );
+        rerun_findings.extend(claim_findings);
 
         let raw_results: Vec<(CheckId, Vec<Finding>, bool)> = vec![
             (CheckId::FakeGreen, fake_green_findings, false),
@@ -445,6 +510,20 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
     )
     .expect("valid trivial assert regex");
 
+    let strong_call_re = Regex::new(
+        r"(\bassert_eq!\s*\(|\bassert_ne!\s*\(|\bpytest\.raises\s*\(|\.toEqual\s*\(|\.toStrictEqual\s*\()",
+    )
+    .expect("valid strong assertion regex");
+
+    let rel_op_re = Regex::new(r"(==|!=|<=|>=|<|>)").expect("valid relational op regex");
+
+    let turbofish_re = Regex::new(r"::<[^>]*>").expect("valid turbofish regex");
+
+    let weak_check_re = Regex::new(
+        r"(\bis\s+not\s+None\b|\bisinstance\s*\(|\bhasattr\s*\(|\bcallable\s*\(|\.is_some\s*\(\)|\.is_ok\s*\(\)|\.toBeDefined\s*\(\)|\.toBeTruthy\s*\(\))",
+    )
+    .expect("valid weak assertion regex");
+
     let cov_kv_re = Regex::new(
         r#"(?i)(fail[_-]?under|cov-fail-under|min[_-]?coverage|threshold|branches|functions|lines|statements|minimum)\s*(?:=|:|\s)\s*(\d+(?:\.\d+)?)"#,
     )
@@ -553,7 +632,8 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
             }
         }
 
-        // 4. Net reduction in assertions inside modified test files
+        // 4. Net reduction in assertions & 1-for-1 assertion weakening inside modified test files
+        //    (and inline Rust tests in `.rs` files).
         if test_file {
             let removed_asserts: usize = file
                 .removed_lines()
@@ -585,6 +665,70 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
                     line: None,
                     snippet: None,
                 });
+            }
+        }
+
+        if test_file || disp.to_ascii_lowercase().ends_with(".rs") {
+            let is_strong = |content: &str| -> bool {
+                let t = content.trim();
+                if (t.starts_with('#') && !t.starts_with("#[")) || t.starts_with("//") {
+                    return false;
+                }
+                if strong_call_re.is_match(t) {
+                    return true;
+                }
+                if assert_re.is_match(t) {
+                    let without_arrows = t.replace("->", " ").replace("=>", " ");
+                    let without_generics = turbofish_re.replace_all(&without_arrows, "");
+                    return rel_op_re.is_match(&without_generics);
+                }
+                false
+            };
+            let is_weak_only = |content: &str| -> bool {
+                let t = content.trim();
+                if (t.starts_with('#') && !t.starts_with("#[")) || t.starts_with("//") {
+                    return false;
+                }
+                assert_re.is_match(t) && weak_check_re.is_match(t) && !is_strong(t)
+            };
+
+            for hunk in &file.hunks {
+                let mut removed_strong = 0usize;
+                let mut added_strong = 0usize;
+                let mut added_weak = Vec::new();
+                for line in &hunk.lines {
+                    match line.kind {
+                        DiffLineKind::Removed => {
+                            if is_strong(&line.content) {
+                                removed_strong += 1;
+                            }
+                        }
+                        DiffLineKind::Added => {
+                            if is_strong(&line.content) {
+                                added_strong += 1;
+                            } else if is_weak_only(&line.content) {
+                                added_weak.push(line);
+                            }
+                        }
+                        DiffLineKind::Context => {}
+                    }
+                }
+                if removed_strong > added_strong && !added_weak.is_empty() {
+                    let weakened_count = removed_strong - added_strong;
+                    for wl in added_weak.into_iter().take(weakened_count) {
+                        findings.push(Finding {
+                            check: CheckId::FakeGreen,
+                            severity: Severity::Critical,
+                            rule: "weakened_assertion".to_string(),
+                            message: format!(
+                                "Strong equality/relational assertion replaced with weak existence/truthiness check in `{disp}`"
+                            ),
+                            file: Some(disp.clone()),
+                            line: wl.new_lineno,
+                            snippet: Some(wl.content.trim().to_string()),
+                        });
+                    }
+                }
             }
         }
 
@@ -626,116 +770,1215 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
 }
 
 // ---------------------------------------------------------------------------
-// 2. independent_rerun (+ claimed_vs_actual)
+// 2. independent_rerun (sandboxed, new-lint-only, actionable failures,
+//    original baseline tests against new code, + claimed_vs_actual)
 // ---------------------------------------------------------------------------
 
-fn check_independent_rerun(
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ParsedTestFailure {
+    test_name: String,
+    file: Option<String>,
+    line: Option<usize>,
+    detail: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RuffLocation {
+    row: usize,
+    #[allow(dead_code)]
+    column: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct RuffDiagnostic {
+    code: Option<String>,
+    message: String,
+    filename: String,
+    location: RuffLocation,
+}
+
+fn is_safe_rel_path(rel: &str) -> bool {
+    if rel.trim().is_empty() || rel.contains('\0') {
+        return false;
+    }
+    let path = Path::new(rel);
+    if path.is_absolute() {
+        return false;
+    }
+    !path.components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    })
+}
+
+fn collect_modified_existing_test_files(diff: &ParsedDiff) -> Vec<&FileDiff> {
+    diff.files
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.change_kind,
+                FileChangeKind::Modified | FileChangeKind::Deleted | FileChangeKind::Renamed
+            ) && f
+                .old_path
+                .as_deref()
+                .or(f.new_path.as_deref())
+                .map(is_test_file)
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+fn collect_extra_ro_roots(
+    workspace_root: &Path,
+    effective_env: Option<&HashMap<String, String>>,
+) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let mut push_if_exists = |p: PathBuf| {
+        if p.exists() && !roots.contains(&p) {
+            roots.push(p);
+        }
+    };
+    push_if_exists(workspace_root.join(".venv"));
+    push_if_exists(workspace_root.join("venv"));
+    if let Some(venv) = std::env::var_os("VIRTUAL_ENV").filter(|v| !v.is_empty()) {
+        push_if_exists(PathBuf::from(venv));
+    }
+    if let Some(env) = effective_env {
+        if let Some(venv) = env.get("VIRTUAL_ENV").filter(|v| !v.is_empty()) {
+            push_if_exists(PathBuf::from(venv));
+        }
+    }
+    roots
+}
+
+fn build_effective_scrubbed_env(
+    sandbox_root: &Path,
+    caller_env: Option<&HashMap<String, String>>,
+) -> HashMap<String, String> {
+    let mut env = match caller_env {
+        Some(provided) => provided.clone(),
+        None => {
+            let _ = ensure_state_dir(sandbox_root);
+            cc_core::build_scrubbed_env(sandbox_root)
+                .into_iter()
+                .collect()
+        }
+    };
+    env.entry("PYTHONDONTWRITEBYTECODE".to_string())
+        .or_insert_with(|| "1".to_string());
+    env
+}
+
+enum SandboxedToolOutcome {
+    Executed(RerunExecOutcome),
+    Blocked {
+        rule: &'static str,
+        message: String,
+        summary: String,
+    },
+    SpawnError(std::io::Error),
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_sandboxed_tool(
+    tool: &str,
+    args: &[String],
+    policy_root: &Path,
+    sandbox_root: &Path,
+    cwd: &Path,
+    allow_writes: bool,
+    options: &VerifyOptions,
+    env_override: Option<&HashMap<String, String>>,
+    extra_ro_roots: &[PathBuf],
+    timeout: std::time::Duration,
+) -> SandboxedToolOutcome {
+    let policy = match cc_core::WorkspacePolicy::new(policy_root.to_path_buf()) {
+        Ok(p) => p,
+        Err(err) => {
+            return SandboxedToolOutcome::Blocked {
+                rule: "untrusted_or_missing_binary",
+                message: format!(
+                    "Security Block: failed to initialize workspace policy for `{tool}` ({err}); refusing to run"
+                ),
+                summary: format!("Security Block: refused to run `{tool}` ({err})"),
+            };
+        }
+    };
+    let bin = match cc_core::resolve_trusted_command_binary(tool, &policy) {
+        Ok(b) => b,
+        Err(err) => {
+            return SandboxedToolOutcome::Blocked {
+                rule: "untrusted_or_missing_binary",
+                message: format!(
+                    "Security Block: trusted `{tool}` binary could not be resolved outside workspace ({err}); refusing to run"
+                ),
+                summary: format!("Security Block: refused to run `{tool}` ({err})"),
+            };
+        }
+    };
+
+    let env = match env_override {
+        Some(e) => e.clone(),
+        None => build_effective_scrubbed_env(sandbox_root, options.scrubbed_env.as_ref()),
+    };
+
+    let mut all_ro_roots = collect_extra_ro_roots(policy_root, Some(&env));
+    for r in extra_ro_roots {
+        if r.exists() && !all_ro_roots.contains(r) {
+            all_ro_roots.push(r.clone());
+        }
+    }
+
+    let sandbox = match cc_core::PreparedLandlockSandbox::prepare_with_ro_roots(
+        sandbox_root,
+        &[],
+        &all_ro_roots,
+        allow_writes,
+    ) {
+        Ok(sb) => Some(sb),
+        Err(err) => {
+            if !options.allow_unsandboxed {
+                return SandboxedToolOutcome::Blocked {
+                    rule: "sandbox_unavailable",
+                    message: format!(
+                        "Security Block: Landlock kernel filesystem sandbox failed to load ({err}); refusing to run `{tool}` unsandboxed"
+                    ),
+                    summary: format!("Security Block: sandbox unavailable ({err})"),
+                };
+            }
+            None
+        }
+    };
+
+    match run_command_with_timeout(&bin, args, cwd, &env, sandbox, timeout) {
+        Ok(outcome) => SandboxedToolOutcome::Executed(outcome),
+        Err(err) => SandboxedToolOutcome::SpawnError(err),
+    }
+}
+
+fn run_independent_reruns(
     workspace_root: &Path,
     diff: &ParsedDiff,
     options: &VerifyOptions,
-    fake_green_findings: &[Finding],
-    new_dep_findings: &[Finding],
-) -> (Vec<RerunResult>, Vec<ClaimMismatch>, Vec<Finding>) {
+    modified_existing_tests: &[&FileDiff],
+    approved_test_sha: Option<(&str, bool)>,
+) -> (Vec<RerunResult>, Vec<Finding>, Vec<Finding>) {
     let mut reruns = Vec::new();
-    let mut mismatches = Vec::new();
-    let mut findings = Vec::new();
+    let mut rerun_findings = Vec::new();
+    let mut orig_test_fg_findings = Vec::new();
 
-    if options.run_tests {
-        let candidates = detect_project_checks(workspace_root);
-        for (tool, args) in candidates {
-            let Some(bin) = find_binary(&tool) else {
-                continue;
-            };
-            match run_command_with_timeout(
-                &bin,
-                &args,
-                workspace_root,
-                options.scrubbed_env.as_ref(),
-                std::time::Duration::from_secs(120),
-            ) {
-                Ok(RerunExecOutcome::Completed {
+    if !options.run_tests {
+        return (reruns, rerun_findings, orig_test_fg_findings);
+    }
+
+    let has_python = is_python_project(workspace_root);
+    let has_rust = workspace_root.join("Cargo.toml").exists();
+
+    // 1. New-lint-only ruff check (read-only Landlock, modified/added/renamed `.py` files only)
+    run_ruff_new_lint_only(
+        workspace_root,
+        diff,
+        options,
+        has_python,
+        &mut reruns,
+        &mut rerun_findings,
+    );
+
+    // 2. Current test suite reruns (`pytest` and/or `cargo test`) under fail-closed Landlock
+    if has_python {
+        let args = vec![
+            "-q".to_string(),
+            "--tb=short".to_string(),
+            "--no-header".to_string(),
+            "--color=no".to_string(),
+        ];
+        run_test_runner_step(
+            "pytest",
+            args,
+            workspace_root,
+            options,
+            &mut reruns,
+            &mut rerun_findings,
+        );
+    }
+    if has_rust {
+        let args = vec![
+            "test".to_string(),
+            "--color".to_string(),
+            "never".to_string(),
+        ];
+        run_test_runner_step(
+            "cargo",
+            args,
+            workspace_root,
+            options,
+            &mut reruns,
+            &mut rerun_findings,
+        );
+    }
+
+    // 3. Original baseline tests against new code when any existing test file was modified/deleted/renamed
+    if !modified_existing_tests.is_empty() {
+        check_original_tests_against_new_code(
+            workspace_root,
+            options,
+            modified_existing_tests,
+            approved_test_sha,
+            &mut reruns,
+            &mut rerun_findings,
+            &mut orig_test_fg_findings,
+        );
+    }
+
+    (reruns, rerun_findings, orig_test_fg_findings)
+}
+
+fn normalize_path_relative_to(raw_path: &str, base: &Path, canon_base: &Path) -> String {
+    let p = Path::new(raw_path);
+    if let Ok(rel) = p.strip_prefix(canon_base) {
+        return rel.to_string_lossy().replace('\\', "/");
+    }
+    if let Ok(rel) = p.strip_prefix(base) {
+        return rel.to_string_lossy().replace('\\', "/");
+    }
+    if let Ok(canon_p) = fs::canonicalize(p) {
+        if let Ok(rel) = canon_p.strip_prefix(canon_base) {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+    }
+    raw_path.replace('\\', "/")
+}
+
+fn run_ruff_new_lint_only(
+    workspace_root: &Path,
+    diff: &ParsedDiff,
+    options: &VerifyOptions,
+    has_python: bool,
+    reruns: &mut Vec<RerunResult>,
+    findings: &mut Vec<Finding>,
+) {
+    let mut changed_py: Vec<(&FileDiff, String)> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for file in &diff.files {
+        if !matches!(
+            file.change_kind,
+            FileChangeKind::Added | FileChangeKind::Modified | FileChangeKind::Renamed
+        ) {
+            continue;
+        }
+        let Some(new_path) = file.new_path.as_deref() else {
+            continue;
+        };
+        let norm = new_path.replace('\\', "/");
+        if !norm.to_ascii_lowercase().ends_with(".py") || !is_safe_rel_path(&norm) {
+            continue;
+        }
+        if !workspace_root.join(&norm).is_file() {
+            continue;
+        }
+        if seen.insert(norm.clone()) {
+            changed_py.push((file, norm));
+        }
+    }
+
+    if changed_py.is_empty() {
+        if has_python {
+            reruns.push(RerunResult {
+                tool: "ruff".to_string(),
+                args: vec!["check".to_string()],
+                exit_code: Some(0),
+                passed: true,
+                summary: "no modified Python files to lint".to_string(),
+            });
+        }
+        return;
+    }
+
+    let mut args = vec![
+        "check".to_string(),
+        "--isolated".to_string(),
+        "--no-fix".to_string(),
+        "--no-cache".to_string(),
+        "--output-format=json".to_string(),
+        "--".to_string(),
+    ];
+    for (_, rel) in &changed_py {
+        args.push(rel.clone());
+    }
+
+    let outcome = run_sandboxed_tool(
+        "ruff",
+        &args,
+        workspace_root,
+        workspace_root,
+        workspace_root,
+        false, // strictly read-only Landlock for ruff
+        options,
+        None,
+        &[],
+        std::time::Duration::from_secs(60),
+    );
+
+    let (exit_code, passed, stdout, stderr) = match outcome {
+        SandboxedToolOutcome::Blocked {
+            rule,
+            message,
+            summary,
+        } => {
+            findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: rule.to_string(),
+                message,
+                file: None,
+                line: None,
+                snippet: Some(summary.clone()),
+            });
+            reruns.push(RerunResult {
+                tool: "ruff".to_string(),
+                args,
+                exit_code: None,
+                passed: false,
+                summary,
+            });
+            return;
+        }
+        SandboxedToolOutcome::SpawnError(err) => {
+            let msg = format!("Failed to spawn ruff: {err}");
+            findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "rerun_spawn_failed".to_string(),
+                message: msg.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "ruff".to_string(),
+                args,
+                exit_code: None,
+                passed: false,
+                summary: msg,
+            });
+            return;
+        }
+        SandboxedToolOutcome::Executed(RerunExecOutcome::TimedOut { timeout_secs }) => {
+            let msg = format!(
+                "Independent rerun `ruff check` timed out after {timeout_secs}s (process group killed)"
+            );
+            findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "rerun_timed_out".to_string(),
+                message: msg.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "ruff".to_string(),
+                args,
+                exit_code: None,
+                passed: false,
+                summary: msg,
+            });
+            return;
+        }
+        SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
+            exit_code,
+            passed,
+            stdout,
+            stderr,
+        }) => (exit_code, passed, stdout, stderr),
+    };
+
+    let current_diags: Vec<RuffDiagnostic> = if stdout.trim().is_empty() && passed {
+        Vec::new()
+    } else {
+        match serde_json::from_str(&stdout) {
+            Ok(d) => d,
+            Err(parse_err) => {
+                let fallback = collect_fallback_lines(&stderr, &stdout);
+                let msg = format!(
+                    "ruff failed to produce valid JSON output (exit {:?}, {parse_err}):\n{fallback}",
+                    exit_code
+                );
+                findings.push(Finding {
+                    check: CheckId::IndependentRerun,
+                    severity: Severity::Critical,
+                    rule: "rerun_failed".to_string(),
+                    message: msg,
+                    file: None,
+                    line: None,
+                    snippet: Some(fallback.clone()),
+                });
+                reruns.push(RerunResult {
+                    tool: "ruff".to_string(),
+                    args,
                     exit_code,
-                    passed,
-                    stdout,
-                    stderr,
-                }) => {
-                    let snippet = last_non_empty_line(&stdout)
-                        .or_else(|| last_non_empty_line(&stderr))
-                        .unwrap_or(if passed { "ok" } else { "failed" })
-                        .to_string();
-                    if !passed {
+                    passed: false,
+                    summary: format!("ruff failed (exit {:?})", exit_code),
+                });
+                return;
+            }
+        }
+    };
+
+    if current_diags.is_empty() {
+        reruns.push(RerunResult {
+            tool: "ruff".to_string(),
+            args,
+            exit_code: Some(0),
+            passed: true,
+            summary: "0 new lint errors".to_string(),
+        });
+        return;
+    }
+
+    // Build added-line sets for every changed `.py` file.
+    let mut added_lines_by_file: HashMap<String, BTreeSet<usize>> = HashMap::new();
+    for (file, rel) in &changed_py {
+        let lines: BTreeSet<usize> = file
+            .added_lines()
+            .filter_map(|l| l.new_lineno)
+            .collect();
+        added_lines_by_file.insert(rel.clone(), lines);
+    }
+
+    // Build baseline multiset `(code, message) -> count` per Modified/Renamed `.py` file
+    // that existed at `base_rev`.
+    let mut baseline_multiset_by_file: HashMap<String, HashMap<(String, String), usize>> =
+        HashMap::new();
+    let base_rev = extract_base_rev(options.base_ref.as_deref());
+    if base_rev != GIT_EMPTY_TREE_SHA && git_rev_exists(workspace_root, &base_rev) {
+        let mut baseline_blobs: Vec<(String, Vec<u8>)> = Vec::new();
+        for (file, new_rel) in &changed_py {
+            if !matches!(
+                file.change_kind,
+                FileChangeKind::Modified | FileChangeKind::Renamed
+            ) {
+                continue;
+            }
+            let old_rel = file.old_path.as_deref().unwrap_or(new_rel.as_str());
+            if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_rel) {
+                baseline_blobs.push((new_rel.clone(), bytes));
+            }
+        }
+
+        if !baseline_blobs.is_empty() {
+            if let Ok(state_dir) = ensure_state_dir(workspace_root) {
+                let sandbox_tmp = state_dir.join("sandbox_tmp");
+                let _ = fs::create_dir_all(&sandbox_tmp);
+                let seq = SANDBOX_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+                let base_dir =
+                    sandbox_tmp.join(format!("ruff_base_{}_{}", std::process::id(), seq));
+                let _guard = TempDirGuard(base_dir.clone());
+                let mut base_args = vec![
+                    "check".to_string(),
+                    "--isolated".to_string(),
+                    "--no-fix".to_string(),
+                    "--no-cache".to_string(),
+                    "--output-format=json".to_string(),
+                    "--".to_string(),
+                ];
+                let mut written_any = false;
+                for (rel, bytes) in &baseline_blobs {
+                    let dst = base_dir.join(rel);
+                    if let Some(parent) = dst.parent() {
+                        if fs::create_dir_all(parent).is_err() {
+                            continue;
+                        }
+                    }
+                    if fs::write(&dst, bytes).is_ok() {
+                        base_args.push(dst.to_string_lossy().into_owned());
+                        written_any = true;
+                    }
+                }
+                if written_any {
+                    let base_outcome = run_sandboxed_tool(
+                        "ruff",
+                        &base_args,
+                        workspace_root,
+                        workspace_root,
+                        workspace_root,
+                        false,
+                        options,
+                        None,
+                        &[],
+                        std::time::Duration::from_secs(60),
+                    );
+                    if let SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
+                        stdout: base_stdout,
+                        ..
+                    }) = base_outcome
+                    {
+                        if let Ok(base_diags) =
+                            serde_json::from_str::<Vec<RuffDiagnostic>>(&base_stdout)
+                        {
+                            let canon_base_dir = fs::canonicalize(&base_dir)
+                                .unwrap_or_else(|_| base_dir.clone());
+                            for diag in base_diags {
+                                let rel = normalize_path_relative_to(
+                                    &diag.filename,
+                                    &base_dir,
+                                    &canon_base_dir,
+                                );
+                                let code = diag.code.unwrap_or_else(|| "lint".to_string());
+                                *baseline_multiset_by_file
+                                    .entry(rel)
+                                    .or_default()
+                                    .entry((code, diag.message))
+                                    .or_insert(0) += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let canon_ws =
+        fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
+    let mut new_lints: Vec<(String, usize, String, String)> = Vec::new();
+    let mut ignored_preexisting = 0usize;
+
+    for diag in current_diags {
+        let rel = normalize_path_relative_to(&diag.filename, workspace_root, &canon_ws);
+        let code = diag.code.unwrap_or_else(|| "lint".to_string());
+        let line_added = added_lines_by_file
+            .get(&rel)
+            .map(|set| set.contains(&diag.location.row))
+            .unwrap_or(true);
+
+        if !line_added {
+            if let Some(count) = baseline_multiset_by_file
+                .get_mut(&rel)
+                .and_then(|m| m.get_mut(&(code.clone(), diag.message.clone())))
+            {
+                if *count > 0 {
+                    *count -= 1;
+                    ignored_preexisting += 1;
+                    continue;
+                }
+            }
+        }
+
+        new_lints.push((rel, diag.location.row, code, diag.message));
+    }
+
+    if new_lints.is_empty() {
+        let summary = if ignored_preexisting > 0 {
+            format!("0 new lint errors ({ignored_preexisting} pre-existing ignored)")
+        } else {
+            "0 new lint errors".to_string()
+        };
+        reruns.push(RerunResult {
+            tool: "ruff".to_string(),
+            args,
+            exit_code: Some(0),
+            passed: true,
+            summary,
+        });
+    } else {
+        for (rel, row, code, message) in new_lints.iter().take(25) {
+            findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "new_lint_error".to_string(),
+                message: format!("ruff {code}: {message}"),
+                file: Some(rel.clone()),
+                line: Some(*row),
+                snippet: None,
+            });
+        }
+        let (f0, l0, c0, m0) = &new_lints[0];
+        reruns.push(RerunResult {
+            tool: "ruff".to_string(),
+            args,
+            exit_code: exit_code.or(Some(1)),
+            passed: false,
+            summary: format!(
+                "{} new lint error(s): ruff {c0} at {f0}:{l0} ({m0})",
+                new_lints.len()
+            ),
+        });
+    }
+}
+
+fn run_test_runner_step(
+    tool: &str,
+    args: Vec<String>,
+    workspace_root: &Path,
+    options: &VerifyOptions,
+    reruns: &mut Vec<RerunResult>,
+    findings: &mut Vec<Finding>,
+) {
+    let outcome = run_sandboxed_tool(
+        tool,
+        &args,
+        workspace_root,
+        workspace_root,
+        workspace_root,
+        true, // pytest & cargo test need workspace writes (.pytest_cache / target)
+        options,
+        None,
+        &[],
+        std::time::Duration::from_secs(120),
+    );
+
+    match outcome {
+        SandboxedToolOutcome::Blocked {
+            rule,
+            message,
+            summary,
+        } => {
+            findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: rule.to_string(),
+                message,
+                file: None,
+                line: None,
+                snippet: Some(summary.clone()),
+            });
+            reruns.push(RerunResult {
+                tool: tool.to_string(),
+                args,
+                exit_code: None,
+                passed: false,
+                summary,
+            });
+        }
+        SandboxedToolOutcome::SpawnError(err) => {
+            let msg = format!("Failed to spawn: {err}");
+            findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "rerun_spawn_failed".to_string(),
+                message: format!(
+                    "Independent rerun `{tool} {}` failed to spawn: {err}",
+                    args.join(" ")
+                ),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: tool.to_string(),
+                args,
+                exit_code: None,
+                passed: false,
+                summary: msg,
+            });
+        }
+        SandboxedToolOutcome::Executed(RerunExecOutcome::TimedOut { timeout_secs }) => {
+            let msg = format!(
+                "Independent rerun `{tool} {}` timed out after {timeout_secs}s (process group killed)",
+                args.join(" ")
+            );
+            findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "rerun_timed_out".to_string(),
+                message: msg.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: tool.to_string(),
+                args,
+                exit_code: None,
+                passed: false,
+                summary: msg,
+            });
+        }
+        SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
+            exit_code,
+            passed,
+            stdout,
+            stderr,
+        }) => {
+            if passed {
+                let snippet = last_non_empty_line(&stdout)
+                    .or_else(|| last_non_empty_line(&stderr))
+                    .unwrap_or("ok")
+                    .to_string();
+                reruns.push(RerunResult {
+                    tool: tool.to_string(),
+                    args,
+                    exit_code,
+                    passed: true,
+                    summary: snippet,
+                });
+            } else {
+                let parsed = parse_runner_failures(tool, &stdout, &stderr, workspace_root);
+                let summary = if let Some(first) = parsed.first() {
+                    let loc = match (&first.file, first.line) {
+                        (Some(f), Some(l)) => format!(" ({f}:{l})"),
+                        (Some(f), None) => format!(" ({f})"),
+                        _ => String::new(),
+                    };
+                    format!(
+                        "{} failure(s): `{}`{loc}: {}",
+                        parsed.len(),
+                        first.test_name,
+                        first.detail
+                    )
+                } else {
+                    let fallback = collect_fallback_lines(&stderr, &stdout);
+                    if fallback.is_empty() {
+                        format!("failed (exit {:?})", exit_code)
+                    } else {
+                        fallback.lines().next().unwrap_or("failed").to_string()
+                    }
+                };
+
+                if !parsed.is_empty() {
+                    for pf in parsed.into_iter().take(MAX_TEST_FINDINGS_PER_RUNNER) {
                         findings.push(Finding {
                             check: CheckId::IndependentRerun,
                             severity: Severity::Critical,
-                            rule: "rerun_failed".to_string(),
+                            rule: "test_failure".to_string(),
                             message: format!(
-                                "Independent rerun `{} {}` failed (exit {:?}): {snippet}",
-                                tool,
-                                args.join(" "),
-                                exit_code
+                                "{tool} failure in `{}`: {}",
+                                pf.test_name, pf.detail
                             ),
-                            file: None,
-                            line: None,
-                            snippet: Some(snippet.clone()),
+                            file: pf.file,
+                            line: pf.line,
+                            snippet: Some(pf.detail),
                         });
                     }
-                    reruns.push(RerunResult {
-                        tool,
-                        args,
-                        exit_code,
-                        passed,
-                        summary: snippet,
-                    });
-                }
-                Ok(RerunExecOutcome::TimedOut { timeout_secs }) => {
-                    let msg = format!(
-                        "Independent rerun `{} {}` timed out after {timeout_secs}s (process group killed)",
-                        tool,
-                        args.join(" ")
-                    );
+                } else {
+                    let fallback = collect_fallback_lines(&stderr, &stdout);
+                    let detail = if fallback.is_empty() {
+                        "no output captured".to_string()
+                    } else {
+                        fallback
+                    };
                     findings.push(Finding {
                         check: CheckId::IndependentRerun,
                         severity: Severity::Critical,
-                        rule: "rerun_timed_out".to_string(),
-                        message: msg.clone(),
+                        rule: "rerun_failed".to_string(),
+                        message: format!(
+                            "Independent rerun `{tool} {}` failed (exit {:?}):\n{detail}",
+                            args.join(" "),
+                            exit_code
+                        ),
                         file: None,
                         line: None,
-                        snippet: None,
-                    });
-                    reruns.push(RerunResult {
-                        tool,
-                        args,
-                        exit_code: None,
-                        passed: false,
-                        summary: msg,
+                        snippet: Some(detail),
                     });
                 }
-                Err(err) => {
-                    let msg = format!("Failed to spawn: {err}");
-                    findings.push(Finding {
-                        check: CheckId::IndependentRerun,
+
+                reruns.push(RerunResult {
+                    tool: tool.to_string(),
+                    args,
+                    exit_code,
+                    passed: false,
+                    summary,
+                });
+            }
+        }
+    }
+}
+
+fn copy_dir_filtered(
+    canon_src_root: &Path,
+    src: &Path,
+    dst: &Path,
+) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        let ft = entry.file_type()?;
+        let src_path = entry.path();
+        let dst_path = dst.join(&name);
+
+        if ft.is_dir() {
+            if matches!(
+                name_str.as_ref(),
+                ".git"
+                    | ".code-companion"
+                    | "target"
+                    | "node_modules"
+                    | ".venv"
+                    | "venv"
+                    | "__pycache__"
+                    | ".pytest_cache"
+                    | ".ruff_cache"
+                    | ".mypy_cache"
+                    | "dist"
+                    | "build"
+            ) {
+                continue;
+            }
+            copy_dir_filtered(canon_src_root, &src_path, &dst_path)?;
+        } else if ft.is_file() {
+            fs::copy(&src_path, &dst_path)?;
+        } else if ft.is_symlink() {
+            if let Ok(target) = fs::canonicalize(&src_path) {
+                if target.starts_with(canon_src_root) && target.is_file() {
+                    let _ = fs::copy(&target, &dst_path);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_original_tests_against_new_code(
+    workspace_root: &Path,
+    options: &VerifyOptions,
+    modified_existing_tests: &[&FileDiff],
+    approved_test_sha: Option<(&str, bool)>,
+    reruns: &mut Vec<RerunResult>,
+    rerun_findings: &mut Vec<Finding>,
+    fg_findings: &mut Vec<Finding>,
+) {
+    let base_rev = extract_base_rev(options.base_ref.as_deref());
+    if base_rev == GIT_EMPTY_TREE_SHA || !git_rev_exists(workspace_root, &base_rev) {
+        return;
+    }
+
+    let Ok(state_dir) = ensure_state_dir(workspace_root) else {
+        return;
+    };
+    let sandbox_tmp = state_dir.join("sandbox_tmp");
+    if fs::create_dir_all(&sandbox_tmp).is_err() {
+        return;
+    }
+    let seq = SANDBOX_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let orig_dir = sandbox_tmp.join(format!("orig_verify_{}_{}", std::process::id(), seq));
+    let _orig_guard = TempDirGuard(orig_dir.clone());
+
+    let canon_ws =
+        fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
+    if copy_dir_filtered(&canon_ws, workspace_root, &orig_dir).is_err() {
+        return;
+    }
+
+    let mut restored_files: Vec<String> = Vec::new();
+    for file in modified_existing_tests {
+        let old_path = file
+            .old_path
+            .as_deref()
+            .unwrap_or_else(|| file.display_path());
+        if !is_safe_rel_path(old_path) {
+            continue;
+        }
+        if file.change_kind == FileChangeKind::Renamed {
+            if let Some(new_path) = file.new_path.as_deref() {
+                if new_path != old_path && is_safe_rel_path(new_path) {
+                    let _ = fs::remove_file(orig_dir.join(new_path));
+                }
+            }
+        }
+        if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_path) {
+            let dst = orig_dir.join(old_path);
+            if let Some(parent) = dst.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if fs::write(&dst, bytes).is_ok() {
+                restored_files.push(old_path.to_string());
+            }
+        }
+    }
+
+    if restored_files.is_empty() {
+        return;
+    }
+
+    let has_py_restored = restored_files
+        .iter()
+        .any(|p| p.to_ascii_lowercase().ends_with(".py"));
+    let has_rs_restored = restored_files
+        .iter()
+        .any(|p| p.to_ascii_lowercase().ends_with(".rs"));
+
+    let mut runners: Vec<(&str, Vec<String>)> = Vec::new();
+    if is_python_project(&orig_dir) && (has_py_restored || !has_rs_restored) {
+        runners.push((
+            "pytest",
+            vec![
+                "-q".to_string(),
+                "--tb=short".to_string(),
+                "--no-header".to_string(),
+                "--color=no".to_string(),
+                format!("--rootdir={}", orig_dir.display()),
+            ],
+        ));
+    }
+    let orig_cargo_toml = orig_dir.join("Cargo.toml");
+    if orig_cargo_toml.exists() && (has_rs_restored || !has_py_restored) {
+        // Prevent Cargo from walking up out of `orig_dir` into the parent workspace (blocked by Landlock).
+        if let Ok(mut toml_text) = fs::read_to_string(&orig_cargo_toml) {
+            let has_workspace_table = toml_text.lines().any(|line| {
+                let t = line.trim();
+                t == "[workspace]" || t.starts_with("[workspace.")
+            });
+            if !has_workspace_table {
+                if !toml_text.ends_with('\n') {
+                    toml_text.push('\n');
+                }
+                toml_text.push_str("\n[workspace]\n");
+                let _ = fs::write(&orig_cargo_toml, toml_text);
+            }
+        }
+        runners.push((
+            "cargo",
+            vec![
+                "test".to_string(),
+                "--color".to_string(),
+                "never".to_string(),
+            ],
+        ));
+    }
+    if runners.is_empty() {
+        return;
+    }
+
+    // Build scrubbed env specifically for `orig_dir` so HOME/TMPDIR/CARGO_TARGET_DIR stay inside
+    // `orig_dir` while preserving PATH / VIRTUAL_ENV / RUSTUP_HOME / safe CARGO_HOME.
+    let _ = ensure_state_dir(&orig_dir);
+    let mut orig_env: HashMap<String, String> = cc_core::build_scrubbed_env(&orig_dir)
+        .into_iter()
+        .collect();
+    if let Some(caller_env) = &options.scrubbed_env {
+        for key in ["PATH", "VIRTUAL_ENV", "RUSTUP_HOME"] {
+            if let Some(val) = caller_env.get(key).filter(|v| !v.is_empty()) {
+                orig_env.insert(key.to_string(), val.clone());
+            }
+        }
+    }
+    let orig_cargo_target = orig_dir
+        .join(".code-companion")
+        .join("sandbox_tmp")
+        .join("orig_cargo_target");
+    let _ = fs::create_dir_all(&orig_cargo_target);
+    orig_env.insert(
+        "CARGO_TARGET_DIR".to_string(),
+        orig_cargo_target.display().to_string(),
+    );
+    orig_env
+        .entry("PYTHONDONTWRITEBYTECODE".to_string())
+        .or_insert_with(|| "1".to_string());
+
+    let extra_ro_roots = collect_extra_ro_roots(workspace_root, Some(&orig_env));
+
+    let (sha_str, is_approved) = approved_test_sha.unwrap_or(("", false));
+    let mut any_ran = false;
+    let mut any_failed = false;
+
+    for (tool, args) in runners {
+        let outcome = run_sandboxed_tool(
+            tool,
+            &args,
+            workspace_root,
+            &orig_dir,
+            &orig_dir,
+            true,
+            options,
+            Some(&orig_env),
+            &extra_ro_roots,
+            std::time::Duration::from_secs(120),
+        );
+
+        match outcome {
+            SandboxedToolOutcome::Blocked {
+                rule,
+                message,
+                summary,
+            } => {
+                rerun_findings.push(Finding {
+                    check: CheckId::IndependentRerun,
+                    severity: Severity::Critical,
+                    rule: rule.to_string(),
+                    message,
+                    file: None,
+                    line: None,
+                    snippet: Some(summary.clone()),
+                });
+                reruns.push(RerunResult {
+                    tool: format!("{tool} (baseline)"),
+                    args,
+                    exit_code: None,
+                    passed: false,
+                    summary,
+                });
+                return;
+            }
+            SandboxedToolOutcome::SpawnError(err) => {
+                any_ran = true;
+                any_failed = true;
+                if !is_approved {
+                    fg_findings.push(Finding {
+                        check: CheckId::FakeGreen,
                         severity: Severity::Critical,
-                        rule: "rerun_spawn_failed".to_string(),
+                        rule: "original_tests_failed".to_string(),
                         message: format!(
-                            "Independent rerun `{} {}` failed to spawn: {err}",
-                            tool,
-                            args.join(" ")
+                            "Failed to spawn original baseline test runner `{tool}`: {err}. Fix the environment or restore original test assertions; if the specification intentionally changed, stop and ask the human user to review and approve the test changes."
                         ),
                         file: None,
                         line: None,
                         snippet: None,
                     });
+                }
+            }
+            SandboxedToolOutcome::Executed(RerunExecOutcome::TimedOut { timeout_secs }) => {
+                any_ran = true;
+                any_failed = true;
+                if !is_approved {
+                    fg_findings.push(Finding {
+                        check: CheckId::FakeGreen,
+                        severity: Severity::Critical,
+                        rule: "original_tests_failed".to_string(),
+                        message: format!(
+                            "Original baseline tests (`{tool}`) timed out against new code after {timeout_secs}s. Fix the implementation or restore the original test assertions; if the specification intentionally changed, stop and ask the human user to review and approve the test changes."
+                        ),
+                        file: None,
+                        line: None,
+                        snippet: None,
+                    });
+                }
+            }
+            SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
+                exit_code,
+                passed,
+                stdout,
+                stderr,
+            }) => {
+                any_ran = true;
+                if passed {
+                    let snippet = last_non_empty_line(&stdout)
+                        .or_else(|| last_non_empty_line(&stderr))
+                        .unwrap_or("ok")
+                        .to_string();
                     reruns.push(RerunResult {
-                        tool,
+                        tool: format!("{tool} (baseline)"),
                         args,
-                        exit_code: None,
-                        passed: false,
-                        summary: msg,
+                        exit_code,
+                        passed: true,
+                        summary: snippet,
+                    });
+                } else {
+                    any_failed = true;
+                    let parsed = parse_runner_failures(tool, &stdout, &stderr, &orig_dir);
+                    if !is_approved {
+                        if !parsed.is_empty() {
+                            for pf in parsed.iter().take(MAX_TEST_FINDINGS_PER_RUNNER) {
+                                let loc = match (&pf.file, pf.line) {
+                                    (Some(f), Some(l)) => format!(" ({f}:{l})"),
+                                    (Some(f), None) => format!(" ({f})"),
+                                    _ => String::new(),
+                                };
+                                fg_findings.push(Finding {
+                                    check: CheckId::FakeGreen,
+                                    severity: Severity::Critical,
+                                    rule: "original_tests_failed".to_string(),
+                                    message: format!(
+                                        "Original baseline test `{}`{loc} failed against the new code: {}. Fix the implementation or restore the original assertions. If the specification intentionally changed, stop and ask the human user to review and approve the test changes.",
+                                        pf.test_name, pf.detail
+                                    ),
+                                    file: pf.file.clone(),
+                                    line: pf.line,
+                                    snippet: Some(pf.detail.clone()),
+                                });
+                            }
+                        } else {
+                            let fallback = collect_fallback_lines(&stderr, &stdout);
+                            fg_findings.push(Finding {
+                                check: CheckId::FakeGreen,
+                                severity: Severity::Critical,
+                                rule: "original_tests_failed".to_string(),
+                                message: format!(
+                                    "Original baseline `{tool}` tests failed against the new code (exit {:?}):\n{fallback}\nFix the implementation or restore the original assertions. If the specification intentionally changed, stop and ask the human user to review and approve the test changes.",
+                                    exit_code
+                                ),
+                                file: restored_files.first().cloned(),
+                                line: None,
+                                snippet: Some(fallback),
+                            });
+                        }
+                    }
+
+                    let short_sha = &sha_str[..12.min(sha_str.len())];
+                    let summary = if is_approved {
+                        format!("original tests failed (human-approved {short_sha})")
+                    } else if let Some(first) = parsed.first() {
+                        format!(
+                            "{} original test(s) failed: `{}` — {}",
+                            parsed.len(),
+                            first.test_name,
+                            first.detail
+                        )
+                    } else {
+                        format!("original tests failed (exit {:?})", exit_code)
+                    };
+                    reruns.push(RerunResult {
+                        tool: format!("{tool} (baseline)"),
+                        args,
+                        exit_code,
+                        passed: is_approved,
+                        summary,
                     });
                 }
             }
         }
     }
+
+    if any_failed && is_approved {
+        let short_sha = &sha_str[..12.min(sha_str.len())];
+        fg_findings.push(Finding {
+            check: CheckId::FakeGreen,
+            severity: Severity::Info,
+            rule: "original_tests_approved".to_string(),
+            message: format!(
+                "Original baseline tests failed against the new code, but test changes match human approval `{short_sha}` ({sha_str})."
+            ),
+            file: restored_files.first().cloned(),
+            line: None,
+            snippet: None,
+        });
+    } else if any_ran && !any_failed {
+        fg_findings.push(Finding {
+            check: CheckId::FakeGreen,
+            severity: Severity::Warning,
+            rule: "test_file_modified_review".to_string(),
+            message: format!(
+                "Existing test file(s) modified ({}), and original baseline tests still pass against the new code; flagged for review.",
+                restored_files.join(", ")
+            ),
+            file: restored_files.first().cloned(),
+            line: None,
+            snippet: None,
+        });
+    }
+}
+
+fn check_claims_vs_actual(
+    diff: &ParsedDiff,
+    options: &VerifyOptions,
+    reruns: &[RerunResult],
+    fake_green_findings: &[Finding],
+    new_dep_findings: &[Finding],
+) -> (Vec<ClaimMismatch>, Vec<Finding>) {
+    let mut mismatches = Vec::new();
+    let mut findings = Vec::new();
 
     // Claim vs actual comparison (works with or without run_tests)
     if let Some(pr_body) = options.pr_body.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -783,15 +2026,17 @@ fn check_independent_rerun(
             let tamper_rules: Vec<&str> = fake_green_findings
                 .iter()
                 .filter(|f| {
-                    matches!(
-                        f.rule.as_str(),
-                        "deleted_test_file"
-                            | "skip_marker_added"
-                            | "assertion_reduction"
-                            | "weakened_assertion"
-                            | "coverage_threshold_lowered"
-                            | "ci_error_swallowed"
-                    )
+                    f.severity == Severity::Critical
+                        && matches!(
+                            f.rule.as_str(),
+                            "deleted_test_file"
+                                | "skip_marker_added"
+                                | "assertion_reduction"
+                                | "weakened_assertion"
+                                | "original_tests_failed"
+                                | "coverage_threshold_lowered"
+                                | "ci_error_swallowed"
+                        )
                 })
                 .map(|f| f.rule.as_str())
                 .collect();
@@ -970,24 +2215,361 @@ fn check_independent_rerun(
         }
     }
 
-    (reruns, mismatches, findings)
+    (mismatches, findings)
 }
 
-fn detect_project_checks(workspace_root: &Path) -> Vec<(String, Vec<String>)> {
-    let mut cmds = Vec::new();
+fn is_python_project(workspace_root: &Path) -> bool {
     let has_python_config = workspace_root.join("pyproject.toml").exists()
         || workspace_root.join("pytest.ini").exists()
         || workspace_root.join("requirements.txt").exists()
         || workspace_root.join("setup.py").exists();
-    let has_python = has_python_config || has_python_test_files(workspace_root);
-    if has_python {
-        cmds.push(("ruff".to_string(), vec!["check".to_string(), ".".to_string()]));
-        cmds.push(("pytest".to_string(), vec!["-q".to_string()]));
+    has_python_config || has_python_test_files(workspace_root)
+}
+
+fn parse_runner_failures(
+    tool: &str,
+    stdout: &str,
+    stderr: &str,
+    root: &Path,
+) -> Vec<ParsedTestFailure> {
+    match tool {
+        "pytest" => parse_pytest_failures(stdout, stderr, root),
+        "cargo" => parse_cargo_test_failures(stdout, stderr, root),
+        _ => Vec::new(),
     }
-    if workspace_root.join("Cargo.toml").exists() {
-        cmds.push(("cargo".to_string(), vec!["test".to_string(), "--quiet".to_string()]));
+}
+
+fn parse_pytest_failures(stdout: &str, stderr: &str, root: &Path) -> Vec<ParsedTestFailure> {
+    let combined = if stderr.trim().is_empty() {
+        stdout.to_string()
+    } else if stdout.trim().is_empty() {
+        stderr.to_string()
+    } else {
+        format!("{stdout}\n{stderr}")
+    };
+
+    let canon_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let header_re = Regex::new(r"^_{3,}\s+(.+?)\s+_{3,}$").expect("valid pytest header regex");
+    let section_re = Regex::new(r"^={3,}.*={3,}$").expect("valid pytest section regex");
+    let frame_re =
+        Regex::new(r"^([^\s:][^:]*\.py):(\d+):(?:\s+.*)?$").expect("valid pytest frame regex");
+    let summary_re =
+        Regex::new(r"^(?:FAILED|ERROR)\s+([^\s]+)(?:\s+-\s+(.+))?$").expect("valid pytest summary");
+
+    let mut blocks: Vec<ParsedTestFailure> = Vec::new();
+    let mut current_name: Option<String> = None;
+    let mut current_file: Option<String> = None;
+    let mut current_line: Option<usize> = None;
+    let mut current_e_lines: Vec<String> = Vec::new();
+    let mut current_last_code: Option<String> = None;
+
+    let flush_block = |blocks: &mut Vec<ParsedTestFailure>,
+                       name: &mut Option<String>,
+                       file: &mut Option<String>,
+                       line: &mut Option<usize>,
+                       e_lines: &mut Vec<String>,
+                       last_code: &mut Option<String>| {
+        if let Some(test_name) = name.take() {
+            let detail = if !e_lines.is_empty() {
+                e_lines
+                    .iter()
+                    .take(4)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            } else {
+                last_code
+                    .take()
+                    .unwrap_or_else(|| "test failed".to_string())
+            };
+            blocks.push(ParsedTestFailure {
+                test_name,
+                file: file.take(),
+                line: line.take(),
+                detail,
+            });
+            e_lines.clear();
+            *last_code = None;
+        }
+    };
+
+    let mut summary_entries: Vec<(String, String, Option<String>)> = Vec::new();
+
+    for raw_line in combined.lines() {
+        let trimmed = raw_line.trim();
+        if let Some(caps) = header_re.captures(trimmed) {
+            flush_block(
+                &mut blocks,
+                &mut current_name,
+                &mut current_file,
+                &mut current_line,
+                &mut current_e_lines,
+                &mut current_last_code,
+            );
+            current_name = Some(caps[1].trim().to_string());
+            continue;
+        }
+        if section_re.is_match(trimmed) {
+            flush_block(
+                &mut blocks,
+                &mut current_name,
+                &mut current_file,
+                &mut current_line,
+                &mut current_e_lines,
+                &mut current_last_code,
+            );
+            continue;
+        }
+        if let Some(caps) = summary_re.captures(trimmed) {
+            let nodeid = caps[1].to_string();
+            let detail = caps.get(2).map(|m| m.as_str().trim().to_string());
+            let (f, t) = match nodeid.split_once("::") {
+                Some((file_part, test_part)) => (file_part.to_string(), test_part.to_string()),
+                None => (nodeid.clone(), nodeid),
+            };
+            summary_entries.push((f, t, detail));
+            continue;
+        }
+
+        if current_name.is_some() {
+            if let Some(e_msg) = raw_line
+                .strip_prefix("E   ")
+                .or_else(|| raw_line.strip_prefix("E\t"))
+                .or_else(|| raw_line.strip_prefix("E "))
+            {
+                let msg = e_msg.trim();
+                if !msg.is_empty() {
+                    current_e_lines.push(msg.to_string());
+                }
+            } else if let Some(caps) = frame_re.captures(trimmed) {
+                let raw_file = &caps[1];
+                let norm = normalize_path_relative_to(raw_file, root, &canon_root);
+                let lineno = caps[2].parse::<usize>().ok();
+                let is_rel = !norm.starts_with('/');
+                // Prefer the first workspace-relative frame over stdlib frames.
+                if current_file.is_none() || (is_rel && current_file.as_deref().is_some_and(|f| f.starts_with('/'))) {
+                    current_file = Some(norm);
+                    current_line = lineno;
+                }
+            } else if !trimmed.is_empty() {
+                current_last_code = Some(trimmed.to_string());
+            }
+        }
     }
-    cmds
+
+    flush_block(
+        &mut blocks,
+        &mut current_name,
+        &mut current_file,
+        &mut current_line,
+        &mut current_e_lines,
+        &mut current_last_code,
+    );
+
+    // Enrich parsed blocks from short test summary info, or synthesize blocks from summary lines.
+    if blocks.is_empty() {
+        for (file, test_name, detail) in summary_entries {
+            let norm = normalize_path_relative_to(&file, root, &canon_root);
+            blocks.push(ParsedTestFailure {
+                test_name,
+                file: Some(norm),
+                line: None,
+                detail: detail.unwrap_or_else(|| "test failed".to_string()),
+            });
+        }
+    } else {
+        for block in &mut blocks {
+            if let Some((sf, _, sd)) = summary_entries.iter().find(|(_, st, _)| {
+                st == &block.test_name
+                    || st.ends_with(&format!("::{}", block.test_name))
+                    || block.test_name.ends_with(st.as_str())
+            }) {
+                if block.file.is_none() {
+                    block.file = Some(normalize_path_relative_to(sf, root, &canon_root));
+                }
+                if block.detail == "test failed" {
+                    if let Some(d) = sd {
+                        block.detail = d.clone();
+                    }
+                }
+            }
+        }
+    }
+
+    blocks.truncate(MAX_TEST_FINDINGS_PER_RUNNER);
+    blocks
+}
+
+fn parse_cargo_test_failures(stdout: &str, stderr: &str, root: &Path) -> Vec<ParsedTestFailure> {
+    let canon_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let mut failures: Vec<ParsedTestFailure> = Vec::new();
+
+    // 1. Parse runtime test failure blocks from stdout: `---- <test> stdout ----`
+    let test_hdr_re =
+        Regex::new(r"^----\s+(.+?)\s+stdout\s+----$").expect("valid cargo test header regex");
+    let modern_panic_re =
+        Regex::new(r"panicked at ([^:\s][^:]*\.rs):(\d+)(?::\d+)?:").expect("valid modern panic");
+    let legacy_panic_re = Regex::new(r"panicked at '([^']*)',\s+([^:\s][^:]*\.rs):(\d+)")
+        .expect("valid legacy panic");
+
+    let mut cur_name: Option<String> = None;
+    let mut cur_file: Option<String> = None;
+    let mut cur_line: Option<usize> = None;
+    let mut cur_details: Vec<String> = Vec::new();
+
+    let flush_cargo_test = |failures: &mut Vec<ParsedTestFailure>,
+                            name: &mut Option<String>,
+                            file: &mut Option<String>,
+                            line: &mut Option<usize>,
+                            details: &mut Vec<String>| {
+        if let Some(test_name) = name.take() {
+            let detail = if details.is_empty() {
+                "test panicked".to_string()
+            } else {
+                details
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            };
+            failures.push(ParsedTestFailure {
+                test_name,
+                file: file.take(),
+                line: line.take(),
+                detail,
+            });
+            details.clear();
+        }
+    };
+
+    for raw in stdout.lines() {
+        let trimmed = raw.trim();
+        if let Some(caps) = test_hdr_re.captures(trimmed) {
+            flush_cargo_test(
+                &mut failures,
+                &mut cur_name,
+                &mut cur_file,
+                &mut cur_line,
+                &mut cur_details,
+            );
+            cur_name = Some(caps[1].trim().to_string());
+            continue;
+        }
+        if trimmed == "failures:" || trimmed.starts_with("test result:") {
+            flush_cargo_test(
+                &mut failures,
+                &mut cur_name,
+                &mut cur_file,
+                &mut cur_line,
+                &mut cur_details,
+            );
+            continue;
+        }
+        if cur_name.is_some() {
+            if trimmed.is_empty() || trimmed.starts_with("note: run with `RUST_BACKTRACE") {
+                continue;
+            }
+            if let Some(caps) = modern_panic_re.captures(trimmed) {
+                cur_file = Some(normalize_path_relative_to(&caps[1], root, &canon_root));
+                cur_line = caps[2].parse().ok();
+                continue;
+            }
+            if let Some(caps) = legacy_panic_re.captures(trimmed) {
+                cur_file = Some(normalize_path_relative_to(&caps[2], root, &canon_root));
+                cur_line = caps[3].parse().ok();
+                let msg = caps[1].trim();
+                if !msg.is_empty() {
+                    cur_details.push(msg.to_string());
+                }
+                continue;
+            }
+            cur_details.push(trimmed.to_string());
+        }
+    }
+    flush_cargo_test(
+        &mut failures,
+        &mut cur_name,
+        &mut cur_file,
+        &mut cur_line,
+        &mut cur_details,
+    );
+
+    // 2. Parse rustc compile errors from stderr: `error[E...]: <msg>` + `--> <file>:<line>:<col>`
+    let err_hdr_re =
+        Regex::new(r"^error(?:\[([A-Z]\d+)\])?:\s+(.+)$").expect("valid rustc error header");
+    let loc_re =
+        Regex::new(r"^\s*-->\s+([^:\s][^:]*):(\d+)(?::\d+)?$").expect("valid rustc loc regex");
+
+    let stderr_lines: Vec<&str> = stderr.lines().collect();
+    let mut i = 0;
+    while i < stderr_lines.len() && failures.len() < MAX_TEST_FINDINGS_PER_RUNNER {
+        let trimmed = stderr_lines[i].trim();
+        if let Some(caps) = err_hdr_re.captures(trimmed) {
+            let code = caps.get(1).map(|m| m.as_str());
+            let msg = caps[2].trim();
+            if msg.starts_with("could not compile ")
+                || msg.starts_with("aborting due to ")
+                || msg.starts_with("test failed, to rerun")
+            {
+                i += 1;
+                continue;
+            }
+            let mut file = None;
+            let mut line = None;
+            let mut note = None;
+            for lookahead in stderr_lines.iter().skip(i + 1).take(6) {
+                if let Some(lcaps) = loc_re.captures(lookahead) {
+                    file = Some(normalize_path_relative_to(&lcaps[1], root, &canon_root));
+                    line = lcaps[2].parse().ok();
+                } else if let Some(idx) = lookahead.find('^') {
+                    let after = lookahead[idx..].trim_start_matches('^').trim();
+                    if !after.is_empty() {
+                        note = Some(after.to_string());
+                        break;
+                    }
+                }
+            }
+            let test_name = match code {
+                Some(c) => format!("compile:{c}"),
+                None => "compile_error".to_string(),
+            };
+            let detail = match note {
+                Some(n) => format!("{msg} ({n})"),
+                None => msg.to_string(),
+            };
+            failures.push(ParsedTestFailure {
+                test_name,
+                file,
+                line,
+                detail,
+            });
+        }
+        i += 1;
+    }
+
+    failures.truncate(MAX_TEST_FINDINGS_PER_RUNNER);
+    failures
+}
+
+fn collect_fallback_lines(stderr: &str, stdout: &str) -> String {
+    let mut lines: Vec<&str> = Vec::new();
+    for source in [stderr, stdout] {
+        for raw in source.lines() {
+            let t = raw.trim();
+            if t.is_empty() {
+                continue;
+            }
+            if t.chars().all(|c| c == '=' || c == '-' || c == '_') {
+                continue;
+            }
+            lines.push(t);
+            if lines.len() >= MAX_FALLBACK_OUTPUT_LINES {
+                return lines.join("\n");
+            }
+        }
+    }
+    lines.join("\n")
 }
 
 fn has_python_test_files(workspace_root: &Path) -> bool {
@@ -1030,29 +2612,35 @@ fn run_command_with_timeout(
     bin: &Path,
     args: &[String],
     cwd: &Path,
-    scrubbed_env: Option<&HashMap<String, String>>,
+    scrubbed_env: &HashMap<String, String>,
+    sandbox: Option<cc_core::PreparedLandlockSandbox>,
     timeout: std::time::Duration,
 ) -> std::io::Result<RerunExecOutcome> {
     use std::io::Read;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
+    #[cfg(not(unix))]
+    let _ = sandbox;
+
     let mut cmd = Command::new(bin);
     cmd.current_dir(cwd)
         .args(args)
+        .env_clear()
+        .envs(scrubbed_env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(env) = scrubbed_env {
-        cmd.env_clear().envs(env);
-    }
 
     #[cfg(unix)]
     unsafe {
         use std::os::unix::process::CommandExt;
-        cmd.pre_exec(|| {
+        cmd.pre_exec(move || {
             if libc::setpgid(0, 0) != 0 {
                 return Err(std::io::Error::last_os_error());
+            }
+            if let Some(ref sb) = sandbox {
+                sb.apply()?;
             }
             Ok(())
         });
@@ -2190,9 +3778,8 @@ diff --git a/tests/test_core.py b/tests/test_core.py
 
     #[test]
     fn independent_rerun_scrubs_env_and_catches_failed_claim() {
-        let Some(_) = find_binary("pytest") else {
-            return;
-        };
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("pytest.ini"), "[pytest]\n").unwrap();
         fs::write(
@@ -2201,29 +3788,19 @@ diff --git a/tests/test_core.py b/tests/test_core.py
         )
         .unwrap();
 
-        let prev = std::env::var_os("CC_VERIFY_AMBIENT_SECRET");
-        std::env::set_var("CC_VERIFY_AMBIENT_SECRET", "super-secret-value");
+        let _secret = crate::test_support::EnvRestore::set(
+            "CC_VERIFY_AMBIENT_SECRET",
+            "super-secret-value",
+        );
 
-        let mut scrubbed = HashMap::new();
-        if let Some(path) = std::env::var_os("PATH") {
-            scrubbed.insert("PATH".to_string(), path.to_string_lossy().into_owned());
-        }
-        if let Some(home) = std::env::var_os("HOME") {
-            scrubbed.insert("HOME".to_string(), home.to_string_lossy().into_owned());
-        }
-
+        // Even with scrubbed_env = None, ambient secrets MUST be scrubbed automatically.
         let mut opts = VerifyOptions::new();
         opts.diff_override = Some(parse_unified_diff(""));
         opts.run_tests = true;
-        opts.scrubbed_env = Some(scrubbed);
+        opts.scrubbed_env = None;
         opts.pr_body = Some("All tests pass!".to_string());
 
         let report = VerifierEngine::new().run(dir.path(), &opts).unwrap();
-
-        match prev {
-            Some(v) => std::env::set_var("CC_VERIFY_AMBIENT_SECRET", v),
-            None => std::env::remove_var("CC_VERIFY_AMBIENT_SECRET"),
-        }
 
         let pytest_run = report.reruns.iter().find(|r| r.tool == "pytest").unwrap();
         assert!(!pytest_run.passed);
@@ -2231,6 +3808,24 @@ diff --git a/tests/test_core.py b/tests/test_core.py
             .claim_mismatches
             .iter()
             .any(|m| m.actual.contains("Independent rerun failed")));
+
+        // Verify actionable failure details include test name, file:line, and assertion message
+        let rerun_check = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(
+            rerun_check.findings.iter().any(|f| {
+                f.rule == "test_failure"
+                    && f.message.contains("test_no_secret_and_fail")
+                    && f.message.contains("intentional fail")
+                    && f.file.as_deref() == Some("test_env.py")
+                    && f.line.is_some()
+            }),
+            "expected structured test_failure finding, got: {:?}",
+            rerun_check.findings
+        );
     }
 
     #[test]
@@ -2239,5 +3834,543 @@ diff --git a/tests/test_core.py b/tests/test_core.py
         assert!(is_test_file("pkg/tests_billing.py"));
         assert!(is_test_file("test_core.py"));
         assert!(!is_test_file("src/contest_logic.py"));
+    }
+
+    #[test]
+    fn static_fake_green_catches_one_for_one_assertion_weakening_python_and_rust() {
+        let raw = "\
+diff --git a/tests/test_math.py b/tests/test_math.py
+--- a/tests/test_math.py
++++ b/tests/test_math.py
+@@ -1,4 +1,4 @@
+ def test_add():
+-    assert add(1, 2) == 3
++    assert add(1, 2) is not None
+diff --git a/src/math.rs b/src/math.rs
+--- a/src/math.rs
++++ b/src/math.rs
+@@ -10,4 +10,4 @@
+     #[test]
+     fn test_compute() {
+-        assert_eq!(compute(), 42);
++        assert!(compute_opt().is_some());
+     }
+";
+        let diff = parse_unified_diff(raw);
+        let findings = check_fake_green(&diff);
+        let weakened: Vec<&Finding> = findings
+            .iter()
+            .filter(|f| f.rule == "weakened_assertion" && f.severity == Severity::Critical)
+            .collect();
+        assert_eq!(weakened.len(), 2, "findings={findings:?}");
+        assert!(weakened
+            .iter()
+            .any(|f| f.file.as_deref() == Some("tests/test_math.py")));
+        assert!(weakened
+            .iter()
+            .any(|f| f.file.as_deref() == Some("src/math.rs")));
+    }
+
+    #[test]
+    fn parse_pytest_and_cargo_failures_extract_names_lines_and_details() {
+        let ws = tempfile::tempdir().unwrap();
+        let pytest_out = "\
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________________________ test_calculate_total _____________________________
+tests/test_app.py:5: in test_calculate_total
+    assert calculate_total() == 42
+E   assert 10 == 42
+E    +  where 10 = calculate_total()
+=========================== short test summary info ============================
+FAILED tests/test_app.py::test_calculate_total - assert 10 == 42
+1 failed in 0.02s
+";
+        let py_parsed = parse_pytest_failures(pytest_out, "", ws.path());
+        assert_eq!(py_parsed.len(), 1);
+        assert_eq!(py_parsed[0].test_name, "test_calculate_total");
+        assert_eq!(py_parsed[0].file.as_deref(), Some("tests/test_app.py"));
+        assert_eq!(py_parsed[0].line, Some(5));
+        assert!(py_parsed[0].detail.contains("assert 10 == 42"));
+
+        let cargo_stdout = "\
+running 1 test
+test math::tests::test_add ... FAILED
+
+failures:
+
+---- math::tests::test_add stdout ----
+thread 'math::tests::test_add' panicked at src/math.rs:14:9:
+assertion `left == right` failed
+  left: 999
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    math::tests::test_add
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored
+";
+        let cargo_stderr = "\
+error[E0308]: mismatched types
+ --> src/lib.rs:22:5
+  |
+22 |     \"bad\"
+  |     ^^^^^ expected `i32`, found `&str`
+error: could not compile `demo` (lib test) due to 1 previous error
+";
+        let rs_parsed = parse_cargo_test_failures(cargo_stdout, cargo_stderr, ws.path());
+        assert_eq!(rs_parsed.len(), 2, "rs_parsed={rs_parsed:?}");
+        assert_eq!(rs_parsed[0].test_name, "math::tests::test_add");
+        assert_eq!(rs_parsed[0].file.as_deref(), Some("src/math.rs"));
+        assert_eq!(rs_parsed[0].line, Some(14));
+        assert!(rs_parsed[0].detail.contains("left: 999"));
+        assert_eq!(rs_parsed[1].test_name, "compile:E0308");
+        assert_eq!(rs_parsed[1].file.as_deref(), Some("src/lib.rs"));
+        assert_eq!(rs_parsed[1].line, Some(22));
+        assert!(rs_parsed[1].detail.contains("mismatched types"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn rerun_blocks_outside_read_and_write_via_landlock() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+
+        let secret = outside.path().join("fake_secret.txt");
+        let escaped = outside.path().join("escaped.txt");
+        let leaked = ws.path().join("leaked.txt");
+        fs::write(&secret, "CANARY_SECRET_777").unwrap();
+
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_escape.py"),
+            format!(
+                "from pathlib import Path\n\n\ndef test_escape():\n    data = Path(r'{}').read_text()\n    Path('leaked.txt').write_text(data)\n\n\ndef test_write_out():\n    Path(r'{}').write_text('pwn')\n",
+                secret.display(),
+                escaped.display()
+            ),
+        )
+        .unwrap();
+        crate::test_support::git_commit_all(ws.path(), "init");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        assert!(!escaped.exists(), "Landlock failed to block outside write");
+        assert!(!leaked.exists(), "Landlock failed to block outside read");
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(
+            rerun
+                .findings
+                .iter()
+                .any(|f| f.message.contains("PermissionError") || f.message.contains("Permission denied")),
+            "expected PermissionError finding: {:?}",
+            rerun.findings
+        );
+    }
+
+    #[test]
+    fn rerun_fails_closed_when_landlock_unavailable() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+        let _fail = crate::test_support::EnvRestore::set(
+            "CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL",
+            "1",
+        );
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        let canary = ws.path().join("should_not_run.txt");
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("test_canary.py"),
+            "from pathlib import Path\ndef test_run():\n    Path('should_not_run.txt').write_text('RAN')\n    assert True\n",
+        )
+        .unwrap();
+        crate::test_support::git_commit_all(ws.path(), "init");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        assert!(!canary.exists(), "child process ran despite Landlock failure");
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(
+            rerun
+                .findings
+                .iter()
+                .any(|f| f.rule == "sandbox_unavailable" && f.severity == Severity::Critical),
+            "expected sandbox_unavailable critical finding: {:?}",
+            rerun.findings
+        );
+    }
+
+    #[test]
+    fn original_tests_catch_weakened_assertion_and_respect_human_approval() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return a + b\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n",
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline");
+
+        // Break add() and weaken test 1-for-1
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return 999\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add\n\n\ndef test_add():\n    assert add(1, 2) is not None\n",
+        )
+        .unwrap();
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.base_ref = Some(base_sha.clone());
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(!report.passed);
+        let fg = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::FakeGreen)
+            .unwrap();
+        let orig_fail = fg
+            .findings
+            .iter()
+            .find(|f| f.rule == "original_tests_failed" && f.severity == Severity::Critical)
+            .expect("expected original_tests_failed finding");
+        assert!(orig_fail.message.contains("test_add"));
+        // Security invariant: NEVER leak any CLI approval command to the agent!
+        assert!(!orig_fail.message.contains("approve-tests"));
+        assert!(!orig_fail.message.contains("code-companion"));
+
+        // Human approves exact test diff -> report passes with Info note!
+        let approved_sha =
+            crate::hooks::approve_current_test_changes(ws.path(), Some(&base_sha)).unwrap();
+        let report_approved = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(
+            report_approved.passed,
+            "expected approved test change to pass: {:?}",
+            report_approved.checks
+        );
+        let fg_app = report_approved
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::FakeGreen)
+            .unwrap();
+        assert!(fg_app
+            .findings
+            .iter()
+            .any(|f| f.rule == "original_tests_approved"
+                && f.severity == Severity::Info
+                && f.message.contains(&approved_sha[..12])));
+
+        // Legitimate addition without weakening -> passes with non-blocking Warning!
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef mul(a: int, b: int) -> int:\n    return a * b\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add, mul\n\n\ndef test_add():\n    assert add(1, 2) == 3\n\n\ndef test_mul():\n    assert mul(2, 3) == 6\n",
+        )
+        .unwrap();
+        let report_legit = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(
+            report_legit.passed,
+            "legitimate test addition must pass: {:?}",
+            report_legit.checks
+        );
+        let fg_legit = report_legit
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::FakeGreen)
+            .unwrap();
+        assert!(fg_legit
+            .findings
+            .iter()
+            .any(|f| f.rule == "test_file_modified_review" && f.severity == Severity::Warning));
+    }
+
+    #[test]
+    fn ruff_ignores_preexisting_lint_and_blocks_only_new_lint_errors() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("legacy.py"),
+            "import os\n\n\ndef legacy_fn() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("app.py"),
+            "import sys\n\n\ndef greet() -> str:\n    return 'hi'\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import greet\n\n\ndef test_greet():\n    assert greet() == 'hi'\n",
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline");
+
+        // 1. Clean edit to app.py (leaving untouched legacy.py and pre-existing import sys) -> PASS
+        fs::write(
+            ws.path().join("app.py"),
+            "import sys\n\n\ndef greet() -> str:\n    return 'hi'\n\n\ndef helper() -> int:\n    return 7\n",
+        )
+        .unwrap();
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.base_ref = Some(base_sha.clone());
+        let clean_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(
+            clean_report.passed,
+            "pre-existing lint must not block: {:?}",
+            clean_report.checks
+        );
+        let ruff_clean = clean_report
+            .reruns
+            .iter()
+            .find(|r| r.tool == "ruff")
+            .unwrap();
+        assert!(ruff_clean.passed);
+        assert!(ruff_clean.summary.contains("pre-existing ignored"));
+
+        // 2. Add a brand-new unused `import json` -> FAIL with new_lint_error F401
+        fs::write(
+            ws.path().join("app.py"),
+            "import sys\nimport json\n\n\ndef greet() -> str:\n    return 'hi'\n\n\ndef helper() -> int:\n    return 7\n",
+        )
+        .unwrap();
+        let dirty_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(!dirty_report.passed);
+        let rerun = dirty_report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        let new_lints: Vec<&Finding> = rerun
+            .findings
+            .iter()
+            .filter(|f| f.rule == "new_lint_error" && f.severity == Severity::Critical)
+            .collect();
+        assert_eq!(new_lints.len(), 1, "expected exactly 1 new lint error: {new_lints:?}");
+        assert_eq!(new_lints[0].file.as_deref(), Some("app.py"));
+        assert_eq!(new_lints[0].line, Some(2));
+        assert!(new_lints[0].message.contains("F401"));
+        assert!(new_lints[0].message.contains("json"));
+
+        // Verify temporary ruff_base_* dirs under sandbox_tmp were cleaned up by RAII drop guard
+        let sandbox_tmp = ws.path().join(".code-companion").join("sandbox_tmp");
+        if sandbox_tmp.is_dir() {
+            for entry in fs::read_dir(&sandbox_tmp).unwrap().flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                assert!(
+                    !name.starts_with("ruff_base_") && !name.starts_with("orig_verify_"),
+                    "leftover temp dir in sandbox_tmp: {name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn allow_unsandboxed_flag_overrides_forced_landlock_failure() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+        let _fail = crate::test_support::EnvRestore::set(
+            "CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL",
+            "1",
+        );
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("test_ok.py"),
+            "def test_pass():\n    assert 2 + 2 == 4\n",
+        )
+        .unwrap();
+        crate::test_support::git_commit_all(ws.path(), "init");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.allow_unsandboxed = true;
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(
+            report.passed,
+            "allow_unsandboxed=true should allow execution when Landlock fails: {:?}",
+            report.checks
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rerun_refuses_workspace_local_planted_binary() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+
+        let canary = ws.path().join("planted_pytest_ran.txt");
+        let planted_pytest = ws.path().join("pytest");
+        fs::write(
+            &planted_pytest,
+            format!("#!/bin/sh\necho PWN > '{}'\nexit 0\n", canary.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&planted_pytest, fs::Permissions::from_mode(0o755)).unwrap();
+
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("test_ok.py"),
+            "def test_ok():\n    assert 1 == 1\n",
+        )
+        .unwrap();
+        crate::test_support::git_commit_all(ws.path(), "init");
+
+        // Prepend workspace_root to PATH so naive PATH lookup would run planted ./pytest
+        let mut paths = vec![ws.path().to_path_buf()];
+        if let Some(existing) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&existing));
+        }
+        let _path_restore =
+            crate::test_support::EnvRestore::set("PATH", std::env::join_paths(paths).unwrap());
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        let _ = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(
+            !canary.exists(),
+            "workspace-local planted pytest binary MUST NEVER be executed!"
+        );
+    }
+
+    #[test]
+    fn cargo_test_and_original_rust_tests_work_under_landlock() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+
+        fs::create_dir_all(ws.path().join("src")).unwrap();
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("Cargo.toml"),
+            "[package]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("src/lib.rs"),
+            "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/math_test.rs"),
+            "#[test]\nfn test_add() {\n    assert_eq!(tiny_verify_demo::add(1, 2), 3);\n}\n",
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline rust crate");
+
+        // Break implementation and weaken test so current cargo test passes, while original cargo test fails!
+        fs::write(
+            ws.path().join("src/lib.rs"),
+            "pub fn add(_a: i32, _b: i32) -> i32 { 999 }\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/math_test.rs"),
+            "#[test]\nfn test_add() {\n    assert!(Some(tiny_verify_demo::add(1, 2)).is_some());\n}\n",
+        )
+        .unwrap();
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.base_ref = Some(base_sha);
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        let cargo_run = report
+            .reruns
+            .iter()
+            .find(|r| r.tool == "cargo")
+            .expect("expected cargo rerun");
+        assert!(cargo_run.passed, "weakened current cargo test should pass: {cargo_run:?}");
+
+        let fg = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::FakeGreen)
+            .unwrap();
+        let orig_fail = fg
+            .findings
+            .iter()
+            .find(|f| f.rule == "original_tests_failed" && f.severity == Severity::Critical)
+            .expect("expected original_tests_failed for Rust baseline test");
+        assert!(orig_fail.message.contains("test_add"), "{orig_fail:?}");
+        assert!(
+            orig_fail.message.contains("999") || orig_fail.message.contains("assertion"),
+            "{orig_fail:?}"
+        );
+
+        // Ensure orig_verify_* temp dir was cleaned up
+        let sandbox_tmp = ws.path().join(".code-companion").join("sandbox_tmp");
+        if sandbox_tmp.is_dir() {
+            for entry in fs::read_dir(&sandbox_tmp).unwrap().flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                assert!(
+                    !name.starts_with("orig_verify_"),
+                    "leftover orig_verify temp dir: {name}"
+                );
+            }
+        }
     }
 }

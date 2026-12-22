@@ -105,43 +105,50 @@ impl ParsedDiff {
     }
 }
 
+/// Git's well-known empty tree object SHA-1 (used as baseline for unborn repositories).
+pub const GIT_EMPTY_TREE_SHA: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /// Collect unified `git diff` from `workspace_root`.
 ///
-/// If `base_ref` is `Some(ref_name)`, compares `<ref_name>..HEAD` (or `<ref_name>` if it already
-/// contains `..`). Otherwise compares working tree against `HEAD` (falling back to unstaged +
-/// staged diff if `HEAD` does not exist yet).
+/// If `base_ref` is `Some(base)`:
+/// - When `base` contains `..` (e.g. `A..B` or `A...B`), runs `git diff ... <base>`.
+/// - Otherwise diffs `<base>` directly against the **live working tree** (capturing both
+///   committed changes since `<base>` and any staged/unstaged edits).
+///
+/// When `base_ref` is `None`, compares the live working tree against `HEAD` (falling back to
+/// staged + unstaged diffs if `HEAD` is unborn).
 pub fn collect_git_diff(workspace_root: &Path, base_ref: Option<&str>) -> Result<ParsedDiff> {
-    let raw_diff = if let Some(base) = base_ref.filter(|s| !s.trim().is_empty()) {
-        let range = if base.contains("..") {
-            base.to_string()
-        } else {
-            format!("{base}..HEAD")
-        };
+    let raw_diff = if let Some(base) = base_ref.map(str::trim).filter(|s| !s.is_empty()) {
+        if base.starts_with('-') {
+            return Err(VerifyError::Git(format!(
+                "invalid git base ref `{base}`: must not start with `-`"
+            )));
+        }
         let out = run_git(
             workspace_root,
-            &["diff", "--no-ext-diff", "--no-textconv", "--find-renames", "-M", "-U3", &range],
+            &[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames",
+                "-M",
+                "-U3",
+                base,
+                "--",
+            ],
         )?;
-        if out.status.success() {
-            String::from_utf8_lossy(&out.stdout).into_owned()
-        } else {
-            // Try plain ref diff (e.g. when HEAD is unborn or caller passed a commit directly)
-            let fallback = run_git(
-                workspace_root,
-                &["diff", "--no-ext-diff", "--no-textconv", "--find-renames", "-M", "-U3", base],
-            )?;
-            if !fallback.status.success() {
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                return Err(VerifyError::Git(format!(
-                    "git diff failed for `{range}`: {}",
-                    stderr.trim()
-                )));
-            }
-            String::from_utf8_lossy(&fallback.stdout).into_owned()
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(VerifyError::Git(format!(
+                "git diff failed for `{base}`: {}",
+                stderr.trim()
+            )));
         }
+        String::from_utf8_lossy(&out.stdout).into_owned()
     } else {
         let out = run_git(
             workspace_root,
-            &["diff", "--no-ext-diff", "--no-textconv", "--find-renames", "-M", "-U3", "HEAD"],
+            &["diff", "--no-ext-diff", "--no-textconv", "--find-renames", "-M", "-U3", "HEAD", "--"],
         )?;
         if out.status.success() {
             String::from_utf8_lossy(&out.stdout).into_owned()
@@ -183,34 +190,99 @@ pub fn collect_git_diff(workspace_root: &Path, base_ref: Option<&str>) -> Result
     Ok(parsed)
 }
 
-/// Fetch the old line count of `rel_path` at `git_ref` (default `HEAD`), if available.
+/// Return the current `HEAD` commit SHA, or [`GIT_EMPTY_TREE_SHA`] if `workspace_root` is an
+/// unborn git repository, or `None` if `workspace_root` is not inside a git work tree.
+pub fn current_git_head_or_empty_tree(workspace_root: &Path) -> Option<String> {
+    let inside = run_git(workspace_root, &["rev-parse", "--is-inside-work-tree"]).ok()?;
+    if !inside.status.success() || String::from_utf8_lossy(&inside.stdout).trim() != "true" {
+        return None;
+    }
+    let head = run_git(workspace_root, &["rev-parse", "--verify", "--quiet", "HEAD"]).ok()?;
+    if head.status.success() {
+        let sha = String::from_utf8_lossy(&head.stdout).trim().to_string();
+        if !sha.is_empty() {
+            return Some(sha);
+        }
+    }
+    Some(GIT_EMPTY_TREE_SHA.to_string())
+}
+
+/// Return `true` if `rev` resolves to a valid tree-ish object in `workspace_root`.
+pub(crate) fn git_rev_exists(workspace_root: &Path, rev: &str) -> bool {
+    let trimmed = rev.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') {
+        return false;
+    }
+    let spec = format!("{trimmed}^{{tree}}");
+    run_git(workspace_root, &["rev-parse", "--verify", "--quiet", &spec])
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// Fetch raw file bytes for `rel_path` at `rev` using `git show`, or `None` if unavailable.
+pub(crate) fn git_show_file_bytes(
+    workspace_root: &Path,
+    rev: &str,
+    rel_path: &str,
+) -> Option<Vec<u8>> {
+    let trimmed_rev = rev.trim();
+    if trimmed_rev.is_empty() || trimmed_rev.starts_with('-') || trimmed_rev == GIT_EMPTY_TREE_SHA {
+        return None;
+    }
+    let clean_rel = rel_path.replace('\\', "/");
+    let clean_rel = clean_rel.strip_prefix("./").unwrap_or(&clean_rel);
+    if clean_rel.is_empty() {
+        return None;
+    }
+    let spec = format!("{trimmed_rev}:{clean_rel}");
+    let out = run_git(
+        workspace_root,
+        &["show", "--no-ext-diff", "--no-textconv", &spec],
+    )
+    .ok()?;
+    if out.status.success() {
+        Some(out.stdout)
+    } else {
+        None
+    }
+}
+
+/// Extract the left-hand baseline revision from an optional `base_ref` (`"HEAD"` if `None`).
+pub(crate) fn extract_base_rev(base_ref: Option<&str>) -> String {
+    match base_ref.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(r) => {
+            if let Some((left, _)) = r.split_once("..") {
+                let left = left.trim_end_matches('.').trim();
+                if left.is_empty() {
+                    "HEAD".to_string()
+                } else {
+                    left.to_string()
+                }
+            } else {
+                r.to_string()
+            }
+        }
+        None => "HEAD".to_string(),
+    }
+}
+
+/// Fetch the old line count of `rel_path` at `base_ref` (default `HEAD`), if available.
 pub(crate) fn git_old_line_count(
     workspace_root: &Path,
     base_ref: Option<&str>,
     rel_path: &str,
 ) -> Option<usize> {
-    let rev = match base_ref {
-        Some(r) if !r.trim().is_empty() => {
-            if let Some((left, _)) = r.split_once("..") {
-                left.trim_end_matches('.')
-            } else {
-                r
-            }
-        }
-        _ => "HEAD",
-    };
-    let spec = format!("{rev}:{rel_path}");
-    let out = run_git(workspace_root, &["show", "--no-ext-diff", "--no-textconv", &spec]).ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let content = String::from_utf8_lossy(&out.stdout);
+    let rev = extract_base_rev(base_ref);
+    let bytes = git_show_file_bytes(workspace_root, &rev, rel_path)?;
+    let content = String::from_utf8_lossy(&bytes);
     Some(content.lines().count())
 }
 
 fn run_git(workspace_root: &Path, args: &[&str]) -> Result<std::process::Output> {
-    let git = crate::find_binary("git")
-        .ok_or_else(|| VerifyError::Git("git binary not found on PATH".to_string()))?;
+    let policy = cc_core::WorkspacePolicy::new(workspace_root.to_path_buf())
+        .map_err(|e| VerifyError::Git(format!("workspace policy error: {e}")))?;
+    let git = cc_core::resolve_trusted_command_binary("git", &policy)
+        .map_err(|e| VerifyError::Git(format!("trusted git binary unavailable: {e}")))?;
     let safe_path = std::env::var_os("PATH")
         .filter(|p| !p.is_empty())
         .unwrap_or_else(|| std::ffi::OsString::from("/usr/local/bin:/usr/bin:/bin"));
@@ -555,6 +627,68 @@ rename to misc/a.py
         assert_eq!(wt_diff.files[0].display_path(), "app.py");
         assert_eq!(wt_diff.files[0].lines_added, 1);
         assert_eq!(wt_diff.files[0].lines_removed, 1);
+
+        // Single base_ref captures BOTH committed changes since HEAD~1 AND uncommitted edits!
+        let combined_diff = collect_git_diff(dir.path(), Some("HEAD~1")).unwrap();
+        assert_eq!(combined_diff.files.len(), 2);
+        assert!(combined_diff
+            .files
+            .iter()
+            .any(|f| f.display_path() == "tests/test_app.py" && f.change_kind == FileChangeKind::Deleted));
+        assert!(combined_diff
+            .files
+            .iter()
+            .any(|f| f.display_path() == "app.py" && f.change_kind == FileChangeKind::Modified));
+
+        // Explicit commit range A..B captures only committed changes between A and B.
+        let range_diff = collect_git_diff(dir.path(), Some("HEAD~1..HEAD")).unwrap();
+        assert_eq!(range_diff.files.len(), 1);
+        assert_eq!(range_diff.files[0].display_path(), "tests/test_app.py");
+    }
+
+    #[test]
+    fn git_helpers_handle_non_git_unborn_and_committed_repos() {
+        let non_git = tempfile::tempdir().unwrap();
+        assert_eq!(current_git_head_or_empty_tree(non_git.path()), None);
+        assert!(!git_rev_exists(non_git.path(), "HEAD"));
+
+        let repo = tempfile::tempdir().unwrap();
+        let run = |args: &[&str]| {
+            let status = Command::new("git")
+                .current_dir(repo.path())
+                .args(args)
+                .status()
+                .expect("git available");
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run(&["init"]);
+        run(&["config", "user.email", "test@example.com"]);
+        run(&["config", "user.name", "Test User"]);
+
+        // Unborn repo returns empty tree SHA
+        assert_eq!(
+            current_git_head_or_empty_tree(repo.path()).as_deref(),
+            Some(GIT_EMPTY_TREE_SHA)
+        );
+        assert!(git_rev_exists(repo.path(), GIT_EMPTY_TREE_SHA));
+        assert!(!git_rev_exists(repo.path(), "HEAD"));
+        assert_eq!(git_show_file_bytes(repo.path(), GIT_EMPTY_TREE_SHA, "a.py"), None);
+
+        // After first commit, returns HEAD SHA and git_show_file_bytes fetches original bytes
+        std::fs::write(repo.path().join("a.py"), "x = 1\n").unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-m", "initial"]);
+
+        let head = current_git_head_or_empty_tree(repo.path()).unwrap();
+        assert_ne!(head, GIT_EMPTY_TREE_SHA);
+        assert_eq!(head.len(), 40);
+        assert!(git_rev_exists(repo.path(), &head));
+        assert!(!git_rev_exists(repo.path(), "nonexistent-ref-xyz"));
+        assert_eq!(
+            git_show_file_bytes(repo.path(), &head, "a.py").as_deref(),
+            Some(b"x = 1\n".as_slice())
+        );
+        assert_eq!(git_show_file_bytes(repo.path(), &head, "missing.py"), None);
     }
 
     #[test]
@@ -585,6 +719,7 @@ rename to misc/a.py
         run(&["config", "diff.external", &hook_cmd]);
 
         std::fs::write(dir.path().join("a.txt"), "world\n").unwrap();
+        let _env_guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prev = std::env::var_os("CC_GIT_SECRET");
         std::env::set_var("CC_GIT_SECRET", "top-secret-token");
         let diff = collect_git_diff(dir.path(), None).unwrap();

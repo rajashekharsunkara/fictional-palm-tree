@@ -129,6 +129,7 @@ pub struct ServerRuntimeConfig {
     pub allow_localhost: bool,
     pub browser_allow_localhost: bool,
     pub bound_http_port: Option<u16>,
+    pub unsafe_no_sandbox: bool,
 }
 
 /// Per-canonical-workspace storage handle shared safely across sessions touching the same root.
@@ -139,6 +140,13 @@ pub struct WorkspaceHandle {
 
 impl WorkspaceHandle {
     pub fn open(root: &Path) -> anyhow::Result<Self> {
+        if let Err(e) = cc_verify::ensure_baseline_recorded(root) {
+            tracing::warn!(
+                root = %root.display(),
+                error = %e,
+                "Failed to record baseline commit on workspace attach"
+            );
+        }
         Ok(Self {
             ledger: ActivityLedger::new(root)?,
             checkpoints: CheckpointManager::new(root)?,
@@ -162,6 +170,7 @@ pub struct SharedServerState {
     pub allowed_domains: Vec<String>,
     pub strict_domains: bool,
     pub bound_http_port: Option<u16>,
+    pub unsafe_no_sandbox: bool,
     pub workspaces: RwLock<BTreeMap<PathBuf, Arc<WorkspaceHandle>>>,
 }
 
@@ -191,6 +200,7 @@ impl SharedServerState {
             allowed_domains: config.allow_domains,
             strict_domains: config.strict_domains,
             bound_http_port: config.bound_http_port,
+            unsafe_no_sandbox: config.unsafe_no_sandbox,
             workspaces: RwLock::new(workspaces),
         })
     }
@@ -1202,16 +1212,27 @@ impl CodeCompanionServer {
         let scrubbed_env = build_scrubbed_env(root);
         let timeout_secs = command_timeout_secs();
 
-        #[cfg(target_os = "linux")]
-        let prepared_sandbox = match cc_core::PreparedLandlockSandbox::prepare(
-            root,
-            &policy.allowed_roots,
-            policy.permission_profile.can_write(),
-        ) {
-            Ok(sb) => Some(sb),
-            Err(e) => {
-                tracing::warn!(error = %e, "Landlock sandbox preparation unavailable; continuing without Landlock");
-                None
+        #[cfg_attr(not(unix), allow(unused_variables))]
+        let prepared_sandbox = if self.state.unsafe_no_sandbox {
+            tracing::warn!(
+                tool = tool_name,
+                "--unsafe-no-sandbox is enabled; executing command without Landlock kernel sandbox"
+            );
+            None
+        } else {
+            match cc_core::PreparedLandlockSandbox::prepare(
+                root,
+                &policy.allowed_roots,
+                policy.permission_profile.can_write(),
+            ) {
+                Ok(sb) => Some(sb),
+                Err(e) => {
+                    let mut out = ToolExecutionOutput::blocked_text(format!(
+                        "Security Block: kernel filesystem sandbox (Landlock) failed to load: {e}"
+                    ));
+                    out.command_argv = Some(hardened_argv);
+                    return out;
+                }
             }
         };
 
@@ -1227,7 +1248,6 @@ impl CodeCompanionServer {
 
         #[cfg(unix)]
         {
-            #[cfg(target_os = "linux")]
             let sb = prepared_sandbox;
             // SAFETY: pre_exec executes only async-signal-safe syscalls: setpgid(0, 0) and
             // PreparedLandlockSandbox::apply() (raw open/syscall/prctl/close on pre-built CStrings).
@@ -1236,7 +1256,6 @@ impl CodeCompanionServer {
                     if libc::setpgid(0, 0) != 0 {
                         return Err(std::io::Error::last_os_error());
                     }
-                    #[cfg(target_os = "linux")]
                     if let Some(ref sandbox) = sb {
                         sandbox.apply()?;
                     }

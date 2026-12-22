@@ -45,3 +45,6 @@ pub use web::{
     custom_fetch_page, extract_page_content, run_deep_research, web_search, web_search_raw,
     FetchOptions, SearchResult, UrlValidator,
 };
+
+#[cfg(test)]
+pub(crate) static TEST_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

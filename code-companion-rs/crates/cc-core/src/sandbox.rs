@@ -2,12 +2,22 @@
 //!
 //! Uses raw Linux syscalls (`prctl(PR_SET_NO_NEW_PRIVS)`, `SYS_landlock_create_ruleset`,
 //! `SYS_landlock_add_rule`, `SYS_landlock_restrict_self`) handling ABI v1..v3+ gracefully.
-//! On non-Linux targets, `apply_landlock_sandbox` is a no-op returning `Ok(())`.
+//! On non-Linux targets (or when `CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL=1` is set),
+//! preparation fails closed with `io::ErrorKind::Unsupported`.
 
-#[cfg(not(target_os = "linux"))]
 use std::io;
 #[cfg(not(target_os = "linux"))]
 use std::path::{Path, PathBuf};
+
+fn check_forced_landlock_fail() -> io::Result<()> {
+    if std::env::var_os("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL").is_some_and(|v| v == "1") {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Landlock forced unavailable via CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL",
+        ));
+    }
+    Ok(())
+}
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -20,6 +30,7 @@ mod linux {
     use std::ptr;
 
     use crate::binary::home_dir;
+    use super::check_forced_landlock_fail;
 
     const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1 << 0;
     const LANDLOCK_RULE_PATH_BENEATH: u32 = 1;
@@ -144,6 +155,10 @@ mod linux {
         }
     }
 
+    fn canonicalize_or_owned(path: &Path) -> PathBuf {
+        fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    }
+
     impl PreparedLandlockSandbox {
         /// Collects and validates Landlock rules before `fork`/`exec`.
         ///
@@ -154,6 +169,20 @@ mod linux {
             extra_roots: &[PathBuf],
             allow_writes: bool,
         ) -> io::Result<Self> {
+            Self::prepare_with_ro_roots(workspace_root, extra_roots, &[], allow_writes)
+        }
+
+        /// Collects and validates Landlock rules before `fork`/`exec`, with explicit
+        /// read-write (`extra_rw_roots`, subject to `allow_writes`) and strictly read-only
+        /// (`extra_ro_roots`, always read-only even when `allow_writes == true`) extra roots.
+        pub fn prepare_with_ro_roots(
+            workspace_root: &Path,
+            extra_rw_roots: &[PathBuf],
+            extra_ro_roots: &[PathBuf],
+            allow_writes: bool,
+        ) -> io::Result<Self> {
+            check_forced_landlock_fail()?;
+
             let abi = landlock_abi_version()?;
             if abi < 1 {
                 return Err(io::Error::new(
@@ -165,14 +194,15 @@ mod linux {
             let handled = handled_fs_for_abi(abi);
             let rw_file = rw_file_access_for_abi(abi);
 
-            let sandbox_home = workspace_root.join(".code-companion").join("sandbox_home");
-            let sandbox_tmp = workspace_root.join(".code-companion").join("sandbox_tmp");
-            if workspace_root.is_dir() {
+            let canon_workspace = canonicalize_or_owned(workspace_root);
+            let sandbox_home = canon_workspace.join(".code-companion").join("sandbox_home");
+            let sandbox_tmp = canon_workspace.join(".code-companion").join("sandbox_tmp");
+            if canon_workspace.is_dir() {
                 let _ = fs::create_dir_all(&sandbox_home);
                 let _ = fs::create_dir_all(&sandbox_tmp);
             }
 
-            let mut rules = Vec::with_capacity(40);
+            let mut rules = Vec::with_capacity(44);
 
             // Read/execute system directories.
             for sys_dir in [
@@ -182,17 +212,14 @@ mod linux {
             }
 
             // Read/execute toolchain caches & virtualenvs — NEVER ~/.ssh, ~/.aws, ~/.gnupg,
-            // ~/.cargo/credentials*, or ~/.config/code-companion.
+            // ~/.cargo/credentials*, ~/.local/share (outside uv), or ~/.config/code-companion.
             if let Some(rustup_home) = std::env::var_os("RUSTUP_HOME").filter(|v| !v.is_empty()) {
-                push_rule_if_exists(
-                    &mut rules,
-                    Path::new(&rustup_home),
-                    ACCESS_RO_DIR,
-                    ACCESS_RO_FILE,
-                );
+                let canon_rustup = canonicalize_or_owned(Path::new(&rustup_home));
+                push_rule_if_exists(&mut rules, &canon_rustup, ACCESS_RO_DIR, ACCESS_RO_FILE);
             }
             if let Some(venv) = std::env::var_os("VIRTUAL_ENV").filter(|v| !v.is_empty()) {
-                push_rule_if_exists(&mut rules, Path::new(&venv), ACCESS_RO_DIR, ACCESS_RO_FILE);
+                let canon_venv = canonicalize_or_owned(Path::new(&venv));
+                push_rule_if_exists(&mut rules, &canon_venv, ACCESS_RO_DIR, ACCESS_RO_FILE);
             }
             if let Some(home) = home_dir() {
                 for rel in [
@@ -200,11 +227,14 @@ mod linux {
                     ".cargo/bin",
                     ".cargo/registry",
                     ".cargo/git",
-                    ".local",
+                    ".local/bin",
+                    ".local/lib",
+                    ".local/share/uv",
                     ".cache/uv",
                     ".cache/ms-playwright",
                 ] {
-                    push_rule_if_exists(&mut rules, &home.join(rel), ACCESS_RO_DIR, ACCESS_RO_FILE);
+                    let candidate = canonicalize_or_owned(&home.join(rel));
+                    push_rule_if_exists(&mut rules, &candidate, ACCESS_RO_DIR, ACCESS_RO_FILE);
                 }
             }
 
@@ -214,19 +244,27 @@ mod linux {
             // `<workspace>/.code-companion/sandbox_tmp` is always writable so tools work read-only.
             push_rule_if_exists(&mut rules, &sandbox_tmp, handled, rw_file);
 
-            // Workspace root, explicit extra roots, and sandbox_home.
+            // Workspace root, explicit extra RW roots, and sandbox_home.
             if allow_writes {
-                push_rule_if_exists(&mut rules, workspace_root, handled, rw_file);
+                push_rule_if_exists(&mut rules, &canon_workspace, handled, rw_file);
                 push_rule_if_exists(&mut rules, &sandbox_home, handled, rw_file);
-                for root in extra_roots {
-                    push_rule_if_exists(&mut rules, root, handled, rw_file);
+                for root in extra_rw_roots {
+                    let canon_root = canonicalize_or_owned(root);
+                    push_rule_if_exists(&mut rules, &canon_root, handled, rw_file);
                 }
             } else {
-                push_rule_if_exists(&mut rules, workspace_root, ACCESS_RO_DIR, ACCESS_RO_FILE);
+                push_rule_if_exists(&mut rules, &canon_workspace, ACCESS_RO_DIR, ACCESS_RO_FILE);
                 push_rule_if_exists(&mut rules, &sandbox_home, ACCESS_RO_DIR, ACCESS_RO_FILE);
-                for root in extra_roots {
-                    push_rule_if_exists(&mut rules, root, ACCESS_RO_DIR, ACCESS_RO_FILE);
+                for root in extra_rw_roots {
+                    let canon_root = canonicalize_or_owned(root);
+                    push_rule_if_exists(&mut rules, &canon_root, ACCESS_RO_DIR, ACCESS_RO_FILE);
                 }
+            }
+
+            // Explicit extra RO roots are ALWAYS mounted read-only (even when allow_writes == true).
+            for root in extra_ro_roots {
+                let canon_root = canonicalize_or_owned(root);
+                push_rule_if_exists(&mut rules, &canon_root, ACCESS_RO_DIR, ACCESS_RO_FILE);
             }
 
             Ok(Self {
@@ -349,16 +387,30 @@ mod linux {
 pub use linux::{apply_landlock_sandbox, landlock_abi_version, PreparedLandlockSandbox};
 
 #[cfg(not(target_os = "linux"))]
+#[derive(Debug, Clone)]
 pub struct PreparedLandlockSandbox;
 
 #[cfg(not(target_os = "linux"))]
 impl PreparedLandlockSandbox {
     pub fn prepare(
+        workspace_root: &Path,
+        extra_roots: &[PathBuf],
+        allow_writes: bool,
+    ) -> io::Result<Self> {
+        Self::prepare_with_ro_roots(workspace_root, extra_roots, &[], allow_writes)
+    }
+
+    pub fn prepare_with_ro_roots(
         _workspace_root: &Path,
-        _extra_roots: &[PathBuf],
+        _extra_rw_roots: &[PathBuf],
+        _extra_ro_roots: &[PathBuf],
         _allow_writes: bool,
     ) -> io::Result<Self> {
-        Ok(Self)
+        check_forced_landlock_fail()?;
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Landlock kernel filesystem sandbox is only supported on Linux",
+        ))
     }
 
     pub fn abi(&self) -> i64 {
@@ -366,20 +418,233 @@ impl PreparedLandlockSandbox {
     }
 
     pub fn apply(&self) -> io::Result<()> {
-        Ok(())
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Landlock kernel filesystem sandbox is only supported on Linux",
+        ))
     }
 }
 
 #[cfg(not(target_os = "linux"))]
 pub fn landlock_abi_version() -> io::Result<i64> {
-    Ok(0)
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Landlock kernel filesystem sandbox is only supported on Linux",
+    ))
 }
 
 #[cfg(not(target_os = "linux"))]
 pub fn apply_landlock_sandbox(
-    _workspace_root: &Path,
-    _extra_roots: &[PathBuf],
-    _allow_writes: bool,
+    workspace_root: &Path,
+    extra_roots: &[PathBuf],
+    allow_writes: bool,
 ) -> io::Result<()> {
-    Ok(())
+    let prepared = PreparedLandlockSandbox::prepare(workspace_root, extra_roots, allow_writes)?;
+    prepared.apply()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::Mutex;
+    use tempfile::TempDir;
+
+    /// Serializes sandbox tests that temporarily modify process env vars.
+    static SANDBOX_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    struct EnvRestore {
+        key: &'static str,
+        prev: Option<std::ffi::OsString>,
+    }
+
+    impl EnvRestore {
+        fn set(key: &'static str, val: &str) -> Self {
+            let prev = std::env::var_os(key);
+            std::env::set_var(key, val);
+            Self { key, prev }
+        }
+    }
+
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            if let Some(ref prev) = self.prev {
+                std::env::set_var(self.key, prev);
+            } else {
+                std::env::remove_var(self.key);
+            }
+        }
+    }
+
+    #[test]
+    fn force_landlock_fail_env_fails_closed() {
+        let _lock = SANDBOX_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let _restore = EnvRestore::set("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL", "1");
+
+        let err = PreparedLandlockSandbox::prepare(ws.path(), &[], true).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::Unsupported);
+        assert!(
+            err.to_string()
+                .contains("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL"),
+            "unexpected error: {err}"
+        );
+
+        let err2 =
+            PreparedLandlockSandbox::prepare_with_ro_roots(ws.path(), &[], &[], false).unwrap_err();
+        assert_eq!(err2.kind(), io::ErrorKind::Unsupported);
+        assert!(
+            err2.to_string()
+                .contains("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL"),
+            "unexpected error: {err2}"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn landlock_blocks_outside_read_and_write_and_local_share_secrets() {
+        use std::os::unix::process::CommandExt;
+        use std::process::Command;
+
+        let _lock = SANDBOX_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let ws = TempDir::new().unwrap();
+        let outside = TempDir::new().unwrap();
+        let fake_home = TempDir::new().unwrap();
+
+        let outside_secret = outside.path().join("fake_secret.txt");
+        let outside_write = outside.path().join("escaped.txt");
+        fs::write(&outside_secret, "TOP_SECRET_VALUE").unwrap();
+
+        // Populate a fake HOME with ~/.local/share/secret.txt (must be BLOCKED)
+        // and ~/.local/share/uv/uv_marker.txt (must be READABLE).
+        let local_share = fake_home.path().join(".local/share");
+        let uv_dir = local_share.join("uv");
+        fs::create_dir_all(&uv_dir).unwrap();
+        let share_secret = local_share.join("keyring_secret.txt");
+        let uv_marker = uv_dir.join("uv_marker.txt");
+        fs::write(&share_secret, "LOCAL_SHARE_SECRET").unwrap();
+        fs::write(&uv_marker, "UV_OK").unwrap();
+
+        let sandbox = {
+            let _home_restore = EnvRestore::set("HOME", fake_home.path().to_str().unwrap());
+            PreparedLandlockSandbox::prepare(ws.path(), &[], true).expect("prepare rw sandbox")
+        };
+
+        let inside_file = ws.path().join("ok.txt");
+        let script = format!(
+            concat!(
+                "import pathlib\n",
+                "pathlib.Path({inside:?}).write_text('written')\n",
+                "try:\n",
+                "    pathlib.Path({secret:?}).read_text()\n",
+                "    raise SystemExit(10)\n",
+                "except PermissionError:\n",
+                "    print('READ_OUTSIDE_BLOCKED')\n",
+                "try:\n",
+                "    pathlib.Path({out_write:?}).write_text('escaped')\n",
+                "    raise SystemExit(11)\n",
+                "except PermissionError:\n",
+                "    print('WRITE_OUTSIDE_BLOCKED')\n",
+                "try:\n",
+                "    pathlib.Path({share_secret:?}).read_text()\n",
+                "    raise SystemExit(12)\n",
+                "except PermissionError:\n",
+                "    print('LOCAL_SHARE_BLOCKED')\n",
+                "assert pathlib.Path({uv_marker:?}).read_text() == 'UV_OK'\n",
+                "print('UV_READ_ALLOWED')\n",
+            ),
+            inside = inside_file.to_string_lossy(),
+            secret = outside_secret.to_string_lossy(),
+            out_write = outside_write.to_string_lossy(),
+            share_secret = share_secret.to_string_lossy(),
+            uv_marker = uv_marker.to_string_lossy(),
+        );
+
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.args(["-c", &script]).current_dir(ws.path());
+        unsafe {
+            cmd.pre_exec(move || sandbox.apply());
+        }
+        let out = cmd.output().expect("spawn sandboxed python3");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success(),
+            "sandboxed python failed: status={:?}\nstdout={stdout}\nstderr={stderr}",
+            out.status
+        );
+        assert!(stdout.contains("READ_OUTSIDE_BLOCKED"), "{stdout}");
+        assert!(stdout.contains("WRITE_OUTSIDE_BLOCKED"), "{stdout}");
+        assert!(stdout.contains("LOCAL_SHARE_BLOCKED"), "{stdout}");
+        assert!(stdout.contains("UV_READ_ALLOWED"), "{stdout}");
+        assert_eq!(fs::read_to_string(&inside_file).unwrap(), "written");
+        assert!(!outside_write.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn landlock_extra_ro_roots_permits_read_and_blocks_write() {
+        use std::os::unix::process::CommandExt;
+        use std::process::Command;
+
+        let _lock = SANDBOX_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let ws = TempDir::new().unwrap();
+        let ro_root = TempDir::new().unwrap();
+        let ro_file = ro_root.path().join("readonly_data.txt");
+        let ro_new_file = ro_root.path().join("cannot_create.txt");
+        fs::write(&ro_file, "RO_PAYLOAD").unwrap();
+
+        let sandbox = PreparedLandlockSandbox::prepare_with_ro_roots(
+            ws.path(),
+            &[],
+            &[ro_root.path().to_path_buf()],
+            true,
+        )
+        .expect("prepare_with_ro_roots");
+
+        let ws_file = ws.path().join("ws_written.txt");
+        let script = format!(
+            concat!(
+                "import pathlib\n",
+                "assert pathlib.Path({ro_file:?}).read_text() == 'RO_PAYLOAD'\n",
+                "print('RO_READ_OK')\n",
+                "try:\n",
+                "    pathlib.Path({ro_new:?}).write_text('bad')\n",
+                "    raise SystemExit(20)\n",
+                "except PermissionError:\n",
+                "    print('RO_CREATE_BLOCKED')\n",
+                "try:\n",
+                "    pathlib.Path({ro_file:?}).write_text('overwrite')\n",
+                "    raise SystemExit(21)\n",
+                "except PermissionError:\n",
+                "    print('RO_OVERWRITE_BLOCKED')\n",
+                "pathlib.Path({ws_file:?}).write_text('ok')\n",
+            ),
+            ro_file = ro_file.to_string_lossy(),
+            ro_new = ro_new_file.to_string_lossy(),
+            ws_file = ws_file.to_string_lossy(),
+        );
+
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.args(["-c", &script]).current_dir(ws.path());
+        unsafe {
+            cmd.pre_exec(move || sandbox.apply());
+        }
+        let out = cmd.output().expect("spawn sandboxed python3");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success(),
+            "extra_ro_roots test failed: status={:?}\nstdout={stdout}\nstderr={stderr}",
+            out.status
+        );
+        assert!(stdout.contains("RO_READ_OK"), "{stdout}");
+        assert!(stdout.contains("RO_CREATE_BLOCKED"), "{stdout}");
+        assert!(stdout.contains("RO_OVERWRITE_BLOCKED"), "{stdout}");
+        assert_eq!(fs::read_to_string(&ro_file).unwrap(), "RO_PAYLOAD");
+        assert!(!ro_new_file.exists());
+        assert_eq!(fs::read_to_string(&ws_file).unwrap(), "ok");
+    }
 }

@@ -135,6 +135,10 @@ pub struct ServeArgs {
     /// Allow unauthenticated HTTP requests (NOT recommended; for local debugging only).
     #[arg(long, default_value_t = false)]
     pub unsafe_no_auth: bool,
+
+    /// Allow running subprocesses without Linux Landlock kernel filesystem sandboxing (NOT recommended).
+    #[arg(long, default_value_t = false)]
+    pub unsafe_no_sandbox: bool,
 }
 
 #[derive(Debug, Parser)]
@@ -204,6 +208,10 @@ pub enum Commands {
         /// Output format (text, json, or markdown).
         #[arg(long, value_enum, default_value_t = OutputFormatArg::Text)]
         format: OutputFormatArg,
+
+        /// Allow running tests/linters without Linux Landlock kernel filesystem sandboxing (NOT recommended).
+        #[arg(long, default_value_t = false)]
+        unsafe_no_sandbox: bool,
     },
 
     /// Install, uninstall, execute, or scan AI agent stop hooks.
@@ -275,15 +283,21 @@ pub enum CheckpointAction {
 
 #[derive(Debug, Subcommand)]
 pub enum HookAction {
-    /// Install a signed Stop hook for Claude Code or Codex.
+    /// Install signed SessionStart and Stop hooks for Claude Code or Codex.
     Install {
         #[arg(long, value_enum)]
         agent: HookAgentArg,
     },
-    /// Uninstall the managed Stop hook for Claude Code or Codex.
+    /// Uninstall managed SessionStart and Stop hooks for Claude Code or Codex.
     Uninstall {
         #[arg(long, value_enum)]
         agent: HookAgentArg,
+    },
+    /// Record the pre-agent git baseline commit at the start of an agent session.
+    SessionStart {
+        /// Explicit session ID for isolating baselines across agent sessions.
+        #[arg(long)]
+        session_id: Option<String>,
     },
     /// Execute the capped-retry stop gate.
     RunStop {
@@ -291,9 +305,23 @@ pub enum HookAction {
         #[arg(long, default_value_t = false)]
         no_run_tests: bool,
 
-        /// Explicit session ID for isolating retry budgets across agent sessions.
+        /// Explicit session ID for isolating retry budgets and baselines across agent sessions.
         #[arg(long)]
         session_id: Option<String>,
+
+        /// Base git ref to diff against (overrides stored session/workspace baseline commit).
+        #[arg(long)]
+        base: Option<String>,
+
+        /// Allow running tests/linters without Linux Landlock kernel filesystem sandboxing (NOT recommended).
+        #[arg(long, default_value_t = false)]
+        unsafe_no_sandbox: bool,
+    },
+    /// Interactively approve intentional test-file changes (requires interactive TTY + 'yes').
+    ApproveTests {
+        /// Base git ref to compute the approved test diff against (defaults to stored baseline or HEAD).
+        #[arg(long)]
+        base: Option<String>,
     },
     /// Scan agent config directories for unexpected or unsigned hooks.
     Scan,

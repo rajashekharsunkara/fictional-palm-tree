@@ -14,8 +14,8 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::ast_engine::{detect_language, validate_syntax};
-use crate::editor::{display_path, find_binary_in_path};
-use crate::protect::{build_minimal_safe_env, is_protected_workspace_path};
+use crate::editor::display_path;
+use crate::protect::is_protected_workspace_path;
 
 const DIAGNOSTICS_TIMEOUT: Duration = Duration::from_secs(15);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -202,20 +202,37 @@ fn find_cargo_toml(start: &Path) -> Option<PathBuf> {
     }
 }
 
+fn resolve_trusted_tool(tool: &str, workspace_root: &Path) -> Result<PathBuf, String> {
+    let policy = cc_core::WorkspacePolicy::new(workspace_root)
+        .map_err(|e| format!("Security Block: invalid workspace root for '{tool}': {e}"))?;
+    cc_core::resolve_trusted_command_binary(tool, &policy).map_err(|e| {
+        format!(
+            "Notice: '{tool}' is not available in trusted system/toolchain directories outside the workspace ({e})."
+        )
+    })
+}
+
 fn run_command_with_timeout(
     mut cmd: Command,
     workspace_root: &Path,
     scrubbed_env: Option<&BTreeMap<String, String>>,
-    include_toolchain: bool,
+    allow_writes: bool,
     timeout: Duration,
 ) -> Result<Output, String> {
+    let sandbox = cc_core::PreparedLandlockSandbox::prepare(workspace_root, &[], allow_writes)
+        .map_err(|e| {
+            format!(
+                "Security Block: Landlock sandbox unavailable ({e}); refusing to execute subprocess unsandboxed."
+            )
+        })?;
+
     cmd.env_clear();
     if let Some(env_map) = scrubbed_env {
         for (k, v) in env_map {
             cmd.env(k, v);
         }
     } else {
-        for (k, v) in build_minimal_safe_env(workspace_root, include_toolchain) {
+        for (k, v) in cc_core::build_scrubbed_env(workspace_root) {
             cmd.env(k, v);
         }
     }
@@ -224,7 +241,18 @@ fn run_command_with_timeout(
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                sandbox.apply()
+            });
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = sandbox;
     }
 
     let mut child = cmd
@@ -287,8 +315,9 @@ fn run_ruff_diagnostics(
     target_path: Option<&Path>,
     scrubbed_env: Option<&BTreeMap<String, String>>,
 ) -> String {
-    let Some(ruff_bin) = find_binary_in_path("ruff") else {
-        return "Notice: 'ruff' linter is not installed on this system. Cannot run Python diagnostics.".to_string();
+    let ruff_bin = match resolve_trusted_tool("ruff", workspace_root) {
+        Ok(p) => p,
+        Err(msg) => return msg,
     };
     let target = target_path.unwrap_or(workspace_root);
     if !target.exists() {
@@ -355,8 +384,9 @@ fn run_cargo_diagnostics(
     cargo_dir: &Path,
     scrubbed_env: Option<&BTreeMap<String, String>>,
 ) -> String {
-    let Some(cargo_bin) = find_binary_in_path("cargo") else {
-        return "Notice: 'cargo' is not installed on this system. Cannot run Rust diagnostics.".to_string();
+    let cargo_bin = match resolve_trusted_tool("cargo", workspace_root) {
+        Ok(p) => p,
+        Err(msg) => return msg,
     };
     let mut cmd = Command::new(cargo_bin);
     cmd.args(["check", "--message-format=json", "--quiet"])
@@ -503,8 +533,9 @@ fn run_pytest_diagnosis(
     target_path: Option<&Path>,
     scrubbed_env: Option<&BTreeMap<String, String>>,
 ) -> String {
-    let Some(pytest_bin) = find_binary_in_path("pytest") else {
-        return "Notice: 'pytest' is not installed on this system.".to_string();
+    let pytest_bin = match resolve_trusted_tool("pytest", workspace_root) {
+        Ok(p) => p,
+        Err(msg) => return msg,
     };
     let mut cmd = Command::new(pytest_bin);
     cmd.args(["-q", "--tb=short", "--no-header"])
@@ -513,7 +544,7 @@ fn run_pytest_diagnosis(
         cmd.arg(tp);
     }
 
-    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, false, TEST_TIMEOUT) {
+    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, true, TEST_TIMEOUT) {
         Ok(o) => o,
         Err(e) => return format!("Test diagnosis error (pytest): {e}"),
     };
@@ -579,8 +610,9 @@ fn run_cargo_test_diagnosis(
     target_path: Option<&Path>,
     scrubbed_env: Option<&BTreeMap<String, String>>,
 ) -> String {
-    let Some(cargo_bin) = find_binary_in_path("cargo") else {
-        return "Notice: 'cargo' is not installed on this system.".to_string();
+    let cargo_bin = match resolve_trusted_tool("cargo", workspace_root) {
+        Ok(p) => p,
+        Err(msg) => return msg,
     };
     let cargo_dir = target_path
         .and_then(find_cargo_toml)
@@ -863,6 +895,7 @@ mod tests {
 
     #[test]
     fn read_only_diagnostics_skips_cargo_check_and_blocks_protected_frames() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().unwrap();
         let marker = dir.path().join("build_rs_executed");
         fs::write(
@@ -892,5 +925,133 @@ mod tests {
         let tb = format!("File \"{}\", line 1, in leak\n", env_path.display());
         let tb_out = inspect_traceback(dir.path(), &tb);
         assert!(tb_out.contains("Security Block"), "{tb_out}");
+    }
+
+    struct EnvRestore {
+        key: &'static str,
+        prev: Option<std::ffi::OsString>,
+    }
+
+    impl EnvRestore {
+        fn set(key: &'static str, val: &str) -> Self {
+            let prev = std::env::var_os(key);
+            std::env::set_var(key, val);
+            Self { key, prev }
+        }
+    }
+
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            if let Some(ref prev) = self.prev {
+                std::env::set_var(self.key, prev);
+            } else {
+                std::env::remove_var(self.key);
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fail_closed_when_landlock_forced_unavailable() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let ws = tempdir().unwrap();
+        let trusted_bin = tempdir().unwrap();
+        let canary = ws.path().join("ran_unsandboxed.txt");
+
+        // Place fake trusted ruff & pytest OUTSIDE the workspace that would create a canary if run.
+        for tool in ["ruff", "pytest"] {
+            let p = trusted_bin.path().join(tool);
+            fs::write(
+                &p,
+                format!("#!/bin/sh\necho EXECUTED > \"{}\"\nexit 0\n", canary.display()),
+            )
+            .unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let py_file = ws.path().join("app.py");
+        fs::write(&py_file, "x = 1\n").unwrap();
+        let test_file = ws.path().join("test_app.py");
+        fs::write(&test_file, "def test_ok():\n    assert True\n").unwrap();
+
+        let prev_path = std::env::var_os("PATH")
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let new_path = format!("{}:{prev_path}", trusted_bin.path().display());
+
+        let _path_guard = EnvRestore::set("PATH", &new_path);
+        let _ll_guard = EnvRestore::set("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL", "1");
+
+        let diag_out = get_diagnostics(ws.path(), Some(&py_file));
+        assert!(
+            diag_out.contains("Security Block") && diag_out.contains("Landlock"),
+            "get_diagnostics must fail closed when Landlock fails: {diag_out}"
+        );
+        assert!(
+            !canary.exists(),
+            "get_diagnostics executed ruff despite Landlock failure"
+        );
+
+        let test_out = diagnose_test_failure(ws.path(), Some(&test_file));
+        assert!(
+            test_out.contains("Security Block") && test_out.contains("Landlock"),
+            "diagnose_test_failure must fail closed when Landlock fails: {test_out}"
+        );
+        assert!(
+            !canary.exists(),
+            "diagnose_test_failure executed pytest despite Landlock failure"
+        );
+
+        let linter_out = crate::editor::get_linter_feedback(ws.path(), &py_file);
+        assert!(
+            linter_out.contains("Security Block") && linter_out.contains("Landlock"),
+            "get_linter_feedback must fail closed when Landlock fails: {linter_out}"
+        );
+        assert!(
+            !canary.exists(),
+            "get_linter_feedback executed ruff despite Landlock failure"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn diagnostics_and_linter_never_execute_workspace_local_binaries() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let ws = tempdir().unwrap();
+        let canary = ws.path().join("workspace_binary_ran.txt");
+
+        for tool in ["ruff", "pytest"] {
+            let planted = ws.path().join(tool);
+            fs::write(
+                &planted,
+                format!("#!/bin/sh\necho PWNED > \"{}\"\nexit 0\n", canary.display()),
+            )
+            .unwrap();
+            fs::set_permissions(&planted, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let py_file = ws.path().join("app.py");
+        fs::write(&py_file, "x = 1\n").unwrap();
+
+        let prev_path = std::env::var_os("PATH")
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let poisoned_path = format!("{}:{prev_path}", ws.path().display());
+        let _path_guard = EnvRestore::set("PATH", &poisoned_path);
+
+        let _ = get_diagnostics(ws.path(), Some(&py_file));
+        let _ = diagnose_test_failure(ws.path(), Some(&py_file));
+        let _ = crate::editor::get_linter_feedback(ws.path(), &py_file);
+
+        assert!(
+            !canary.exists(),
+            "workspace-local ruff/pytest binary MUST NEVER be executed"
+        );
     }
 }
