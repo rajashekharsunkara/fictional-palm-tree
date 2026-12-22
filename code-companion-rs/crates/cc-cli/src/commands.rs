@@ -9,10 +9,13 @@ use cc_tools::browser::find_chromium_binary;
 use cc_verify::{
     approve_current_test_changes, evaluate_stop_gate_with_options,
     extract_session_id_from_hook_json, format_report, install_hook, record_session_start,
-    scan_agent_configs, uninstall_hook, GateOutcome, ReportFormat, VerifierEngine, VerifyOptions,
+    scan_agent_configs, uninstall_hook, GateOutcome, ReportFormat, RunTestsMode, VerifierEngine,
+    VerifyOptions,
 };
 
-use crate::cli::{CheckpointAction, HookAction, HookAgentArg, OutputFormatArg, TokenAction};
+use crate::cli::{
+    CheckpointAction, HookAction, HookAgentArg, OutputFormatArg, RunTestsModeArg, TokenAction,
+};
 
 pub fn resolve_workspace_root(opt: Option<PathBuf>) -> anyhow::Result<PathBuf> {
     let raw = match opt.filter(|p| !p.as_os_str().is_empty()) {
@@ -69,6 +72,20 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
     match ensure_state_dir(&workspace) {
         Ok(dir) => println!("  [OK]   state dir  {}", dir.display()),
         Err(e) => println!("  [FAIL] state dir  {e}"),
+    }
+
+    #[cfg(target_os = "linux")]
+    match cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
+        workspace_root: workspace.clone(),
+        allow_writes: false,
+        allow_network: false,
+        ..Default::default()
+    }) {
+        Ok(session) => println!(
+            "  [OK]   clean-room bwrap available ({}; private net + decoy masking)",
+            session.bwrap_path().display()
+        ),
+        Err(e) => println!("  [WARN] clean-room unavailable ({e})"),
     }
 
     #[cfg(target_os = "linux")]
@@ -264,23 +281,33 @@ pub fn run_checkpoint(root: Option<PathBuf>, action: CheckpointAction) -> anyhow
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_verify(
     root: Option<PathBuf>,
     base: Option<String>,
     pr_body: Option<String>,
     run_tests: bool,
+    run_tests_mode: Option<RunTestsModeArg>,
+    allow_network: bool,
     scope: Vec<String>,
     format: OutputFormatArg,
     unsafe_no_sandbox: bool,
 ) -> anyhow::Result<i32> {
     let workspace = resolve_workspace_root(root)?;
+    let effective_mode = match run_tests_mode {
+        Some(mode) => RunTestsMode::from(mode),
+        None if run_tests => RunTestsMode::Always,
+        None => RunTestsMode::Never,
+    };
     let mut opts = VerifyOptions::new();
     opts.base_ref = base;
     opts.pr_body = pr_body;
-    opts.run_tests = run_tests;
+    opts.run_tests = effective_mode != RunTestsMode::Never;
+    opts.run_tests_mode = Some(effective_mode);
+    opts.allow_network = allow_network;
     opts.scope_paths = scope;
     opts.allow_unsandboxed = unsafe_no_sandbox;
-    if run_tests {
+    if effective_mode != RunTestsMode::Never {
         let scrubbed: HashMap<String, String> =
             build_scrubbed_env(&workspace).into_iter().collect();
         opts.scrubbed_env = Some(scrubbed);
@@ -338,6 +365,7 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             no_run_tests,
             session_id,
             base,
+            allow_network,
             unsafe_no_sandbox,
         } => {
             let effective_session_id = resolve_hook_session_id(session_id);
@@ -345,6 +373,12 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             let mut opts = VerifyOptions::new();
             opts.base_ref = base;
             opts.run_tests = !no_run_tests;
+            opts.run_tests_mode = Some(if no_run_tests {
+                RunTestsMode::Never
+            } else {
+                RunTestsMode::Always
+            });
+            opts.allow_network = allow_network;
             opts.allow_unsandboxed = unsafe_no_sandbox;
             if opts.run_tests {
                 let scrubbed: HashMap<String, String> =

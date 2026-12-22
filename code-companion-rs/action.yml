@@ -15,9 +15,9 @@ inputs:
     required: false
     default: ''
   run-tests:
-    description: 'Independently rerun project tests/linters (pytest/ruff/cargo test).'
+    description: 'auto (default: run deep clean-room original-test check only when PR modifies tests/test settings), true (always), or false (static checks only)'
     required: false
-    default: 'false'
+    default: 'auto'
   scope-paths:
     description: 'Optional comma-separated allowed path prefixes for scope-creep checks.'
     required: false
@@ -73,6 +73,23 @@ runs:
           exit 1
         fi
 
+    - name: Set up bubblewrap clean room (Linux)
+      if: ${{ runner.os == 'Linux' && inputs.run-tests != 'false' && inputs.run-tests != 'never' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v bwrap >/dev/null 2>&1; then
+          if command -v apt-get >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq bubblewrap
+          fi
+        fi
+        if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+          if [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" == "1" ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          fi
+        fi
+
     - name: Run code-companion verify
       id: verify
       shell: bash
@@ -95,9 +112,12 @@ runs:
         if [[ -n "$PR_BODY" ]]; then
           ARGS+=(--pr-body "$PR_BODY")
         fi
-        if [[ "$RUN_TESTS" == "true" ]]; then
-          ARGS+=(--run-tests)
-        fi
+        case "${RUN_TESTS:-auto}" in
+          true) RUN_TESTS="always" ;;
+          false) RUN_TESTS="never" ;;
+          "") RUN_TESTS="auto" ;;
+        esac
+        ARGS+=(--run-tests-mode "$RUN_TESTS")
         if [[ -n "$SCOPE_PATHS" ]]; then
           IFS=',' read -ra SCOPES <<< "$SCOPE_PATHS"
           for s in "${SCOPES[@]}"; do

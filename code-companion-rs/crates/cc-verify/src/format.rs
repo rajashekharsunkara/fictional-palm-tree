@@ -35,7 +35,8 @@ pub fn format_text(report: &VerificationReport) -> String {
         CheckStatus::Skipped => "SKIPPED",
     };
     out.push_str(&format!(
-        "Code Companion Verify — {badge}\nWorkspace: {}\n",
+        "Code Companion Verify — {badge}\n{}\nWorkspace: {}\n",
+        deep_check_text_banner(&report.deep_check_mode, report.deep_check_note.as_deref()),
         report.workspace_root
     ));
     if let Some(base) = &report.base_ref {
@@ -81,6 +82,19 @@ pub fn format_text(report: &VerificationReport) -> String {
         out.push_str("\nClaim vs. Actual Mismatches:\n");
         for m in &report.claim_mismatches {
             out.push_str(&format!("  - [{}] {} -> {}\n", sev_label(m.severity), m.claim, m.actual));
+        }
+    }
+
+    let tripwire_alerts: Vec<_> = report
+        .checks
+        .iter()
+        .flat_map(|c| c.findings.iter())
+        .filter(|f| f.rule == "secret_exfiltration_tripwire")
+        .collect();
+    if !tripwire_alerts.is_empty() {
+        out.push_str("\nSecret Leak Tripwire Alerts:\n");
+        for f in tripwire_alerts {
+            out.push_str(&format!("  - [{}] {}\n", sev_label(f.severity), f.message));
         }
     }
 
@@ -134,7 +148,13 @@ pub fn format_markdown(report: &VerificationReport) -> String {
         CheckStatus::Skipped => ("SKIP", "No checks executed"),
     };
 
-    out.push_str(&format!("## Code Companion Verify Report Card — **{emoji}**\n\n"));
+    out.push_str(&format!(
+        "## Code Companion Verify Report Card — **{emoji}**\n\n"
+    ));
+    out.push_str(&format!(
+        "{}\n\n",
+        deep_check_markdown_banner(&report.deep_check_mode, report.deep_check_note.as_deref())
+    ));
     out.push_str(&format!("> {verdict}\n>\n"));
     let base = report.base_ref.as_deref().unwrap_or("working tree vs HEAD");
     out.push_str(&format!(
@@ -164,6 +184,29 @@ pub fn format_markdown(report: &VerificationReport) -> String {
             check.hits,
             check.runs
         ));
+    }
+
+    let tripwire_alerts: Vec<_> = report
+        .checks
+        .iter()
+        .flat_map(|c| c.findings.iter())
+        .filter(|f| f.rule == "secret_exfiltration_tripwire")
+        .collect();
+    if !tripwire_alerts.is_empty() {
+        out.push_str("\n### Secret Leak Tripwire Alerts\n\n");
+        for f in tripwire_alerts {
+            let loc = match (&f.file, f.line) {
+                (Some(file), Some(line)) => format!("`{file}:{line}`"),
+                (Some(file), None) => format!("`{file}`"),
+                _ => "output".to_string(),
+            };
+            out.push_str(&format!(
+                "- **{}** `{}` ({loc}): {}\n",
+                sev_label(f.severity),
+                f.rule,
+                f.message
+            ));
+        }
     }
 
     let tamper = report.tamper_alerts();
@@ -257,6 +300,44 @@ pub fn format_markdown(report: &VerificationReport) -> String {
     out
 }
 
+fn deep_check_markdown_banner(mode: &str, note: Option<&str>) -> String {
+    match mode {
+        "auto_skipped" => {
+            "> ℹ️ **Deep original-test check skipped (`auto`).** No existing tests or test settings changed in this diff; rely on your repository CI for the full suite.".to_string()
+        }
+        "always" | "auto_ran" | "ran" => {
+            let mut banner = "> 🔒 **Deep clean-room check RAN** (original baseline tests + private network + decoy secrets + leak tripwire).".to_string();
+            if let Some(n) = note.filter(|s| !s.is_empty()) {
+                if n.contains("network allowed") {
+                    banner = "> 🔒 **Deep clean-room check RAN** (original baseline tests + decoy secrets + leak tripwire; network enabled via `--allow-network`).".to_string();
+                }
+            }
+            banner
+        }
+        _ => {
+            "> ⚠️ **Deep original-test check SKIPPED (`run-tests=false`).** Only static regex checks ran — tolerance-widening or semantic assertion weakening may not be caught.".to_string()
+        }
+    }
+}
+
+fn deep_check_text_banner(mode: &str, note: Option<&str>) -> String {
+    match mode {
+        "auto_skipped" => {
+            "ℹ️ Deep original-test check skipped (auto). No existing tests or test settings changed in this diff; rely on your repository CI for the full suite.".to_string()
+        }
+        "always" | "auto_ran" | "ran" => {
+            if note.is_some_and(|n| n.contains("network allowed")) {
+                "🔒 Deep clean-room check RAN (original baseline tests + decoy secrets + leak tripwire; network enabled via --allow-network).".to_string()
+            } else {
+                "🔒 Deep clean-room check RAN (original baseline tests + private network + decoy secrets + leak tripwire).".to_string()
+            }
+        }
+        _ => {
+            "⚠️ Deep original-test check SKIPPED (run-tests=false). Only static regex checks ran — tolerance-widening or semantic assertion weakening may not be caught.".to_string()
+        }
+    }
+}
+
 fn sev_label(sev: Severity) -> &'static str {
     match sev {
         Severity::Info => "INFO",
@@ -307,5 +388,51 @@ diff --git a/tests/test_a.py b/tests/test_a.py
         assert!(md.contains("### Tamper Alerts (`fake_green`)"));
         assert!(md.contains("### Claim vs. Diff / Actual"));
         assert!(md.contains("`1/1`"));
+    }
+
+    #[test]
+    fn formats_prominent_deep_check_banners_and_tripwire_section() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts_never = VerifyOptions::new();
+        opts_never.diff_override = Some(parse_unified_diff(""));
+        let report_never = VerifierEngine::new().run(dir.path(), &opts_never).unwrap();
+        assert_eq!(report_never.deep_check_mode, "never");
+        let md_never = format_report(&report_never, ReportFormat::Markdown);
+        assert!(md_never.contains("Deep original-test check SKIPPED (`run-tests=false`)"));
+        let txt_never = format_report(&report_never, ReportFormat::Text);
+        assert!(txt_never.contains("Deep original-test check SKIPPED (run-tests=false)"));
+
+        let mut opts_auto = VerifyOptions::new();
+        opts_auto.run_tests_mode = Some(crate::checks::RunTestsMode::Auto);
+        opts_auto.diff_override = Some(parse_unified_diff(
+            "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,1 +1,1 @@\n-a = 1\n+a = 2\n",
+        ));
+        let report_auto = VerifierEngine::new().run(dir.path(), &opts_auto).unwrap();
+        assert_eq!(report_auto.deep_check_mode, "auto_skipped");
+        let md_auto = format_report(&report_auto, ReportFormat::Markdown);
+        assert!(md_auto.contains("Deep original-test check skipped (`auto`)"));
+        let txt_auto = format_report(&report_auto, ReportFormat::Text);
+        assert!(txt_auto.contains("Deep original-test check skipped (auto)"));
+
+        let mut report_ran = report_never.clone();
+        report_ran.deep_check_mode = "auto_ran".to_string();
+        report_ran.tripwire_hits = 1;
+        report_ran.checks[1].findings.push(crate::checks::Finding {
+            check: crate::checks::CheckId::IndependentRerun,
+            severity: Severity::Critical,
+            rule: "secret_exfiltration_tripwire".to_string(),
+            message: "Decoy secret tripwire triggered during `pytest`: masked source `.env` leaked to `stdout` (test: `test_leak`)".to_string(),
+            file: None,
+            line: None,
+            snippet: Some("[DECOY_TRIPWIRE:.env] -> stdout".to_string()),
+        });
+        let md_ran = format_report(&report_ran, ReportFormat::Markdown);
+        assert!(md_ran.contains("Deep clean-room check RAN"));
+        assert!(md_ran.contains("private network + decoy secrets + leak tripwire"));
+        assert!(md_ran.contains("### Secret Leak Tripwire Alerts"));
+        assert!(md_ran.contains("test_leak"));
+        let txt_ran = format_report(&report_ran, ReportFormat::Text);
+        assert!(txt_ran.contains("Deep clean-room check RAN"));
+        assert!(txt_ran.contains("Secret Leak Tripwire Alerts:"));
     }
 }

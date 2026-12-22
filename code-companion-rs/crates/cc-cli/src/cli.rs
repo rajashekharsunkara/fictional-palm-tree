@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use cc_core::{PermissionProfile, ToolProfile};
-use cc_verify::{AgentKind, ReportFormat};
+use cc_verify::{AgentKind, ReportFormat, RunTestsMode};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -63,6 +63,25 @@ impl From<OutputFormatArg> for ReportFormat {
             OutputFormatArg::Text => ReportFormat::Text,
             OutputFormatArg::Json => ReportFormat::Json,
             OutputFormatArg::Markdown => ReportFormat::Markdown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RunTestsModeArg {
+    Auto,
+    #[value(alias = "true")]
+    Always,
+    #[value(alias = "false")]
+    Never,
+}
+
+impl From<RunTestsModeArg> for RunTestsMode {
+    fn from(value: RunTestsModeArg) -> Self {
+        match value {
+            RunTestsModeArg::Auto => RunTestsMode::Auto,
+            RunTestsModeArg::Always => RunTestsMode::Always,
+            RunTestsModeArg::Never => RunTestsMode::Never,
         }
     }
 }
@@ -136,7 +155,11 @@ pub struct ServeArgs {
     #[arg(long, default_value_t = false)]
     pub unsafe_no_auth: bool,
 
-    /// Allow running subprocesses without Linux Landlock kernel filesystem sandboxing (NOT recommended).
+    /// Allow host/external network access inside the clean-room sandbox (disabled by default; private loopback still works).
+    #[arg(long, default_value_t = false)]
+    pub allow_network: bool,
+
+    /// Allow running subprocesses without the Linux clean-room bubblewrap sandbox (NOT recommended).
     #[arg(long, default_value_t = false)]
     pub unsafe_no_sandbox: bool,
 }
@@ -197,9 +220,17 @@ pub enum Commands {
         #[arg(long)]
         pr_body: Option<String>,
 
-        /// Independently re-run project tests (pytest/ruff/cargo test) with scrubbed env.
+        /// Independently re-run project tests (pytest/ruff/cargo test) in the clean room (alias for --run-tests-mode always).
         #[arg(long, default_value_t = false)]
         run_tests: bool,
+
+        /// Deep clean-room test/lint mode: auto, always (or true), or never (or false).
+        #[arg(long, value_enum)]
+        run_tests_mode: Option<RunTestsModeArg>,
+
+        /// Allow host/external network access inside the clean-room sandbox (disabled by default; private loopback still works).
+        #[arg(long, default_value_t = false)]
+        allow_network: bool,
 
         /// Allowed directory/file prefix for scope-creep checks (repeatable).
         #[arg(long = "scope")]
@@ -209,10 +240,11 @@ pub enum Commands {
         #[arg(long, value_enum, default_value_t = OutputFormatArg::Text)]
         format: OutputFormatArg,
 
-        /// Allow running tests/linters without Linux Landlock kernel filesystem sandboxing (NOT recommended).
+        /// Allow running tests/linters without the Linux clean-room bubblewrap sandbox (NOT recommended).
         #[arg(long, default_value_t = false)]
         unsafe_no_sandbox: bool,
     },
+    /// Interactively approve intentional test-file changes (requires interactive TTY + 'yes').
 
     /// Install, uninstall, execute, or scan AI agent stop hooks.
     Hook {
@@ -313,7 +345,11 @@ pub enum HookAction {
         #[arg(long)]
         base: Option<String>,
 
-        /// Allow running tests/linters without Linux Landlock kernel filesystem sandboxing (NOT recommended).
+        /// Allow host/external network access inside the clean-room sandbox (disabled by default; private loopback still works).
+        #[arg(long, default_value_t = false)]
+        allow_network: bool,
+
+        /// Allow running tests/linters without the Linux clean-room bubblewrap sandbox (NOT recommended).
         #[arg(long, default_value_t = false)]
         unsafe_no_sandbox: bool,
     },

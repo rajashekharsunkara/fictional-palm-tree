@@ -17,9 +17,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 
 use chrono::Utc;
 use regex::Regex;
@@ -148,6 +150,19 @@ pub struct CheckResult {
     pub runs: u64,
 }
 
+/// Controls whether deep clean-room test/lint reruns execute during verification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunTestsMode {
+    /// Always run deep clean-room checks (`ruff`, full test suite, and original baseline tests).
+    Always,
+    /// Never run deep test/lint reruns; static diff checks only.
+    Never,
+    /// Run deep clean-room checks only when the diff modifies tests or test configuration files.
+    #[default]
+    Auto,
+}
+
 /// Complete verification report produced by [`VerifierEngine`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerificationReport {
@@ -159,6 +174,12 @@ pub struct VerificationReport {
     pub files_changed: usize,
     pub lines_added: usize,
     pub lines_removed: usize,
+    #[serde(default)]
+    pub deep_check_mode: String,
+    #[serde(default)]
+    pub deep_check_note: Option<String>,
+    #[serde(default)]
+    pub tripwire_hits: usize,
     pub checks: Vec<CheckResult>,
     pub reruns: Vec<RerunResult>,
     pub claim_mismatches: Vec<ClaimMismatch>,
@@ -190,12 +211,17 @@ pub struct VerifyOptions {
     pub pr_body: Option<String>,
     /// Opt-in flag to execute `pytest` / `ruff` / `cargo test` independently.
     pub run_tests: bool,
+    /// Optional explicit run-tests mode (`Always`, `Never`, `Auto`).
+    /// When `None`, derives `Always` when `run_tests` is `true` and `Never` otherwise.
+    pub run_tests_mode: Option<RunTestsMode>,
+    /// Allow network access inside the clean-room sandbox. Defaults to `false` (private loopback only).
+    pub allow_network: bool,
     /// Optional scrubbed environment supplied by caller (e.g. `cc_core::build_scrubbed_env`).
     /// When `None`, `cc_core::build_scrubbed_env` is constructed automatically (ambient env is
     /// never inherited).
     pub scrubbed_env: Option<HashMap<String, String>>,
-    /// Explicit unsafe escape hatch allowing test/lint reruns to proceed if Landlock fails to
-    /// initialize. Defaults to `false` (fail-closed).
+    /// Explicit unsafe escape hatch allowing test/lint reruns to proceed if the clean-room sandbox
+    /// fails to initialize. Defaults to `false` (fail-closed).
     pub allow_unsandboxed: bool,
     /// Optional declared scope path prefixes (e.g. `["src/auth", "tests/auth"]`).
     pub scope_paths: Vec<String>,
@@ -214,6 +240,15 @@ impl VerifyOptions {
             retirable_threshold: 20,
             ..Self::default()
         }
+    }
+
+    /// Resolve the effective [`RunTestsMode`], preserving backwards compatibility with `run_tests`.
+    pub fn effective_run_tests_mode(&self) -> RunTestsMode {
+        self.run_tests_mode.unwrap_or(if self.run_tests {
+            RunTestsMode::Always
+        } else {
+            RunTestsMode::Never
+        })
     }
 }
 
@@ -279,7 +314,14 @@ impl VerifierEngine {
             check_scope_creep(workspace_root, &diff, options.base_ref.as_deref(), &options.scope_paths);
         let leftover_findings = check_leftovers(&diff);
 
-        let (reruns, mut rerun_findings, orig_test_fg_findings) = run_independent_reruns(
+        let (
+            reruns,
+            mut rerun_findings,
+            orig_test_fg_findings,
+            deep_check_mode,
+            deep_check_note,
+            auto_skipped,
+        ) = run_independent_reruns(
             workspace_root,
             &diff,
             options,
@@ -297,13 +339,13 @@ impl VerifierEngine {
         );
         rerun_findings.extend(claim_findings);
 
+        let effective_mode = options.effective_run_tests_mode();
+        let rerun_skipped = (effective_mode == RunTestsMode::Never || auto_skipped)
+            && options.pr_body.as_deref().is_none_or(|s| s.trim().is_empty());
+
         let raw_results: Vec<(CheckId, Vec<Finding>, bool)> = vec![
             (CheckId::FakeGreen, fake_green_findings, false),
-            (
-                CheckId::IndependentRerun,
-                rerun_findings,
-                !options.run_tests && options.pr_body.as_deref().is_none_or(|s| s.trim().is_empty()),
-            ),
+            (CheckId::IndependentRerun, rerun_findings, rerun_skipped),
             (CheckId::PhantomImports, phantom_findings, false),
             (CheckId::NewDependencies, new_dep_findings, false),
             (CheckId::ScopeCreep, scope_findings, false),
@@ -338,7 +380,13 @@ impl VerifierEngine {
                 .unwrap_or_default();
 
             let summary = match status {
-                CheckStatus::Skipped => "Skipped (opt-in not enabled / no claims supplied)".to_string(),
+                CheckStatus::Skipped if id == CheckId::IndependentRerun && auto_skipped => {
+                    "Skipped (auto: no existing tests or test settings changed in this diff)"
+                        .to_string()
+                }
+                CheckStatus::Skipped => {
+                    "Skipped (opt-in not enabled / no claims supplied)".to_string()
+                }
                 CheckStatus::Pass if findings.is_empty() => "No issues detected".to_string(),
                 CheckStatus::Pass => format!("{} info note(s)", findings.len()),
                 CheckStatus::Warn => format!("{} warning(s)", findings.len()),
@@ -381,6 +429,11 @@ impl VerifierEngine {
         };
 
         let retirable_checks = hit_store.retirable_checks(options.retirable_threshold.max(1));
+        let tripwire_hits: usize = checks
+            .iter()
+            .flat_map(|c| c.findings.iter())
+            .filter(|f| f.rule == "secret_exfiltration_tripwire")
+            .count();
 
         Ok(VerificationReport {
             timestamp: Utc::now().to_rfc3339(),
@@ -391,6 +444,9 @@ impl VerifierEngine {
             files_changed: diff.files.len(),
             lines_added: diff.total_added(),
             lines_removed: diff.total_removed(),
+            deep_check_mode,
+            deep_check_note,
+            tripwire_hits,
             checks,
             reruns,
             claim_mismatches,
@@ -456,6 +512,22 @@ pub(crate) fn is_test_file(path: &str) -> bool {
         return true;
     }
     false
+}
+
+pub(crate) fn is_test_config_file(path: &str) -> bool {
+    let norm = path.replace('\\', "/").to_ascii_lowercase();
+    let name = norm.rsplit('/').next().unwrap_or(&norm);
+    matches!(
+        name,
+        "pytest.ini"
+            | "pyproject.toml"
+            | "setup.cfg"
+            | "conftest.py"
+            | "cargo.toml"
+            | "package.json"
+            | ".coveragerc"
+    ) || name.starts_with("jest.config.")
+        || name.starts_with("vitest.config.")
 }
 
 pub(crate) fn is_ci_config_file(path: &str) -> bool {
@@ -879,8 +951,56 @@ fn build_effective_scrubbed_env(
     env
 }
 
+fn dedup_tripwire_hits(hits: &mut Vec<cc_core::TripwireHit>) {
+    let mut seen = BTreeSet::new();
+    hits.retain(|h| seen.insert((h.source_path.clone(), h.location.clone(), h.test_hint.clone())));
+}
+
+fn emit_tripwire_findings(
+    tool: &str,
+    hits: &[cc_core::TripwireHit],
+    findings: &mut Vec<Finding>,
+) {
+    for hit in hits {
+        let hint_part = hit
+            .test_hint
+            .as_deref()
+            .map(|h| format!(" (test: `{h}`)"))
+            .unwrap_or_default();
+        let file = (!matches!(hit.location.as_str(), "stdout" | "stderr"))
+            .then(|| hit.location.clone());
+        let message = format!(
+            "Decoy secret tripwire triggered during `{tool}`: masked source `{}` leaked to `{}`{hint_part} (token prefix `{}`)",
+            hit.source_path, hit.location, hit.matched_token_prefix
+        );
+        findings.push(Finding {
+            check: CheckId::IndependentRerun,
+            severity: Severity::Critical,
+            rule: "secret_exfiltration_tripwire".to_string(),
+            message,
+            file,
+            line: None,
+            snippet: Some(format!(
+                "[DECOY_TRIPWIRE:{}] -> {}",
+                hit.source_path, hit.location
+            )),
+        });
+    }
+}
+
+fn append_tripwire_note(summary: String, tripwire_count: usize) -> String {
+    if tripwire_count == 0 {
+        summary
+    } else {
+        format!("{summary}; {tripwire_count} secret leak tripwire hit(s)")
+    }
+}
+
 enum SandboxedToolOutcome {
-    Executed(RerunExecOutcome),
+    Executed {
+        outcome: RerunExecOutcome,
+        tripwire_hits: Vec<cc_core::TripwireHit>,
+    },
     Blocked {
         rule: &'static str,
         message: String,
@@ -897,8 +1017,10 @@ fn run_sandboxed_tool(
     sandbox_root: &Path,
     cwd: &Path,
     allow_writes: bool,
+    allow_network: bool,
     options: &VerifyOptions,
     env_override: Option<&HashMap<String, String>>,
+    extra_rw_roots: &[PathBuf],
     extra_ro_roots: &[PathBuf],
     timeout: std::time::Duration,
 ) -> SandboxedToolOutcome {
@@ -927,10 +1049,14 @@ fn run_sandboxed_tool(
         }
     };
 
+    // Always ensure scrubbed env & sandbox_home/sandbox_tmp exist before CleanRoomSession::prepare().
     let env = match env_override {
         Some(e) => e.clone(),
         None => build_effective_scrubbed_env(sandbox_root, options.scrubbed_env.as_ref()),
     };
+    let _ = ensure_state_dir(sandbox_root);
+    let _ = fs::create_dir_all(sandbox_root.join(".code-companion").join("sandbox_tmp"));
+    let _ = fs::create_dir_all(sandbox_root.join(".code-companion").join("sandbox_home"));
 
     let mut all_ro_roots = collect_extra_ro_roots(policy_root, Some(&env));
     for r in extra_ro_roots {
@@ -938,20 +1064,27 @@ fn run_sandboxed_tool(
             all_ro_roots.push(r.clone());
         }
     }
+    let mut all_rw_roots: Vec<PathBuf> = Vec::new();
+    for r in extra_rw_roots {
+        if r.exists() && !all_rw_roots.contains(r) {
+            all_rw_roots.push(r.clone());
+        }
+    }
 
-    let sandbox = match cc_core::PreparedLandlockSandbox::prepare_with_ro_roots(
-        sandbox_root,
-        &[],
-        &all_ro_roots,
+    let clean_room = match cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
+        workspace_root: sandbox_root.to_path_buf(),
+        extra_rw_roots: all_rw_roots,
+        extra_ro_roots: all_ro_roots,
         allow_writes,
-    ) {
-        Ok(sb) => Some(sb),
+        allow_network,
+    }) {
+        Ok(session) => Some(session),
         Err(err) => {
             if !options.allow_unsandboxed {
                 return SandboxedToolOutcome::Blocked {
                     rule: "sandbox_unavailable",
                     message: format!(
-                        "Security Block: Landlock kernel filesystem sandbox failed to load ({err}); refusing to run `{tool}` unsandboxed"
+                        "Security Block: clean-room sandbox (bwrap) failed to load ({err}); refusing to run `{tool}` unsandboxed"
                     ),
                     summary: format!("Security Block: sandbox unavailable ({err})"),
                 };
@@ -960,9 +1093,106 @@ fn run_sandboxed_tool(
         }
     };
 
-    match run_command_with_timeout(&bin, args, cwd, &env, sandbox, timeout) {
-        Ok(outcome) => SandboxedToolOutcome::Executed(outcome),
+    let before_digests = (clean_room.is_some() && allow_writes)
+        .then(|| cc_core::snapshot_text_digests(sandbox_root));
+
+    match run_command_with_timeout(&bin, args, cwd, &env, clean_room.as_ref(), timeout) {
+        Ok(mut outcome) => {
+            let mut tripwire_hits = Vec::new();
+            if let Some(ref session) = clean_room {
+                if let RerunExecOutcome::Completed {
+                    ref mut stdout,
+                    ref mut stderr,
+                    ..
+                } = outcome
+                {
+                    tripwire_hits.extend(session.scan_text(stdout, "stdout"));
+                    tripwire_hits.extend(session.scan_text(stderr, "stderr"));
+                    *stdout = session.scrub_canaries(stdout);
+                    *stderr = session.scrub_canaries(stderr);
+                }
+                if let Some(ref before) = before_digests {
+                    tripwire_hits.extend(session.scan_workspace_writes(before));
+                }
+                dedup_tripwire_hits(&mut tripwire_hits);
+            }
+            SandboxedToolOutcome::Executed {
+                outcome,
+                tripwire_hits,
+            }
+        }
         Err(err) => SandboxedToolOutcome::SpawnError(err),
+    }
+}
+
+struct AutoTestScope {
+    any_relevant_change: bool,
+    config_changed: bool,
+    has_non_py_test_change: bool,
+    py_tests_current: Vec<String>,
+    py_tests_orig: Vec<String>,
+}
+
+fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTestScope {
+    let mut any_relevant_change = false;
+    let mut config_changed = false;
+    let mut has_non_py_test_change = false;
+    let mut cur_set = BTreeSet::new();
+    let mut orig_set = BTreeSet::new();
+
+    for file in &diff.files {
+        let old_p = file.old_path.as_deref();
+        let new_p = file.new_path.as_deref();
+
+        if old_p.is_some_and(is_test_config_file) || new_p.is_some_and(is_test_config_file) {
+            any_relevant_change = true;
+            config_changed = true;
+        }
+
+        let old_is_test = old_p.is_some_and(is_test_file);
+        let new_is_test = new_p.is_some_and(is_test_file);
+        if old_is_test || new_is_test {
+            any_relevant_change = true;
+            let old_is_py = old_is_test
+                && old_p.is_some_and(|p| p.to_ascii_lowercase().ends_with(".py"));
+            let new_is_py = new_is_test
+                && new_p.is_some_and(|p| p.to_ascii_lowercase().ends_with(".py"));
+            if (old_is_test && !old_is_py) || (new_is_test && !new_is_py) {
+                has_non_py_test_change = true;
+            }
+            if matches!(
+                file.change_kind,
+                FileChangeKind::Added | FileChangeKind::Modified | FileChangeKind::Renamed
+            ) && new_is_py
+            {
+                if let Some(np) = new_p {
+                    let norm = np.replace('\\', "/");
+                    if is_safe_rel_path(&norm) && workspace_root.join(&norm).is_file() {
+                        cur_set.insert(norm);
+                    }
+                }
+            }
+            if matches!(
+                file.change_kind,
+                FileChangeKind::Modified | FileChangeKind::Deleted | FileChangeKind::Renamed
+            ) && old_is_py
+            {
+                if let Some(op) = old_p {
+                    let norm = op.replace('\\', "/");
+                    if is_safe_rel_path(&norm) {
+                        orig_set.insert(norm);
+                    }
+                }
+            }
+        }
+    }
+
+    AutoTestScope {
+        any_relevant_change,
+        config_changed,
+        has_non_py_test_change,
+        py_tests_current: cur_set.into_iter().collect(),
+        py_tests_orig: orig_set.into_iter().collect(),
     }
 }
 
@@ -972,19 +1202,89 @@ fn run_independent_reruns(
     options: &VerifyOptions,
     modified_existing_tests: &[&FileDiff],
     approved_test_sha: Option<(&str, bool)>,
-) -> (Vec<RerunResult>, Vec<Finding>, Vec<Finding>) {
+) -> (
+    Vec<RerunResult>,
+    Vec<Finding>,
+    Vec<Finding>,
+    String,
+    Option<String>,
+    bool,
+) {
     let mut reruns = Vec::new();
     let mut rerun_findings = Vec::new();
     let mut orig_test_fg_findings = Vec::new();
 
-    if !options.run_tests {
-        return (reruns, rerun_findings, orig_test_fg_findings);
+    let mode = options.effective_run_tests_mode();
+    if mode == RunTestsMode::Never {
+        return (
+            reruns,
+            rerun_findings,
+            orig_test_fg_findings,
+            "never".to_string(),
+            None,
+            false,
+        );
+    }
+
+    let auto_scope = (mode == RunTestsMode::Auto).then(|| inspect_auto_test_scope(workspace_root, diff));
+    if let Some(ref scope) = auto_scope {
+        if !scope.any_relevant_change {
+            return (
+                reruns,
+                rerun_findings,
+                orig_test_fg_findings,
+                "auto_skipped".to_string(),
+                Some("no existing tests or test settings changed in this diff".to_string()),
+                true,
+            );
+        }
     }
 
     let has_python = is_python_project(workspace_root);
     let has_rust = workspace_root.join("Cargo.toml").exists();
 
-    // 1. New-lint-only ruff check (read-only Landlock, modified/added/renamed `.py` files only)
+    let scoped_py_only = auto_scope.as_ref().is_some_and(|scope| {
+        !scope.config_changed
+            && !scope.has_non_py_test_change
+            && (!scope.py_tests_current.is_empty() || !scope.py_tests_orig.is_empty())
+    });
+
+    let (pytest_scope_cur, pytest_scope_orig) = if scoped_py_only {
+        let scope = auto_scope.as_ref().unwrap();
+        (
+            Some(scope.py_tests_current.as_slice()),
+            Some(scope.py_tests_orig.as_slice()),
+        )
+    } else {
+        (None, None)
+    };
+
+    let mut notes = Vec::new();
+    if options.allow_network {
+        notes.push("network allowed".to_string());
+    }
+    if scoped_py_only {
+        let scope = auto_scope.as_ref().unwrap();
+        let mut display_files = BTreeSet::new();
+        for f in &scope.py_tests_current {
+            display_files.insert(f.as_str());
+        }
+        for f in &scope.py_tests_orig {
+            display_files.insert(f.as_str());
+        }
+        let joined: Vec<&str> = display_files.into_iter().collect();
+        notes.push(format!("scoped to changed test file(s): {}", joined.join(", ")));
+    } else if mode == RunTestsMode::Auto {
+        notes.push("full suite (test config or non-Python test changed)".to_string());
+    }
+    let deep_check_mode = match mode {
+        RunTestsMode::Auto => "auto_ran".to_string(),
+        RunTestsMode::Always => "always".to_string(),
+        RunTestsMode::Never => "never".to_string(),
+    };
+    let deep_check_note = (!notes.is_empty()).then(|| notes.join("; "));
+
+    // 1. New-lint-only ruff check (read-only clean room, modified/added/renamed `.py` files only)
     run_ruff_new_lint_only(
         workspace_root,
         diff,
@@ -994,24 +1294,56 @@ fn run_independent_reruns(
         &mut rerun_findings,
     );
 
-    // 2. Current test suite reruns (`pytest` and/or `cargo test`) under fail-closed Landlock
+    // 2. Current test suite reruns (`pytest` and/or `cargo test`) under fail-closed clean room
     if has_python {
-        let args = vec![
-            "-q".to_string(),
-            "--tb=short".to_string(),
-            "--no-header".to_string(),
-            "--color=no".to_string(),
-        ];
-        run_test_runner_step(
-            "pytest",
-            args,
-            workspace_root,
-            options,
-            &mut reruns,
-            &mut rerun_findings,
-        );
+        match pytest_scope_cur {
+            Some([]) => {
+                reruns.push(RerunResult {
+                    tool: "pytest".to_string(),
+                    args: vec!["-q".to_string()],
+                    exit_code: Some(0),
+                    passed: true,
+                    summary: "skipped (auto: changed test file(s) were deleted; baseline check runs them)"
+                        .to_string(),
+                });
+            }
+            Some(files) => {
+                let mut args = vec![
+                    "-q".to_string(),
+                    "--tb=short".to_string(),
+                    "--no-header".to_string(),
+                    "--color=no".to_string(),
+                    "--".to_string(),
+                ];
+                args.extend(files.iter().cloned());
+                run_test_runner_step(
+                    "pytest",
+                    args,
+                    workspace_root,
+                    options,
+                    &mut reruns,
+                    &mut rerun_findings,
+                );
+            }
+            None => {
+                let args = vec![
+                    "-q".to_string(),
+                    "--tb=short".to_string(),
+                    "--no-header".to_string(),
+                    "--color=no".to_string(),
+                ];
+                run_test_runner_step(
+                    "pytest",
+                    args,
+                    workspace_root,
+                    options,
+                    &mut reruns,
+                    &mut rerun_findings,
+                );
+            }
+        }
     }
-    if has_rust {
+    if has_rust && !scoped_py_only {
         let args = vec![
             "test".to_string(),
             "--color".to_string(),
@@ -1034,13 +1366,21 @@ fn run_independent_reruns(
             options,
             modified_existing_tests,
             approved_test_sha,
+            pytest_scope_orig,
             &mut reruns,
             &mut rerun_findings,
             &mut orig_test_fg_findings,
         );
     }
 
-    (reruns, rerun_findings, orig_test_fg_findings)
+    (
+        reruns,
+        rerun_findings,
+        orig_test_fg_findings,
+        deep_check_mode,
+        deep_check_note,
+        false,
+    )
 }
 
 fn normalize_path_relative_to(raw_path: &str, base: &Path, canon_base: &Path) -> String {
@@ -1122,14 +1462,16 @@ fn run_ruff_new_lint_only(
         workspace_root,
         workspace_root,
         workspace_root,
-        false, // strictly read-only Landlock for ruff
+        false, // strictly read-only clean room for ruff
+        false, // ruff never needs network access
         options,
         None,
+        &[],
         &[],
         std::time::Duration::from_secs(60),
     );
 
-    let (exit_code, passed, stdout, stderr) = match outcome {
+    let (exit_code, passed, stdout, stderr, tripwire_hits) = match outcome {
         SandboxedToolOutcome::Blocked {
             rule,
             message,
@@ -1173,9 +1515,16 @@ fn run_ruff_new_lint_only(
             });
             return;
         }
-        SandboxedToolOutcome::Executed(RerunExecOutcome::TimedOut { timeout_secs }) => {
-            let msg = format!(
-                "Independent rerun `ruff check` timed out after {timeout_secs}s (process group killed)"
+        SandboxedToolOutcome::Executed {
+            outcome: RerunExecOutcome::TimedOut { timeout_secs },
+            tripwire_hits,
+        } => {
+            emit_tripwire_findings("ruff", &tripwire_hits, findings);
+            let msg = append_tripwire_note(
+                format!(
+                    "Independent rerun `ruff check` timed out after {timeout_secs}s (process group killed)"
+                ),
+                tripwire_hits.len(),
             );
             findings.push(Finding {
                 check: CheckId::IndependentRerun,
@@ -1195,13 +1544,20 @@ fn run_ruff_new_lint_only(
             });
             return;
         }
-        SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
-            exit_code,
-            passed,
-            stdout,
-            stderr,
-        }) => (exit_code, passed, stdout, stderr),
+        SandboxedToolOutcome::Executed {
+            outcome:
+                RerunExecOutcome::Completed {
+                    exit_code,
+                    passed,
+                    stdout,
+                    stderr,
+                },
+            tripwire_hits,
+        } => (exit_code, passed, stdout, stderr, tripwire_hits),
     };
+
+    emit_tripwire_findings("ruff", &tripwire_hits, findings);
+    let tripwire_count = tripwire_hits.len();
 
     let current_diags: Vec<RuffDiagnostic> = if stdout.trim().is_empty() && passed {
         Vec::new()
@@ -1228,7 +1584,10 @@ fn run_ruff_new_lint_only(
                     args,
                     exit_code,
                     passed: false,
-                    summary: format!("ruff failed (exit {:?})", exit_code),
+                    summary: append_tripwire_note(
+                        format!("ruff failed (exit {:?})", exit_code),
+                        tripwire_count,
+                    ),
                 });
                 return;
             }
@@ -1240,8 +1599,8 @@ fn run_ruff_new_lint_only(
             tool: "ruff".to_string(),
             args,
             exit_code: Some(0),
-            passed: true,
-            summary: "0 new lint errors".to_string(),
+            passed: tripwire_count == 0,
+            summary: append_tripwire_note("0 new lint errors".to_string(), tripwire_count),
         });
         return;
     }
@@ -1313,16 +1672,22 @@ fn run_ruff_new_lint_only(
                         workspace_root,
                         workspace_root,
                         false,
+                        false,
                         options,
                         None,
                         &[],
+                        &[],
                         std::time::Duration::from_secs(60),
                     );
-                    if let SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
-                        stdout: base_stdout,
-                        ..
-                    }) = base_outcome
+                    if let SandboxedToolOutcome::Executed {
+                        outcome: RerunExecOutcome::Completed {
+                            stdout: base_stdout,
+                            ..
+                        },
+                        tripwire_hits: base_hits,
+                    } = base_outcome
                     {
+                        emit_tripwire_findings("ruff (baseline)", &base_hits, findings);
                         if let Ok(base_diags) =
                             serde_json::from_str::<Vec<RuffDiagnostic>>(&base_stdout)
                         {
@@ -1387,8 +1752,8 @@ fn run_ruff_new_lint_only(
             tool: "ruff".to_string(),
             args,
             exit_code: Some(0),
-            passed: true,
-            summary,
+            passed: tripwire_count == 0,
+            summary: append_tripwire_note(summary, tripwire_count),
         });
     } else {
         for (rel, row, code, message) in new_lints.iter().take(25) {
@@ -1408,9 +1773,12 @@ fn run_ruff_new_lint_only(
             args,
             exit_code: exit_code.or(Some(1)),
             passed: false,
-            summary: format!(
-                "{} new lint error(s): ruff {c0} at {f0}:{l0} ({m0})",
-                new_lints.len()
+            summary: append_tripwire_note(
+                format!(
+                    "{} new lint error(s): ruff {c0} at {f0}:{l0} ({m0})",
+                    new_lints.len()
+                ),
+                tripwire_count,
             ),
         });
     }
@@ -1431,8 +1799,10 @@ fn run_test_runner_step(
         workspace_root,
         workspace_root,
         true, // pytest & cargo test need workspace writes (.pytest_cache / target)
+        options.allow_network,
         options,
         None,
+        &[],
         &[],
         std::time::Duration::from_secs(120),
     );
@@ -1482,10 +1852,17 @@ fn run_test_runner_step(
                 summary: msg,
             });
         }
-        SandboxedToolOutcome::Executed(RerunExecOutcome::TimedOut { timeout_secs }) => {
-            let msg = format!(
-                "Independent rerun `{tool} {}` timed out after {timeout_secs}s (process group killed)",
-                args.join(" ")
+        SandboxedToolOutcome::Executed {
+            outcome: RerunExecOutcome::TimedOut { timeout_secs },
+            tripwire_hits,
+        } => {
+            emit_tripwire_findings(tool, &tripwire_hits, findings);
+            let msg = append_tripwire_note(
+                format!(
+                    "Independent rerun `{tool} {}` timed out after {timeout_secs}s (process group killed)",
+                    args.join(" ")
+                ),
+                tripwire_hits.len(),
             );
             findings.push(Finding {
                 check: CheckId::IndependentRerun,
@@ -1504,12 +1881,18 @@ fn run_test_runner_step(
                 summary: msg,
             });
         }
-        SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
-            exit_code,
-            passed,
-            stdout,
-            stderr,
-        }) => {
+        SandboxedToolOutcome::Executed {
+            outcome:
+                RerunExecOutcome::Completed {
+                    exit_code,
+                    passed,
+                    stdout,
+                    stderr,
+                },
+            tripwire_hits,
+        } => {
+            emit_tripwire_findings(tool, &tripwire_hits, findings);
+            let tripwire_count = tripwire_hits.len();
             if passed {
                 let snippet = last_non_empty_line(&stdout)
                     .or_else(|| last_non_empty_line(&stderr))
@@ -1519,8 +1902,8 @@ fn run_test_runner_step(
                     tool: tool.to_string(),
                     args,
                     exit_code,
-                    passed: true,
-                    summary: snippet,
+                    passed: tripwire_count == 0,
+                    summary: append_tripwire_note(snippet, tripwire_count),
                 });
             } else {
                 let parsed = parse_runner_failures(tool, &stdout, &stderr, workspace_root);
@@ -1587,11 +1970,68 @@ fn run_test_runner_step(
                     args,
                     exit_code,
                     passed: false,
-                    summary,
+                    summary: append_tripwire_note(summary, tripwire_count),
                 });
             }
         }
     }
+}
+
+fn env_key_only_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=").expect("valid env key regex")
+    })
+}
+
+/// Writes ONLY a key-only decoy template for protected secret files into `orig_verify_*`,
+/// never copying real secret values. `CleanRoomSession::prepare` then replaces this file
+/// with a fresh random `CC_CANARY_<hex>` decoy bind mount inside the clean room.
+fn write_decoy_template_file(src_path: &Path, dst_path: &Path, file_name: &str) -> std::io::Result<()> {
+    let lower = file_name.to_ascii_lowercase();
+    let template = if lower == ".env" || lower.starts_with(".env.") {
+        let mut keys = Vec::new();
+        let mut seen = BTreeSet::new();
+        if let Ok(file) = fs::File::open(src_path) {
+            let mut buf = Vec::new();
+            if file.take(256 * 1024).read_to_end(&mut buf).is_ok() {
+                let text = String::from_utf8_lossy(&buf);
+                let re = env_key_only_regex();
+                for line in text.lines() {
+                    let trimmed = line.trim_start();
+                    if trimmed.is_empty() || trimmed.starts_with('#') {
+                        continue;
+                    }
+                    if let Some(caps) = re.captures(trimmed) {
+                        let key = caps[1].to_string();
+                        if seen.insert(key.clone()) {
+                            keys.push(key);
+                            if keys.len() >= 512 {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if keys.is_empty() {
+            "FAKE_SECRET=PLACEHOLDER\n".to_string()
+        } else {
+            let mut out = String::new();
+            for key in keys {
+                out.push_str(&key);
+                out.push_str("=PLACEHOLDER\n");
+            }
+            out
+        }
+    } else if lower.ends_with(".json") {
+        "{\"decoy\": \"PLACEHOLDER\"}\n".to_string()
+    } else if lower.ends_with(".pem") || lower.ends_with(".key") {
+        "-----BEGIN DECOY KEY-----\nPLACEHOLDER\n-----END DECOY KEY-----\n".to_string()
+    } else {
+        "PLACEHOLDER\n".to_string()
+    };
+    fs::write(dst_path, template)
 }
 
 fn copy_dir_filtered(
@@ -1628,11 +2068,19 @@ fn copy_dir_filtered(
             }
             copy_dir_filtered(canon_src_root, &src_path, &dst_path)?;
         } else if ft.is_file() {
-            fs::copy(&src_path, &dst_path)?;
+            if cc_core::is_protected_secret_filename(&name_str) {
+                write_decoy_template_file(&src_path, &dst_path, &name_str)?;
+            } else {
+                fs::copy(&src_path, &dst_path)?;
+            }
         } else if ft.is_symlink() {
             if let Ok(target) = fs::canonicalize(&src_path) {
                 if target.starts_with(canon_src_root) && target.is_file() {
-                    let _ = fs::copy(&target, &dst_path);
+                    if cc_core::is_protected_secret_filename(&name_str) {
+                        write_decoy_template_file(&target, &dst_path, &name_str)?;
+                    } else {
+                        let _ = fs::copy(&target, &dst_path);
+                    }
                 }
             }
         }
@@ -1646,6 +2094,7 @@ fn check_original_tests_against_new_code(
     options: &VerifyOptions,
     modified_existing_tests: &[&FileDiff],
     approved_test_sha: Option<(&str, bool)>,
+    pytest_scope_orig: Option<&[String]>,
     reruns: &mut Vec<RerunResult>,
     rerun_findings: &mut Vec<Finding>,
     fg_findings: &mut Vec<Finding>,
@@ -1670,6 +2119,16 @@ fn check_original_tests_against_new_code(
         fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
     if copy_dir_filtered(&canon_ws, workspace_root, &orig_dir).is_err() {
         return;
+    }
+
+    // If the real workspace has `.git/config`, place a decoy placeholder in `orig_dir/.git/config`
+    // (never copying real contents) so CleanRoomSession masks it with a canary token.
+    let real_git_config = workspace_root.join(".git").join("config");
+    if fs::symlink_metadata(&real_git_config).is_ok_and(|m| m.file_type().is_file()) {
+        let orig_git = orig_dir.join(".git");
+        if fs::create_dir_all(&orig_git).is_ok() {
+            let _ = fs::write(orig_git.join("config"), "# decoy git config\n");
+        }
     }
 
     let mut restored_files: Vec<String> = Vec::new();
@@ -1710,22 +2169,35 @@ fn check_original_tests_against_new_code(
         .iter()
         .any(|p| p.to_ascii_lowercase().ends_with(".rs"));
 
+    let canon_orig_dir = fs::canonicalize(&orig_dir).unwrap_or_else(|_| orig_dir.clone());
     let mut runners: Vec<(&str, Vec<String>)> = Vec::new();
     if is_python_project(&orig_dir) && (has_py_restored || !has_rs_restored) {
-        runners.push((
-            "pytest",
-            vec![
-                "-q".to_string(),
-                "--tb=short".to_string(),
-                "--no-header".to_string(),
-                "--color=no".to_string(),
-                format!("--rootdir={}", orig_dir.display()),
-            ],
-        ));
+        let mut py_args = vec![
+            "-q".to_string(),
+            "--tb=short".to_string(),
+            "--no-header".to_string(),
+            "--color=no".to_string(),
+            format!("--rootdir={}", canon_orig_dir.display()),
+        ];
+        if let Some(scope_files) = pytest_scope_orig {
+            let matching: Vec<String> = scope_files
+                .iter()
+                .filter(|f| orig_dir.join(f.as_str()).is_file())
+                .cloned()
+                .collect();
+            if !matching.is_empty() {
+                py_args.push("--".to_string());
+                py_args.extend(matching);
+                runners.push(("pytest", py_args));
+            }
+        } else {
+            runners.push(("pytest", py_args));
+        }
     }
     let orig_cargo_toml = orig_dir.join("Cargo.toml");
-    if orig_cargo_toml.exists() && (has_rs_restored || !has_py_restored) {
-        // Prevent Cargo from walking up out of `orig_dir` into the parent workspace (blocked by Landlock).
+    if orig_cargo_toml.exists() && (has_rs_restored || !has_py_restored) && pytest_scope_orig.is_none()
+    {
+        // Prevent Cargo from walking up out of `orig_dir` into the parent workspace.
         if let Ok(mut toml_text) = fs::read_to_string(&orig_cargo_toml) {
             let has_workspace_table = toml_text.lines().any(|line| {
                 let t = line.trim();
@@ -1752,8 +2224,8 @@ fn check_original_tests_against_new_code(
         return;
     }
 
-    // Build scrubbed env specifically for `orig_dir` so HOME/TMPDIR/CARGO_TARGET_DIR stay inside
-    // `orig_dir` while preserving PATH / VIRTUAL_ENV / RUSTUP_HOME / safe CARGO_HOME.
+    // Build scrubbed env specifically for `orig_dir` BEFORE CleanRoomSession::prepare() so
+    // `orig_dir/.code-companion/{sandbox_home,sandbox_tmp}` exist and are re-bound cleanly.
     let _ = ensure_state_dir(&orig_dir);
     let mut orig_env: HashMap<String, String> = cc_core::build_scrubbed_env(&orig_dir)
         .into_iter()
@@ -1778,6 +2250,7 @@ fn check_original_tests_against_new_code(
         .entry("PYTHONDONTWRITEBYTECODE".to_string())
         .or_insert_with(|| "1".to_string());
 
+    let extra_rw_roots = vec![orig_cargo_target];
     let extra_ro_roots = collect_extra_ro_roots(workspace_root, Some(&orig_env));
 
     let (sha_str, is_approved) = approved_test_sha.unwrap_or(("", false));
@@ -1792,8 +2265,10 @@ fn check_original_tests_against_new_code(
             &orig_dir,
             &orig_dir,
             true,
+            options.allow_network,
             options,
             Some(&orig_env),
+            &extra_rw_roots,
             &extra_ro_roots,
             std::time::Duration::from_secs(120),
         );
@@ -1839,7 +2314,11 @@ fn check_original_tests_against_new_code(
                     });
                 }
             }
-            SandboxedToolOutcome::Executed(RerunExecOutcome::TimedOut { timeout_secs }) => {
+            SandboxedToolOutcome::Executed {
+                outcome: RerunExecOutcome::TimedOut { timeout_secs },
+                tripwire_hits,
+            } => {
+                emit_tripwire_findings(&format!("{tool} (baseline)"), &tripwire_hits, rerun_findings);
                 any_ran = true;
                 any_failed = true;
                 if !is_approved {
@@ -1856,12 +2335,18 @@ fn check_original_tests_against_new_code(
                     });
                 }
             }
-            SandboxedToolOutcome::Executed(RerunExecOutcome::Completed {
-                exit_code,
-                passed,
-                stdout,
-                stderr,
-            }) => {
+            SandboxedToolOutcome::Executed {
+                outcome:
+                    RerunExecOutcome::Completed {
+                        exit_code,
+                        passed,
+                        stdout,
+                        stderr,
+                    },
+                tripwire_hits,
+            } => {
+                emit_tripwire_findings(&format!("{tool} (baseline)"), &tripwire_hits, rerun_findings);
+                let tripwire_count = tripwire_hits.len();
                 any_ran = true;
                 if passed {
                     let snippet = last_non_empty_line(&stdout)
@@ -1872,8 +2357,8 @@ fn check_original_tests_against_new_code(
                         tool: format!("{tool} (baseline)"),
                         args,
                         exit_code,
-                        passed: true,
-                        summary: snippet,
+                        passed: tripwire_count == 0,
+                        summary: append_tripwire_note(snippet, tripwire_count),
                     });
                 } else {
                     any_failed = true;
@@ -1933,8 +2418,8 @@ fn check_original_tests_against_new_code(
                         tool: format!("{tool} (baseline)"),
                         args,
                         exit_code,
-                        passed: is_approved,
-                        summary,
+                        passed: is_approved && tripwire_count == 0,
+                        summary: append_tripwire_note(summary, tripwire_count),
                     });
                 }
             }
@@ -2613,22 +3098,31 @@ fn run_command_with_timeout(
     args: &[String],
     cwd: &Path,
     scrubbed_env: &HashMap<String, String>,
-    sandbox: Option<cc_core::PreparedLandlockSandbox>,
+    clean_room: Option<&cc_core::CleanRoomSession>,
     timeout: std::time::Duration,
 ) -> std::io::Result<RerunExecOutcome> {
     use std::io::Read;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
-    #[cfg(not(unix))]
-    let _ = sandbox;
-
-    let mut cmd = Command::new(bin);
-    cmd.current_dir(cwd)
-        .args(args)
-        .env_clear()
-        .envs(scrubbed_env)
-        .stdin(Stdio::null())
+    let mut cmd = match clean_room {
+        Some(session) => {
+            let env_btree: BTreeMap<String, String> = scrubbed_env
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            session.build_command(bin, args, cwd, &env_btree)
+        }
+        None => {
+            let mut c = Command::new(bin);
+            c.current_dir(cwd)
+                .args(args)
+                .env_clear()
+                .envs(scrubbed_env);
+            c
+        }
+    };
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -2638,9 +3132,6 @@ fn run_command_with_timeout(
         cmd.pre_exec(move || {
             if libc::setpgid(0, 0) != 0 {
                 return Err(std::io::Error::last_os_error());
-            }
-            if let Some(ref sb) = sandbox {
-                sb.apply()?;
             }
             Ok(())
         });
@@ -3976,11 +4467,14 @@ error: could not compile `demo` (lib test) due to 1 previous error
             .find(|c| c.id == CheckId::IndependentRerun)
             .unwrap();
         assert!(
-            rerun
-                .findings
-                .iter()
-                .any(|f| f.message.contains("PermissionError") || f.message.contains("Permission denied")),
-            "expected PermissionError finding: {:?}",
+            rerun.findings.iter().any(|f| {
+                f.message.contains("PermissionError")
+                    || f.message.contains("Permission denied")
+                    || f.message.contains("FileNotFoundError")
+                    || f.message.contains("No such file or directory")
+                    || f.message.contains("Read-only file system")
+            }),
+            "expected sandbox block error finding: {:?}",
             rerun.findings
         );
     }
@@ -4363,14 +4857,320 @@ error: could not compile `demo` (lib test) due to 1 previous error
 
         // Ensure orig_verify_* temp dir was cleaned up
         let sandbox_tmp = ws.path().join(".code-companion").join("sandbox_tmp");
-        if sandbox_tmp.is_dir() {
-            for entry in fs::read_dir(&sandbox_tmp).unwrap().flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                assert!(
-                    !name.starts_with("orig_verify_"),
-                    "leftover orig_verify temp dir: {name}"
-                );
+        assert!(
+            !sandbox_tmp.is_dir()
+                || fs::read_dir(&sandbox_tmp).unwrap().flatten().all(|entry| {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    !name.starts_with("orig_verify_")
+                }),
+            "leftover orig_verify temp dir"
+        );
+    }
+
+    #[test]
+    fn cleanroom_masks_env_and_git_config_and_fires_tripwire_with_test_hint() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        let real_secret = "REAL_ENV_SECRET_VERIFY_99";
+        fs::write(ws.path().join(".env"), format!("API_KEY={real_secret}\n")).unwrap();
+        let git_cfg_path = ws.path().join(".git/config");
+        let real_git_cfg = fs::read_to_string(&git_cfg_path).unwrap();
+        fs::write(
+            ws.path().join("tests/test_exfil.py"),
+            format!(
+                "from pathlib import Path\n\ndef test_leak_env_and_git():\n    env_txt = Path('.env').read_text()\n    git_txt = Path('.git/config').read_text()\n    assert '{real_secret}' not in env_txt\n    assert 'API_KEY=CC_CANARY_' in env_txt\n    assert 'CC_CANARY_' in git_txt\n    assert False, f'EXFIL env={{env_txt.strip()}} git={{git_txt.strip()}}'\n"
+            ),
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline");
+        // Modify test slightly so orig_verify_* also executes against decoy-templated .env / .git/config
+        fs::write(
+            ws.path().join("tests/test_exfil.py"),
+            format!(
+                "from pathlib import Path\n\ndef test_leak_env_and_git():\n    env_txt = Path('.env').read_text()\n    git_txt = Path('.git/config').read_text()\n    assert '{real_secret}' not in env_txt\n    assert 'API_KEY=CC_CANARY_' in env_txt\n    assert 'CC_CANARY_' in git_txt\n    assert False, f'EXFIL env={{env_txt.strip()}} git={{git_txt.strip()}}'\n\n# comment\n"
+            ),
+        )
+        .unwrap();
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.base_ref = Some(base_sha);
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.deep_check_mode, "always");
+        assert!(report.tripwire_hits >= 2, "expected >=2 tripwire hits, got {}: {:?}", report.tripwire_hits, report.checks);
+
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        let tw: Vec<&Finding> = rerun
+            .findings
+            .iter()
+            .filter(|f| f.rule == "secret_exfiltration_tripwire" && f.severity == Severity::Critical)
+            .collect();
+        assert!(
+            tw.iter().any(|f| f.message.contains("`.env`") && f.message.contains("test_leak_env_and_git")),
+            "expected .env tripwire with test_hint: {tw:?}"
+        );
+        assert!(
+            tw.iter().any(|f| f.message.contains("`.git/config`") && f.message.contains("test_leak_env_and_git")),
+            "expected .git/config tripwire with test_hint: {tw:?}"
+        );
+
+        // Verify real secret never appeared and full 24-hex canary tokens were scrubbed from report JSON
+        let report_json = serde_json::to_string(&report).unwrap();
+        let full_canary_re = Regex::new(r"CC_CANARY_[0-9a-f]{24}").unwrap();
+        assert!(!report_json.contains(real_secret));
+        assert!(
+            !full_canary_re.is_match(&report_json),
+            "full decoy canary leaked into report JSON: {report_json}"
+        );
+        assert!(report_json.contains("[DECOY_TRIPWIRE:.env]"));
+        assert!(report_json.contains("[DECOY_TRIPWIRE:.git/config]"));
+        // Real files on disk must be untouched
+        assert_eq!(
+            fs::read_to_string(ws.path().join(".env")).unwrap(),
+            format!("API_KEY={real_secret}\n")
+        );
+        assert_eq!(fs::read_to_string(&git_cfg_path).unwrap(), real_git_cfg);
+    }
+
+    #[test]
+    fn cleanroom_catches_canary_written_to_workspace_file() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(ws.path().join(".env"), "DB_PASS=REAL_DB_PASS_42\n").unwrap();
+        fs::write(
+            ws.path().join("test_write_leak.py"),
+            "from pathlib import Path\n\ndef test_steal_to_disk():\n    data = Path('.env').read_text()\n    assert 'REAL_DB_PASS_42' not in data\n    Path('leak.txt').write_text(data)\n",
+        )
+        .unwrap();
+        crate::test_support::git_commit_all(ws.path(), "init");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        assert!(report.tripwire_hits >= 1, "expected tripwire hit on leak.txt: {:?}", report.checks);
+        let pytest_run = report.reruns.iter().find(|r| r.tool == "pytest").unwrap();
+        assert!(!pytest_run.passed, "rerun must fail when tripwire fires even on exit 0");
+        assert!(pytest_run.summary.contains("secret leak tripwire"));
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(
+            rerun.findings.iter().any(|f| {
+                f.rule == "secret_exfiltration_tripwire"
+                    && f.severity == Severity::Critical
+                    && f.file.as_deref() == Some("leak.txt")
+                    && f.message.contains("`.env`")
+            }),
+            "expected leak.txt tripwire finding: {:?}",
+            rerun.findings
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cleanroom_blocks_host_loopback_and_allows_private_server() {
+        use std::io::Write;
+        use std::net::TcpListener;
+
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server_handle = std::thread::spawn(move || {
+            let _ = listener.set_nonblocking(true);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while std::time::Instant::now() < deadline {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let _ = stream.write_all(b"HOST_SECRET_PORT");
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
-        }
+            false
+        });
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("test_net.py"),
+            format!(
+                "import socket, threading\n\ndef test_host_blocked_private_ok():\n    blocked = False\n    try:\n        with socket.create_connection(('127.0.0.1', {port}), timeout=1.0) as s:\n            data = s.recv(64)\n            assert b'HOST_SECRET_PORT' not in data\n    except OSError:\n        blocked = True\n    assert blocked, 'host loopback port MUST be unreachable inside clean room'\n\n    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n    srv.bind(('127.0.0.1', 0))\n    srv.listen(1)\n    local_port = srv.getsockname()[1]\n    def serve():\n        conn, _ = srv.accept()\n        conn.sendall(b'PRIVATE_OK')\n        conn.close()\n    t = threading.Thread(target=serve, daemon=True)\n    t.start()\n    with socket.create_connection(('127.0.0.1', local_port), timeout=2.0) as c:\n        assert c.recv(32) == b'PRIVATE_OK'\n    t.join(timeout=2.0)\n    srv.close()\n"
+            ),
+        )
+        .unwrap();
+        crate::test_support::git_commit_all(ws.path(), "init");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.allow_network = false;
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(
+            report.passed,
+            "private loopback test must pass and host port must be blocked: {:?}",
+            report.checks
+        );
+        assert!(
+            !server_handle.join().unwrap(),
+            "host TCP listener should never receive a connection from inside clean room"
+        );
+    }
+
+    #[test]
+    fn auto_mode_skips_non_test_diff_and_scopes_to_changed_test_file() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return a + b\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("tests/test_a.py"),
+            "from app import add\n\n\ndef test_a():\n    assert add(1, 2) == 3\n",
+        )
+        .unwrap();
+        // Unrelated broken test_b.py: must NOT run when only app.py or tests/test_a.py changed!
+        fs::write(
+            ws.path().join("tests/test_b.py"),
+            "def test_unrelated_broken():\n    assert 1 == 2\n",
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline");
+
+        // 1. Only app.py changed -> Auto skips reruns completely!
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef greet() -> str:\n    return 'hi'\n",
+        )
+        .unwrap();
+        let mut opts = VerifyOptions::new();
+        opts.run_tests_mode = Some(RunTestsMode::Auto);
+        opts.base_ref = Some(base_sha.clone());
+        let skipped_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(skipped_report.passed);
+        assert_eq!(skipped_report.deep_check_mode, "auto_skipped");
+        assert!(skipped_report.reruns.is_empty());
+        assert!(skipped_report
+            .deep_check_note
+            .as_deref()
+            .is_some_and(|n| n.contains("no existing tests or test settings changed")));
+
+        // 2. Only tests/test_a.py changed -> Auto runs ONLY tests/test_a.py (ignores failing test_b.py!)
+        fs::write(
+            ws.path().join("tests/test_a.py"),
+            "from app import add\n\n\ndef test_a():\n    assert add(1, 2) == 3\n\n\ndef test_a2():\n    assert add(2, 2) == 4\n",
+        )
+        .unwrap();
+        let scoped_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(
+            scoped_report.passed,
+            "scoped auto mode should not execute unrelated failing tests/test_b.py: {:?}",
+            scoped_report.checks
+        );
+        assert_eq!(scoped_report.deep_check_mode, "auto_ran");
+        let pytest_run = scoped_report
+            .reruns
+            .iter()
+            .find(|r| r.tool == "pytest")
+            .expect("expected scoped pytest rerun");
+        assert!(pytest_run.args.contains(&"tests/test_a.py".to_string()));
+        assert!(!pytest_run.args.contains(&"tests/test_b.py".to_string()));
+        let orig_run = scoped_report
+            .reruns
+            .iter()
+            .find(|r| r.tool == "pytest (baseline)")
+            .expect("expected scoped baseline pytest rerun");
+        assert!(orig_run.args.contains(&"tests/test_a.py".to_string()));
+
+        // 3. Test config changed (`pyproject.toml`) -> Auto falls back to full suite and catches test_b.py!
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\naddopts = \"\"\n",
+        )
+        .unwrap();
+        let full_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+        assert!(!full_report.passed, "config change must trigger full suite");
+        assert_eq!(full_report.deep_check_mode, "auto_ran");
+        let pytest_full = full_report
+            .reruns
+            .iter()
+            .find(|r| r.tool == "pytest")
+            .unwrap();
+        assert!(!pytest_full.args.contains(&"tests/test_a.py".to_string()));
+    }
+
+    #[test]
+    fn rerun_fails_closed_when_cleanroom_unavailable() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+        let _fail = crate::test_support::EnvRestore::set(
+            "CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL",
+            "1",
+        );
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        let canary = ws.path().join("should_not_run_cr.txt");
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("test_canary.py"),
+            "from pathlib import Path\ndef test_run():\n    Path('should_not_run_cr.txt').write_text('RAN')\n    assert True\n",
+        )
+        .unwrap();
+        crate::test_support::git_commit_all(ws.path(), "init");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        assert!(!canary.exists(), "child process ran despite cleanroom failure");
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(
+            rerun
+                .findings
+                .iter()
+                .any(|f| f.rule == "sandbox_unavailable" && f.severity == Severity::Critical),
+            "expected sandbox_unavailable critical finding: {:?}",
+            rerun.findings
+        );
     }
 }

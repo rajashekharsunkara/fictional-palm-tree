@@ -510,8 +510,11 @@ fn repro_2_test_rerun_blocks_outside_read_and_write() {
         "verify --run-tests should fail when tests hit Landlock PermissionError:\n{verify_out}"
     );
     assert!(
-        verify_out.contains("PermissionError") || verify_out.contains("Permission denied"),
-        "expected PermissionError under Landlock in verify output:\n{verify_out}"
+        verify_out.contains("PermissionError")
+            || verify_out.contains("Permission denied")
+            || verify_out.contains("FileNotFoundError")
+            || verify_out.contains("No such file or directory"),
+        "expected PermissionError or FileNotFoundError under clean-room sandbox in verify output:\n{verify_out}"
     );
 
     // 2. `hook run-stop` MUST also confine pytest under Landlock.
@@ -547,8 +550,11 @@ fn repro_2_test_rerun_blocks_outside_read_and_write() {
         "hook run-stop should block (exit 2) on Landlock PermissionError:\n{stop_out}"
     );
     assert!(
-        stop_out.contains("PermissionError") || stop_out.contains("Permission denied"),
-        "expected PermissionError under Landlock in stop-gate output:\n{stop_out}"
+        stop_out.contains("PermissionError")
+            || stop_out.contains("Permission denied")
+            || stop_out.contains("FileNotFoundError")
+            || stop_out.contains("No such file or directory"),
+        "expected PermissionError or FileNotFoundError under clean-room sandbox in stop-gate output:\n{stop_out}"
     );
 }
 

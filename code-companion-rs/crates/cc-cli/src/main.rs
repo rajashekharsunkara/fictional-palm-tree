@@ -30,6 +30,7 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
         allow_localhost: args.allow_localhost,
         browser_allow_localhost: !args.no_browser_localhost,
         bound_http_port: None,
+        allow_network: args.allow_network,
         unsafe_no_sandbox: args.unsafe_no_sandbox,
     };
 
@@ -111,6 +112,8 @@ async fn main() -> anyhow::Result<()> {
             base,
             pr_body,
             run_tests,
+            run_tests_mode,
+            allow_network,
             scope,
             format,
             unsafe_no_sandbox,
@@ -119,6 +122,8 @@ async fn main() -> anyhow::Result<()> {
             base,
             pr_body,
             run_tests,
+            run_tests_mode,
+            allow_network,
             scope,
             format,
             unsafe_no_sandbox,

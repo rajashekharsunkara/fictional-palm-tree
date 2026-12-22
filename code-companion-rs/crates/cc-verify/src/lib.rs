@@ -8,7 +8,7 @@ pub mod hits;
 pub mod hooks;
 
 pub use checks::{
-    CheckId, CheckResult, CheckStatus, ClaimMismatch, Finding, RerunResult, Severity,
+    CheckId, CheckResult, CheckStatus, ClaimMismatch, Finding, RerunResult, RunTestsMode, Severity,
     VerificationReport, VerifierEngine, VerifyOptions,
 };
 pub use diff::{

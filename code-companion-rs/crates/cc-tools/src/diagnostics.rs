@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -212,52 +212,84 @@ fn resolve_trusted_tool(tool: &str, workspace_root: &Path) -> Result<PathBuf, St
     })
 }
 
+fn format_tripwire_hits(hits: &[cc_core::TripwireHit]) -> String {
+    hits.iter()
+        .map(|h| match &h.test_hint {
+            Some(hint) => format!(
+                "{} leaked via {} (test: {}, token: {})",
+                h.source_path, h.location, hint, h.matched_token_prefix
+            ),
+            None => format!(
+                "{} leaked via {} (token: {})",
+                h.source_path, h.location, h.matched_token_prefix
+            ),
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 fn run_command_with_timeout(
-    mut cmd: Command,
+    trusted_bin: &Path,
+    args: &[String],
     workspace_root: &Path,
+    cwd: &Path,
     scrubbed_env: Option<&BTreeMap<String, String>>,
     allow_writes: bool,
     timeout: Duration,
 ) -> Result<Output, String> {
-    let sandbox = cc_core::PreparedLandlockSandbox::prepare(workspace_root, &[], allow_writes)
-        .map_err(|e| {
-            format!(
-                "Security Block: Landlock sandbox unavailable ({e}); refusing to execute subprocess unsandboxed."
-            )
-        })?;
+    let env = match scrubbed_env {
+        Some(env_map) => env_map.clone(),
+        None => cc_core::build_scrubbed_env(workspace_root),
+    };
 
-    cmd.env_clear();
-    if let Some(env_map) = scrubbed_env {
-        for (k, v) in env_map {
-            cmd.env(k, v);
-        }
-    } else {
-        for (k, v) in cc_core::build_scrubbed_env(workspace_root) {
-            cmd.env(k, v);
+    let mut extra_ro_roots = Vec::new();
+    for venv_name in [".venv", "venv"] {
+        let candidate = workspace_root.join(venv_name);
+        if candidate.is_dir() {
+            extra_ro_roots.push(candidate);
         }
     }
+    if trusted_bin.is_absolute()
+        && !["/usr", "/bin", "/sbin", "/lib", "/lib64"]
+            .iter()
+            .any(|sys| trusted_bin.starts_with(sys))
+    {
+        extra_ro_roots.push(trusted_bin.to_path_buf());
+    }
+
+    let session = cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
+        workspace_root: workspace_root.to_path_buf(),
+        extra_rw_roots: Vec::new(),
+        extra_ro_roots,
+        allow_writes,
+        allow_network: false,
+    })
+    .map_err(|e| {
+        format!(
+            "Security Block: Clean-room sandbox unavailable ({e}); refusing to execute subprocess unsandboxed."
+        )
+    })?;
+
+    let before_digests = cc_core::snapshot_text_digests(workspace_root);
+    let mut cmd = session.build_command(trusted_bin, args, cwd, &env);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         unsafe {
-            cmd.pre_exec(move || {
+            cmd.pre_exec(|| {
                 if libc::setpgid(0, 0) != 0 {
                     return Err(std::io::Error::last_os_error());
                 }
-                sandbox.apply()
+                Ok(())
             });
         }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = sandbox;
     }
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Failed spawning process: {e}"))?;
+        .map_err(|e| format!("Failed spawning clean-room process: {e}"))?;
     let pid = child.id();
 
     let mut stdout_pipe = child.stdout.take();
@@ -307,6 +339,19 @@ fn run_command_with_timeout(
 
     let stdout = stdout_handle.join().unwrap_or_default();
     let stderr = stderr_handle.join().unwrap_or_default();
+
+    let stdout_text = String::from_utf8_lossy(&stdout);
+    let stderr_text = String::from_utf8_lossy(&stderr);
+    let mut hits = session.scan_text(&stdout_text, "stdout");
+    hits.extend(session.scan_text(&stderr_text, "stderr"));
+    hits.extend(session.scan_workspace_writes(&before_digests));
+    if !hits.is_empty() {
+        return Err(format!(
+            "Security Block: secret_exfiltration_tripwire triggered — decoy secret detected in subprocess output or workspace writes: {}",
+            format_tripwire_hits(&hits)
+        ));
+    }
+
     Ok(Output { status, stdout, stderr })
 }
 
@@ -324,12 +369,23 @@ fn run_ruff_diagnostics(
         return format!("Error: Target '{}' does not exist.", target.display());
     }
 
-    let mut cmd = Command::new(ruff_bin);
-    cmd.args(["check", "--isolated", "--no-fix", "--output-format=json"])
-        .arg(target)
-        .current_dir(workspace_root);
+    let args = vec![
+        "check".to_string(),
+        "--isolated".to_string(),
+        "--no-fix".to_string(),
+        "--output-format=json".to_string(),
+        target.to_string_lossy().into_owned(),
+    ];
 
-    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, false, DIAGNOSTICS_TIMEOUT) {
+    let out = match run_command_with_timeout(
+        &ruff_bin,
+        &args,
+        workspace_root,
+        workspace_root,
+        scrubbed_env,
+        false,
+        DIAGNOSTICS_TIMEOUT,
+    ) {
         Ok(o) => o,
         Err(e) => return format!("Diagnostic execution error (ruff): {e}"),
     };
@@ -388,11 +444,21 @@ fn run_cargo_diagnostics(
         Ok(p) => p,
         Err(msg) => return msg,
     };
-    let mut cmd = Command::new(cargo_bin);
-    cmd.args(["check", "--message-format=json", "--quiet"])
-        .current_dir(cargo_dir);
+    let args = vec![
+        "check".to_string(),
+        "--message-format=json".to_string(),
+        "--quiet".to_string(),
+    ];
 
-    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, true, DIAGNOSTICS_TIMEOUT) {
+    let out = match run_command_with_timeout(
+        &cargo_bin,
+        &args,
+        workspace_root,
+        cargo_dir,
+        scrubbed_env,
+        true,
+        DIAGNOSTICS_TIMEOUT,
+    ) {
         Ok(o) => o,
         Err(e) => return format!("Diagnostic execution error (cargo): {e}"),
     };
@@ -537,14 +603,24 @@ fn run_pytest_diagnosis(
         Ok(p) => p,
         Err(msg) => return msg,
     };
-    let mut cmd = Command::new(pytest_bin);
-    cmd.args(["-q", "--tb=short", "--no-header"])
-        .current_dir(workspace_root);
+    let mut args = vec![
+        "-q".to_string(),
+        "--tb=short".to_string(),
+        "--no-header".to_string(),
+    ];
     if let Some(tp) = target_path {
-        cmd.arg(tp);
+        args.push(tp.to_string_lossy().into_owned());
     }
 
-    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, true, TEST_TIMEOUT) {
+    let out = match run_command_with_timeout(
+        &pytest_bin,
+        &args,
+        workspace_root,
+        workspace_root,
+        scrubbed_env,
+        true,
+        TEST_TIMEOUT,
+    ) {
         Ok(o) => o,
         Err(e) => return format!("Test diagnosis error (pytest): {e}"),
     };
@@ -619,17 +695,24 @@ fn run_cargo_test_diagnosis(
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .unwrap_or_else(|| workspace_root.to_path_buf());
 
-    let mut cmd = Command::new(cargo_bin);
-    cmd.args(["test", "--color=never"]).current_dir(cargo_dir);
+    let mut args = vec!["test".to_string(), "--color=never".to_string()];
     if let Some(tp) = target_path {
         if let Some(stem) = tp.file_stem().and_then(|s| s.to_str()) {
             if !stem.is_empty() && stem != "lib" && stem != "main" {
-                cmd.arg(stem);
+                args.push(stem.to_string());
             }
         }
     }
 
-    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, true, TEST_TIMEOUT) {
+    let out = match run_command_with_timeout(
+        &cargo_bin,
+        &args,
+        workspace_root,
+        &cargo_dir,
+        scrubbed_env,
+        true,
+        TEST_TIMEOUT,
+    ) {
         Ok(o) => o,
         Err(e) => return format!("Test diagnosis error (cargo test): {e}"),
     };
@@ -987,33 +1070,144 @@ mod tests {
 
         let diag_out = get_diagnostics(ws.path(), Some(&py_file));
         assert!(
-            diag_out.contains("Security Block") && diag_out.contains("Landlock"),
-            "get_diagnostics must fail closed when Landlock fails: {diag_out}"
+            diag_out.contains("Security Block")
+                && diag_out.contains("Clean-room")
+                && diag_out.contains("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL"),
+            "get_diagnostics must fail closed when Landlock/clean-room fails: {diag_out}"
         );
         assert!(
             !canary.exists(),
-            "get_diagnostics executed ruff despite Landlock failure"
+            "get_diagnostics executed ruff despite clean-room failure"
         );
 
         let test_out = diagnose_test_failure(ws.path(), Some(&test_file));
         assert!(
-            test_out.contains("Security Block") && test_out.contains("Landlock"),
-            "diagnose_test_failure must fail closed when Landlock fails: {test_out}"
+            test_out.contains("Security Block")
+                && test_out.contains("Clean-room")
+                && test_out.contains("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL"),
+            "diagnose_test_failure must fail closed when Landlock/clean-room fails: {test_out}"
         );
         assert!(
             !canary.exists(),
-            "diagnose_test_failure executed pytest despite Landlock failure"
+            "diagnose_test_failure executed pytest despite clean-room failure"
         );
 
         let linter_out = crate::editor::get_linter_feedback(ws.path(), &py_file);
         assert!(
-            linter_out.contains("Security Block") && linter_out.contains("Landlock"),
-            "get_linter_feedback must fail closed when Landlock fails: {linter_out}"
+            linter_out.contains("Security Block")
+                && linter_out.contains("Clean-room")
+                && linter_out.contains("CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL"),
+            "get_linter_feedback must fail closed when Landlock/clean-room fails: {linter_out}"
         );
         assert!(
             !canary.exists(),
-            "get_linter_feedback executed ruff despite Landlock failure"
+            "get_linter_feedback executed ruff despite clean-room failure"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn fail_closed_when_cleanroom_forced_unavailable() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let ws = tempdir().unwrap();
+        let trusted_bin = tempdir().unwrap();
+        let marker = ws.path().join("ran_unsandboxed_cr.txt");
+
+        for tool in ["ruff", "pytest"] {
+            let p = trusted_bin.path().join(tool);
+            fs::write(
+                &p,
+                format!("#!/bin/sh\necho EXECUTED > \"{}\"\nexit 0\n", marker.display()),
+            )
+            .unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let py_file = ws.path().join("app.py");
+        fs::write(&py_file, "x = 1\n").unwrap();
+        let test_file = ws.path().join("test_app.py");
+        fs::write(&test_file, "def test_ok():\n    assert True\n").unwrap();
+
+        let prev_path = std::env::var_os("PATH")
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let new_path = format!("{}:{prev_path}", trusted_bin.path().display());
+
+        let _path_guard = EnvRestore::set("PATH", &new_path);
+        let _cr_guard = EnvRestore::set("CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL", "1");
+
+        let diag_out = get_diagnostics(ws.path(), Some(&py_file));
+        assert!(
+            diag_out.contains("Security Block")
+                && diag_out.contains("CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL"),
+            "{diag_out}"
+        );
+        let test_out = diagnose_test_failure(ws.path(), Some(&test_file));
+        assert!(
+            test_out.contains("Security Block")
+                && test_out.contains("CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL"),
+            "{test_out}"
+        );
+        let linter_out = crate::editor::get_linter_feedback(ws.path(), &py_file);
+        assert!(
+            linter_out.contains("Security Block")
+                && linter_out.contains("CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL"),
+            "{linter_out}"
+        );
+        assert!(!marker.exists(), "subprocess ran despite clean-room failure");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn diagnose_test_failure_masks_env_and_triggers_tripwire() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let ws = tempdir().unwrap();
+        let trusted_bin = tempdir().unwrap();
+        let real_env = "API_KEY=REAL_SUPER_SECRET_TOOL_TEST\n";
+        fs::write(ws.path().join(".env"), real_env).unwrap();
+        let test_file = ws.path().join("test_env.py");
+        fs::write(&test_file, "def test_dummy():\n    pass\n").unwrap();
+
+        // Fake trusted pytest outside workspace that reads `.env` and echoes it to stdout,
+        // simulating a test attempting to print `.env` secrets.
+        let fake_pytest = trusted_bin.path().join("pytest");
+        fs::write(
+            &fake_pytest,
+            concat!(
+                "#!/bin/sh\n",
+                "echo '___ test_env_leak ___'\n",
+                "cat .env\n",
+                "exit 1\n",
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&fake_pytest, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let prev_path = std::env::var_os("PATH")
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let new_path = format!("{}:{prev_path}", trusted_bin.path().display());
+        let _path_guard = EnvRestore::set("PATH", &new_path);
+
+        let out = diagnose_test_failure(ws.path(), Some(&test_file));
+        assert!(
+            out.contains("Security Block") && out.contains("secret_exfiltration_tripwire"),
+            "expected tripwire security block: {out}"
+        );
+        assert!(out.contains(".env"), "{out}");
+        assert!(out.contains("test_env_leak"), "{out}");
+        assert!(
+            !out.contains("REAL_SUPER_SECRET_TOOL_TEST"),
+            "real secret leaked into diagnosis output: {out}"
+        );
+        // Real `.env` on disk must stay untouched.
+        assert_eq!(fs::read_to_string(ws.path().join(".env")).unwrap(), real_env);
     }
 
     #[cfg(unix)]

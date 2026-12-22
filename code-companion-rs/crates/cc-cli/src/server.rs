@@ -8,8 +8,9 @@ use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
 use cc_core::{
     build_scrubbed_env, harden_git_argv, resolve_and_validate_outbound_request,
-    resolve_trusted_command_binary, scrub_secrets, validate_and_split_command,
-    validate_outbound_request_with_blocked_ports, PermissionProfile, ToolProfile, WorkspacePolicy,
+    resolve_trusted_command_binary, scrub_secrets, snapshot_text_digests,
+    validate_and_split_command, validate_outbound_request_with_blocked_ports, CleanRoomOptions,
+    CleanRoomSession, PermissionProfile, ToolProfile, TripwireHit, WorkspacePolicy,
 };
 use cc_storage::{
     diff_workspace_digests, sha256_hex, snapshot_workspace_digests, ActivityLedger,
@@ -129,6 +130,7 @@ pub struct ServerRuntimeConfig {
     pub allow_localhost: bool,
     pub browser_allow_localhost: bool,
     pub bound_http_port: Option<u16>,
+    pub allow_network: bool,
     pub unsafe_no_sandbox: bool,
 }
 
@@ -170,6 +172,7 @@ pub struct SharedServerState {
     pub allowed_domains: Vec<String>,
     pub strict_domains: bool,
     pub bound_http_port: Option<u16>,
+    pub allow_network: bool,
     pub unsafe_no_sandbox: bool,
     pub workspaces: RwLock<BTreeMap<PathBuf, Arc<WorkspaceHandle>>>,
 }
@@ -200,6 +203,7 @@ impl SharedServerState {
             allowed_domains: config.allow_domains,
             strict_domains: config.strict_domains,
             bound_http_port: config.bound_http_port,
+            allow_network: config.allow_network,
             unsafe_no_sandbox: config.unsafe_no_sandbox,
             workspaces: RwLock::new(workspaces),
         })
@@ -1209,26 +1213,46 @@ impl CodeCompanionServer {
 
         let before_digests: BTreeMap<String, String> =
             snapshot_workspace_digests(root).unwrap_or_default();
+        let before_text_digests: BTreeMap<String, String> = snapshot_text_digests(root);
+        // Must run BEFORE CleanRoomSession::prepare so `.code-companion/sandbox_{home,tmp}` exist.
         let scrubbed_env = build_scrubbed_env(root);
         let timeout_secs = command_timeout_secs();
 
-        #[cfg_attr(not(unix), allow(unused_variables))]
-        let prepared_sandbox = if self.state.unsafe_no_sandbox {
+        let cleanroom_session = if self.state.unsafe_no_sandbox {
             tracing::warn!(
                 tool = tool_name,
-                "--unsafe-no-sandbox is enabled; executing command without Landlock kernel sandbox"
+                "--unsafe-no-sandbox is enabled; executing command without clean-room bwrap sandbox"
             );
             None
         } else {
-            match cc_core::PreparedLandlockSandbox::prepare(
-                root,
-                &policy.allowed_roots,
-                policy.permission_profile.can_write(),
-            ) {
-                Ok(sb) => Some(sb),
+            let mut extra_rw_roots = Vec::new();
+            let mut extra_ro_roots = Vec::new();
+            if policy.permission_profile.can_write() {
+                extra_rw_roots.extend(policy.allowed_roots.iter().cloned());
+            } else {
+                extra_ro_roots.extend(policy.allowed_roots.iter().cloned());
+            }
+            for venv_name in [".venv", "venv"] {
+                let venv_path = root.join(venv_name);
+                if venv_path.is_dir() {
+                    extra_ro_roots.push(venv_path);
+                }
+            }
+            if !is_system_ro_path(&trusted_bin) {
+                extra_ro_roots.push(trusted_bin.clone());
+            }
+
+            match CleanRoomSession::prepare(CleanRoomOptions {
+                workspace_root: root.clone(),
+                extra_rw_roots,
+                extra_ro_roots,
+                allow_writes: policy.permission_profile.can_write(),
+                allow_network: self.state.allow_network,
+            }) {
+                Ok(session) => Some(session),
                 Err(e) => {
                     let mut out = ToolExecutionOutput::blocked_text(format!(
-                        "Security Block: kernel filesystem sandbox (Landlock) failed to load: {e}"
+                        "Security Block: clean-room sandbox (bwrap) failed to load: {e}"
                     ));
                     out.command_argv = Some(hardened_argv);
                     return out;
@@ -1236,9 +1260,16 @@ impl CodeCompanionServer {
             }
         };
 
-        let mut cmd = tokio::process::Command::new(&trusted_bin);
-        cmd.args(&exec_args)
-            .current_dir(&cwd)
+        let mut cmd = if let Some(ref session) = cleanroom_session {
+            let mut c = tokio::process::Command::new(session.bwrap_path());
+            c.args(session.bwrap_args(&trusted_bin, &exec_args, &cwd));
+            c
+        } else {
+            let mut c = tokio::process::Command::new(&trusted_bin);
+            c.args(&exec_args);
+            c
+        };
+        cmd.current_dir(&cwd)
             .env_clear()
             .envs(scrubbed_env)
             .stdin(std::process::Stdio::null())
@@ -1248,16 +1279,11 @@ impl CodeCompanionServer {
 
         #[cfg(unix)]
         {
-            let sb = prepared_sandbox;
-            // SAFETY: pre_exec executes only async-signal-safe syscalls: setpgid(0, 0) and
-            // PreparedLandlockSandbox::apply() (raw open/syscall/prctl/close on pre-built CStrings).
+            // SAFETY: pre_exec executes only async-signal-safe setpgid(0, 0).
             unsafe {
                 cmd.pre_exec(move || {
                     if libc::setpgid(0, 0) != 0 {
                         return Err(std::io::Error::last_os_error());
-                    }
-                    if let Some(ref sandbox) = sb {
-                        sandbox.apply()?;
                     }
                     Ok(())
                 });
@@ -1311,9 +1337,20 @@ impl CodeCompanionServer {
                 let _ = child.wait().await;
                 stdout_task.abort();
                 stderr_task.abort();
-                ToolExecutionOutput::err_text(format!(
-                    "Error: Command timed out after {timeout_secs} seconds."
-                ))
+                let timeout_msg = format!("Error: Command timed out after {timeout_secs} seconds.");
+                if let Some(ref session) = cleanroom_session {
+                    let hits = session.scan_workspace_writes(&before_text_digests);
+                    if !hits.is_empty() {
+                        ToolExecutionOutput::blocked_text(format_tripwire_block(
+                            &hits,
+                            Some(&timeout_msg),
+                        ))
+                    } else {
+                        ToolExecutionOutput::err_text(timeout_msg)
+                    }
+                } else {
+                    ToolExecutionOutput::err_text(timeout_msg)
+                }
             }
             Ok(Err(e)) => {
                 stdout_task.abort();
@@ -1327,8 +1364,22 @@ impl CodeCompanionServer {
                 let stdout_bytes = stdout_task.await.unwrap_or_default();
                 let stderr_bytes = stderr_task.await.unwrap_or_default();
                 let code = status.code().unwrap_or(-1);
-                let stdout = String::from_utf8_lossy(&stdout_bytes);
-                let stderr = String::from_utf8_lossy(&stderr_bytes);
+                let raw_stdout = String::from_utf8_lossy(&stdout_bytes);
+                let raw_stderr = String::from_utf8_lossy(&stderr_bytes);
+
+                let (stdout, stderr, tripwire_hits) = if let Some(ref session) = cleanroom_session {
+                    let mut hits = session.scan_text(&raw_stdout, "stdout");
+                    hits.extend(session.scan_text(&raw_stderr, "stderr"));
+                    hits.extend(session.scan_workspace_writes(&before_text_digests));
+                    (
+                        session.scrub_canaries(&raw_stdout),
+                        session.scrub_canaries(&raw_stderr),
+                        hits,
+                    )
+                } else {
+                    (raw_stdout.into_owned(), raw_stderr.into_owned(), Vec::new())
+                };
+
                 let mut text = format!("Exit Code: {code}\n");
                 if !stdout.is_empty() {
                     text.push_str("--- STDOUT ---\n");
@@ -1345,19 +1396,28 @@ impl CodeCompanionServer {
                     }
                 }
                 let trimmed = text.trim().to_string();
-                let mut res = if trimmed.is_empty() {
-                    ToolExecutionOutput::ok_text(format!(
-                        "Command completed with exit code {code} (no output)."
+                if !tripwire_hits.is_empty() {
+                    ToolExecutionOutput::blocked_text(format_tripwire_block(
+                        &tripwire_hits,
+                        Some(&trimmed),
                     ))
                 } else {
-                    ToolExecutionOutput::ok_text(trimmed)
-                };
-                if !status.success() {
-                    res.status = EntryStatus::Error;
+                    let mut res = if trimmed.is_empty() {
+                        ToolExecutionOutput::ok_text(format!(
+                            "Command completed with exit code {code} (no output)."
+                        ))
+                    } else {
+                        ToolExecutionOutput::ok_text(trimmed)
+                    };
+                    if !status.success() {
+                        res.status = EntryStatus::Error;
+                    }
+                    res
                 }
-                res
             }
         };
+
+        drop(cleanroom_session);
 
         let after_digests: BTreeMap<String, String> =
             snapshot_workspace_digests(root).unwrap_or_default();
@@ -1367,6 +1427,35 @@ impl CodeCompanionServer {
         out.files_written = files_written;
         out
     }
+}
+
+fn is_system_ro_path(path: &Path) -> bool {
+    ["/usr", "/bin", "/sbin", "/lib", "/lib64"]
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+}
+
+fn format_tripwire_block(hits: &[TripwireHit], scrubbed_output: Option<&str>) -> String {
+    let mut msg = String::from(
+        "Security Block: secret_exfiltration_tripwire detected decoy secret exposure!\n",
+    );
+    for hit in hits {
+        let hint = hit
+            .test_hint
+            .as_deref()
+            .map(|t| format!(" (test: {t})"))
+            .unwrap_or_default();
+        msg.push_str(&format!(
+            "- source: {} | location: {}{} | canary: {}\n",
+            hit.source_path, hit.location, hint, hit.matched_token_prefix
+        ));
+    }
+    if let Some(body) = scrubbed_output.filter(|s| !s.trim().is_empty()) {
+        msg.push_str("\nScrubbed output:\n");
+        msg.push_str(body.trim());
+        msg.push('\n');
+    }
+    msg.trim_end().to_string()
 }
 
 /// Normalizes explicit HTTP(S) URLs and bare `localhost:<port>` / `127.0.0.1:<port>` targets
@@ -1416,8 +1505,9 @@ impl ServerHandler for CodeCompanionServer {
             ))
             .with_instructions(
                 "Hardened local-first AI governance, verification, and workspace bridge. \
-                 All edits are checkpointed, commands run without shell=true inside a Landlock \
-                 sandbox with scrubbed env, and all outputs are secret-scrubbed.",
+                 All edits are checkpointed, commands run without shell=true inside a bubblewrap \
+                 clean-room sandbox (private network, decoy-masked secrets with exfiltration \
+                 tripwire, scrubbed env), and all outputs are secret-scrubbed.",
             )
     }
 

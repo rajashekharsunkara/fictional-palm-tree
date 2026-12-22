@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–7)
+# Code Companion — Living Project Record (Rounds 0–8)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -18,6 +18,7 @@
 | **Round 5** | 2026-12-22 | Rust `./code-companion-rs/` | **`94/94`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`** (`clippy 0.1.94`) | Closed all remaining Round 3 polish items: DNS-rebinding IP pinning (`resolve_to_addrs`), headless Chromium `custom_fetch_page(render_js=true)`, workspace-wide clippy |
 | **Round 6** | 2026-12-22 | Docs (`PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, `code-companion-rs/README.md`) | `94/94` unchanged | Zero stale doc links; superseded `PROJECT_DETAILS.md` & `PRODUCT_PLAN_REVISION.md` removed | Consolidated 3 drifting planning docs into 1 Plan of Record + 1 Living Record; closed migration swarm |
 | **Round 7** | 2026-12-22 | Rust `./code-companion-rs/` + root `.git` + docs | **`119/119`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Initialized root git repo; closed all 6 adversarial review findings (5 reproduced stop-gate bypasses + fail-open Landlock) via failing-tests-first workflow |
+| **Round 8** | 2026-12-22 | Rust `./code-companion-rs/` + `action.yml` + docs | **`137/137`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Closed Round 2 security review's 2 new gaps: fail-closed `bwrap` clean room (private network + decoy secret masking + exfiltration tripwire) and `run-tests: auto` Action default with prominent PR banners |
 
 ---
 
@@ -282,6 +283,59 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - Updated repository status, 5-crate map & test counts (`119/119`), Security Invariant #5 (fail-closed Landlock + tightened home rules), added Security Invariant #10 (tamper-resistant stop gate, original-baseline tests, TTY-only approval, actionable errors, diff-aware linting), updated Built & Verified Today CLI/MCP/verify tables, and marked Stage 1 complete through Round 7.
+
+---
+
+## Round 8 (`2026-12-22`) — Bubblewrap Clean Room, Decoy Secret Tripwire & `run-tests: auto` PR Mode
+
+### Trigger / Goal
+- A Round 2 independent security review confirmed all **14** prior findings from Rounds 4 & 7 remained fixed, and identified **2 new gaps**:
+  1. **Workspace secret reads & host/external network access during confined runs:** Under bare Landlock, subprocesses inside the workspace could still read real `.env` / `.git/config` / credential files, write exfiltrated values into workspace files or test stdout, and reach host `127.0.0.1` ports or external internet endpoints.
+  2. **PR Action `run-tests` default vs. silent static-only gap:** Defaulting `action.yml` to skip deep checks risked users mistaking static regex checks for full original-test verification (missing tolerance-widening cheats like `abs(x - 3) < 1000`), while blindly running full test suites on every non-test PR duplicated CI unnecessarily.
+
+### Options & Decisions
+- **Bubblewrap (`bwrap`) clean-room sandbox replacing bare Landlock across subprocess runners:** Fail closed on non-Linux hosts, missing/failing `bwrap` probe, or `CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL=1` / `CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL=1` unless `--unsafe-no-sandbox` is explicitly set. `PreparedLandlockSandbox` stays exported in `cc-core` as a lower-level primitive.
+- **Private network by default (`--unshare-net`):** Child processes can spin up their own ephemeral `127.0.0.1` servers during tests, while host loopback ports and external internet are unreachable unless `--allow-network` is passed on `serve`, `verify`, or `hook run-stop`.
+- **Decoy secrets + active tripwire (never copying real secret bytes):** Protected secret files at any depth (`.env*` key-only templates, JSON/PEM/plain decoys) and `*/.git/config` are read-only bind-mounted with random `CC_CANARY_<24-hex>` tokens staged in a `0700` dir outside the workspace (deleted on `Drop`). `*/.git/hooks`, `*/.claude`, `*/.codex`, `*/.cursor`, `*/.gemini`, and `*/.code-companion` are masked with `--tmpfs` (re-binding only primary `sandbox_tmp`, `sandbox_home`, and optional `sandbox_cargo`). `orig_verify_*` copies never receive real secret bytes. Output (`stdout`/`stderr`) and newly written/modified non-protected workspace files (SHA-256 diffed) are scanned for canaries; hits emit scrubbed `secret_exfiltration_tripwire` alerts citing source file, leak site, and nearest pytest/cargo test hint.
+- **`run-tests: auto` Action default & prominent banners:** `action.yml` defaults `run-tests: 'auto'` (normalizing `true->always`, `false->never`, `""->auto` and passing `--run-tests-mode`), adds a conditional Linux setup step installing `bubblewrap` and relaxing Ubuntu 24.04 `kernel.apparmor_restrict_unprivileged_userns=0`, and formats Markdown/text reports with prominent top-level `auto` info, `RAN` lock, or `SKIPPED` warning banners plus a `Secret Leak Tripwire Alerts` section.
+- **Honest trade-offs documented explicitly:**
+  - Tests needing real external DBs/APIs fail with decoy secrets and private network unless opted out (`--allow-network` / `--unsafe-no-sandbox`) or proxied.
+  - Secrets hardcoded directly inside ordinary source files remain visible (only protected secret files, `*/.git/config`, and scrubbed env vars are masked).
+  - Ubuntu 24.04 AppArmor blocks unprivileged user namespaces by default; requires `kernel.apparmor_restrict_unprivileged_userns=0` or a local AppArmor profile (handled automatically in `action.yml`).
+  - macOS/Windows clean-room backends are pending (non-Linux hosts fail closed today unless `--unsafe-no-sandbox`).
+  - Brand-new weak tests have no git baseline to re-run against.
+  - `~/.local/bin/code-companion` is installed separately from the dev build at `code-companion-rs/target/release/code-companion` and must be promoted explicitly via `install`.
+
+### Code / Doc Changes
+- **`crates/cc-core/` (`src/policy.rs`, `src/cleanroom.rs`, `src/lib.rs`):** Exported `protected_secret_filename_reason` / `is_protected_secret_filename`, added `CleanRoomOptions`, `CanaryEntry`, `TripwireHit`, `CleanRoomSession` (`prepare`, `canaries`, `bwrap_path`, `bwrap_args`, `build_command`, `scan_text`, `scan_workspace_writes`, `scrub_canaries`, `Drop`), and `snapshot_text_digests` (`27/27` tests: `8` unit + `19` security).
+- **`crates/cc-tools/` (`src/diagnostics.rs`, `src/editor.rs`):** Replaced bare Landlock with fail-closed `CleanRoomSession` (`allow_network: false`, RO `.venv`/`venv` and non-system `trusted_bin` binds) plus output/write canary tripwire scanning returning `Security Block: secret_exfiltration_tripwire ...` (`29/29` tests).
+- **`crates/cc-verify/` (`src/lib.rs`, `src/checks.rs`, `src/format.rs`):** Added `RunTestsMode::{Always, Never, Auto}`, `VerifyOptions::{run_tests_mode, allow_network, effective_run_tests_mode}`, `VerificationReport::{deep_check_mode, deep_check_note, tripwire_hits}`; routed all `ruff`, `pytest`, `cargo test`, and decoy-templated `orig_verify_*` reruns through fail-closed `CleanRoomSession` with output/write tripwire scanning (including on timeout) and canary scrubbing; scoped `Auto` mode to changed Python test files (falling back to full suite when test configs or non-Python tests change); added prominent deep-check banners and `Secret Leak Tripwire Alerts` section (`37/37` tests).
+- **`code-companion-rs/action.yml`:** Defaulted `inputs.run-tests` to `'auto'`, added `Set up bubblewrap clean room (Linux)` step (`bubblewrap` + `apparmor_restrict_unprivileged_userns`), normalized and passed `--run-tests-mode`, and preserved zero `${{ ... }}` interpolation inside `run:` blocks.
+- **`crates/cc-cli/` (`src/{cli.rs,commands.rs,server.rs,main.rs}`, `tests/round7_review_tests.rs`, `tests/round8_cleanroom_tests.rs`):**
+  - Added `RunTestsModeArg` (`auto`, `always` alias `true`, `never` alias `false`), `--run-tests-mode` on `verify` (keeping `--run-tests` as `always`), and `--allow-network` on `serve`, `verify`, and `hook run-stop`; added `clean-room` `bwrap` check in `doctor`.
+  - Wired `CleanRoomSession` + `snapshot_text_digests` + `stdout`/`stderr`/workspace-write tripwire scanning (including on timeout) + scrubbed `Security Block: secret_exfiltration_tripwire` output into `server.rs::exec_governed_command`.
+  - Updated `round7_review_tests.rs::repro_2` to accept `FileNotFoundError` / `No such file or directory` because `bwrap` hides outside host paths behind `--tmpfs /tmp` (stronger than `PermissionError`).
+  - Added `tests/round8_cleanroom_tests.rs` (5 live E2E tests covering `.env`/`.git/config` decoy masking + stdout/file tripwire, private vs. host loopback isolation, fail-closed clean room, `auto`/banner/tolerance-widening checks, and `action.yml` validation + `--help` parity; `27/27` tests in `cc-cli`).
+- **Docs:** Updated `PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, and `code-companion-rs/README.md`.
+
+### Bugs Found & Fixed
+- **R8-1 (Workspace secret exposure & exfiltration):** Real `.env`, `.git/config`, and credential files remained readable to sandboxed tests/commands -> Masked with random `CC_CANARY_<24-hex>` decoys outside the workspace and guarded by active `stdout`/`stderr`/workspace-write tripwire scanning across `cc-tools`, `cc-verify`, and `cc-cli`.
+- **R8-2 (Host/external network reachability):** Bare Landlock left host loopback ports and external internet reachable -> Isolated by default with `bwrap --unshare-net` (private child loopback still works; opt-in via `--allow-network`).
+- **R8-3 (PR Action default & skipped-check ambiguity):** Defaulting to static checks risked silent misses on tolerance widening while full reruns duplicated CI -> Defaulted `action.yml` to `run-tests: 'auto'` with affected-test scoping, added Ubuntu 24.04 AppArmor setup, and added prominent `SKIPPED`/`auto`/`RAN` banners.
+
+### Verification Evidence
+- **Git history progression:** `05f0be3` (Round 7 baseline) → `08d2521` (Round 7 hardening) → Round 8 commit (`feat(cleanroom,ci): add bwrap clean room, decoy tripwire, and auto PR test mode`).
+- **Clippy:** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo clippy --workspace --all-targets --manifest-path code-companion-rs/Cargo.toml -- -D warnings` → **PASS (0 warnings)**.
+- **Workspace tests:** `CC=/usr/bin/gcc CXX=/usr/bin/g++ /home/rajashekharsunkara/.cargo/bin/cargo test --workspace --manifest-path code-companion-rs/Cargo.toml` → **137 passed, 0 failed**:
+  - `cc-core`: `27/27` (`8` unit + `19` `security_tests`)
+  - `cc-storage`: `17/17`
+  - `cc-tools`: `29/29`
+  - `cc-verify`: `37/37`
+  - `cc-cli`: `27/27` (`2` unit + `5` `integration_tests` + `7` `remediation_tests` + `8` `round7_review_tests` + `5` `round8_cleanroom_tests`)
+- **Release build & cleanup:** `code-companion-rs/target/release/code-companion` built cleanly; temporary `~/.cache/cc-build` removed.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Updated companion range (`Rounds 0–8`), repository status & 5-crate map (`137/137` tests), Security Invariant #5 (fail-closed `bwrap` clean room, private network, decoy masking + tripwire, honest trade-offs), Security Invariant #10 (`run-tests: auto`, prominent banners, brand-new weak-test limit), Built & Verified Today CLI/MCP/verify/Action tables + install separation note, and Stage 1/2 roadmap status.
 
 ---
 

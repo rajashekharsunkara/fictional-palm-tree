@@ -5,7 +5,6 @@ use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use crate::ast_engine::{find_symbol_span, validate_syntax};
@@ -279,7 +278,8 @@ pub(crate) fn display_path(workspace_root: &Path, target: &Path) -> String {
 
 /// Run a fast isolated `ruff check --isolated --no-fix --output-format=concise`
 /// on Python edits if `ruff` is installed in a trusted system/toolchain directory,
-/// confined inside a read-only Landlock sandbox and scrubbed environment.
+/// confined inside a read-only bubblewrap clean room with decoy-secret tripwires
+/// and a scrubbed environment.
 pub fn get_linter_feedback(workspace_root: &Path, target_path: &Path) -> String {
     if target_path.extension().and_then(|e| e.to_str()) != Some("py") {
         return String::new();
@@ -290,46 +290,63 @@ pub fn get_linter_feedback(workspace_root: &Path, target_path: &Path) -> String 
     let Ok(ruff_bin) = cc_core::resolve_trusted_command_binary("ruff", &policy) else {
         return String::new();
     };
-    let sandbox = match cc_core::PreparedLandlockSandbox::prepare(workspace_root, &[], false) {
+
+    let mut extra_ro_roots = Vec::new();
+    if ruff_bin.is_absolute()
+        && !["/usr", "/bin", "/sbin", "/lib", "/lib64"]
+            .iter()
+            .any(|sys| ruff_bin.starts_with(sys))
+    {
+        extra_ro_roots.push(ruff_bin.clone());
+    }
+
+    let env = cc_core::build_scrubbed_env(workspace_root);
+    let session = match cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
+        workspace_root: workspace_root.to_path_buf(),
+        extra_rw_roots: Vec::new(),
+        extra_ro_roots,
+        allow_writes: false,
+        allow_network: false,
+    }) {
         Ok(s) => s,
         Err(e) => {
             return format!(
-                "\n[Linter Status]: Security Block: Landlock sandbox unavailable ({e}); refusing to run ruff unsandboxed."
+                "\n[Linter Status]: Security Block: Clean-room sandbox unavailable ({e}); refusing to run ruff unsandboxed."
             );
         }
     };
 
-    let mut cmd = Command::new(ruff_bin);
-    cmd.args(["check", "--isolated", "--no-fix", "--output-format=concise"])
-        .arg(target_path)
-        .current_dir(workspace_root)
-        .env_clear();
-    for (k, v) in cc_core::build_scrubbed_env(workspace_root) {
-        cmd.env(k, v);
-    }
+    let before_digests = cc_core::snapshot_text_digests(workspace_root);
+    let args = vec![
+        "check".to_string(),
+        "--isolated".to_string(),
+        "--no-fix".to_string(),
+        "--output-format=concise".to_string(),
+        target_path.to_string_lossy().into_owned(),
+    ];
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        unsafe {
-            cmd.pre_exec(move || {
-                if libc::setpgid(0, 0) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                sandbox.apply()
-            });
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = sandbox;
-    }
-
-    let output = cmd.output();
+    let output = session
+        .build_command(&ruff_bin, &args, workspace_root, &env)
+        .output();
 
     match output {
         Ok(out) => {
             let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let mut hits = session.scan_text(&stdout, "stdout");
+            hits.extend(session.scan_text(&stderr, "stderr"));
+            hits.extend(session.scan_workspace_writes(&before_digests));
+            if !hits.is_empty() {
+                let details = hits
+                    .iter()
+                    .map(|h| format!("{} via {} ({})", h.source_path, h.location, h.matched_token_prefix))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                return format!(
+                    "\n[Linter Status]: Security Block: secret_exfiltration_tripwire triggered — decoy secret detected: {details}"
+                );
+            }
+
             let trimmed = stdout.trim();
             if trimmed.is_empty() {
                 "\n[Linter Status]: Clean (0 lint errors)".to_string()

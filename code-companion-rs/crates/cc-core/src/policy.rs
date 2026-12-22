@@ -545,6 +545,60 @@ pub const PROTECTED_DIR_NAMES: &[&str] = &[
     ".gemini",
 ];
 
+/// Returns `Some(reason)` if a bare filename matches any protected secret file pattern.
+///
+/// Covers `.env`, `.env.*` (except [`ALLOWED_ENV_TEMPLATES`]), certificates/keys (`*.pem`,
+/// `*.key`, `*.p12`, `*.pfx`), SSH private keys (`id_rsa*`, `id_ed25519*`, `id_ecdsa*`),
+/// credential dotfiles (`.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`), `credentials.json`,
+/// and `*service-account*.json` / `*client_secret*.json`.
+pub fn protected_secret_filename_reason(file_name: &str) -> Option<String> {
+    let lower = file_name.to_ascii_lowercase();
+
+    // `.env` and `.env.*` (except allowed example/template files)
+    if lower == ".env" {
+        return Some(".env secret file".to_string());
+    }
+    if lower.starts_with(".env.") && !ALLOWED_ENV_TEMPLATES.contains(&lower.as_str()) {
+        return Some(format!("environment secret file ({lower})"));
+    }
+
+    // Certificates & private keys
+    for ext in [".pem", ".key", ".p12", ".pfx"] {
+        if lower.ends_with(ext) {
+            return Some(format!("key/certificate file (*{ext})"));
+        }
+    }
+
+    // SSH keys
+    for prefix in ["id_rsa", "id_ed25519", "id_ecdsa"] {
+        if lower.starts_with(prefix) {
+            return Some(format!("SSH private key ({prefix}*)"));
+        }
+    }
+
+    // Credential dotfiles & exact credential filenames
+    if matches!(
+        lower.as_str(),
+        ".npmrc" | ".pypirc" | ".netrc" | ".git-credentials" | "credentials.json"
+    ) {
+        return Some(format!("credential file ({lower})"));
+    }
+
+    // Service account / OAuth client secret JSON files
+    if lower.ends_with(".json")
+        && (lower.contains("service-account") || lower.contains("client_secret"))
+    {
+        return Some(format!("credential JSON file ({lower})"));
+    }
+
+    None
+}
+
+/// Returns `true` if a bare filename matches any protected secret file pattern.
+pub fn is_protected_secret_filename(file_name: &str) -> bool {
+    protected_secret_filename_reason(file_name).is_some()
+}
+
 /// Returns `Some(reason)` if `path` matches any protected path rule relative to `roots`.
 fn protected_path_reason(path: &Path, roots: &[&Path]) -> Option<String> {
     // Check workspace-internal protected directory names at ANY depth relative to each root
@@ -582,44 +636,6 @@ fn protected_path_reason(path: &Path, roots: &[&Path]) -> Option<String> {
         }
     }
 
-    let file_name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
-
-    // `.env` and `.env.*` (except allowed example/template files)
-    if file_name == ".env" {
-        return Some(".env secret file".to_string());
-    }
-    if file_name.starts_with(".env.") && !ALLOWED_ENV_TEMPLATES.contains(&file_name.as_str()) {
-        return Some(format!("environment secret file ({file_name})"));
-    }
-
-    // Certificates & private keys
-    for ext in [".pem", ".key", ".p12", ".pfx"] {
-        if file_name.ends_with(ext) {
-            return Some(format!("key/certificate file (*{ext})"));
-        }
-    }
-
-    // SSH keys
-    for prefix in ["id_rsa", "id_ed25519", "id_ecdsa"] {
-        if file_name.starts_with(prefix) {
-            return Some(format!("SSH private key ({prefix}*)"));
-        }
-    }
-
-    // Credential dotfiles & exact credential filenames
-    if matches!(
-        file_name.as_str(),
-        ".npmrc" | ".pypirc" | ".netrc" | ".git-credentials" | "credentials.json"
-    ) {
-        return Some(format!("credential file ({file_name})"));
-    }
-
-    // Service account / OAuth client secret JSON files
-    if file_name.ends_with(".json")
-        && (file_name.contains("service-account") || file_name.contains("client_secret"))
-    {
-        return Some(format!("credential JSON file ({file_name})"));
-    }
-
-    None
+    let file_name = path.file_name()?.to_string_lossy();
+    protected_secret_filename_reason(&file_name)
 }
