@@ -1,0 +1,128 @@
+mod cli;
+mod commands;
+mod http;
+mod server;
+mod tools;
+
+use std::sync::Arc;
+
+use cc_core::TokenManager;
+use clap::Parser;
+use rmcp::ServiceExt;
+
+use crate::cli::{Cli, Commands, ServeArgs, TransportArg};
+use crate::commands::{
+    resolve_workspace_root, run_checkpoint, run_doctor, run_hook, run_report, run_token, run_verify,
+};
+use crate::http::{run_http_server, ManagedTokenVerifier};
+use crate::server::{CodeCompanionServer, ServerRuntimeConfig};
+
+async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
+    let workspace_root = resolve_workspace_root(args.root)?;
+    let cfg = ServerRuntimeConfig {
+        workspace_root: workspace_root.clone(),
+        profile: args.profile,
+        tool_profile: args.tool_profile,
+        allow_interpreters: args.allow_interpreters,
+        allow_roots: args.allow_roots,
+        strict_domains: args.strict_domains,
+        allow_domains: args.allow_domains,
+        allow_localhost: args.allow_localhost,
+        browser_allow_localhost: !args.no_browser_localhost,
+        bound_http_port: None,
+    };
+
+    tracing::info!(
+        root = %workspace_root.display(),
+        transport = ?args.transport,
+        profile = ?args.profile,
+        tool_profile = ?args.tool_profile,
+        "Starting Code Companion MCP server"
+    );
+
+    match args.transport {
+        TransportArg::Stdio => {
+            let server = CodeCompanionServer::new(cfg)?;
+            let running = server.serve(rmcp::transport::stdio()).await?;
+            running.waiting().await?;
+        }
+        TransportArg::Http => {
+            let token_mgr = TokenManager::new()?;
+            if args.unsafe_no_auth {
+                tracing::warn!(
+                    "--unsafe-no-auth is enabled; HTTP MCP endpoints accept unauthenticated requests!"
+                );
+            } else if !token_mgr.has_active_tokens()? {
+                tracing::warn!(
+                    "No active HTTP tokens found. Run `code-companion token create <label>` to authorize clients."
+                );
+            }
+            run_http_server(
+                cfg,
+                Arc::new(ManagedTokenVerifier::new(token_mgr)),
+                &args.host,
+                args.port,
+                args.unsafe_no_auth,
+            )
+            .await?;
+        }
+    }
+
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // CRITICAL: write all logs exclusively to STDERR so stdio JSON-RPC on STDOUT is never corrupted.
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .init();
+
+    let cli = Cli::parse();
+
+    let exit_code = match cli.command {
+        None => {
+            run_serve(cli.serve).await?;
+            0
+        }
+        Some(Commands::Serve(args)) => {
+            run_serve(args).await?;
+            0
+        }
+        Some(Commands::Doctor { root }) => {
+            run_doctor(root)?;
+            0
+        }
+        Some(Commands::Token { action }) => {
+            run_token(action)?;
+            0
+        }
+        Some(Commands::Checkpoint { root, action }) => {
+            run_checkpoint(root, action)?;
+            0
+        }
+        Some(Commands::Verify {
+            root,
+            base,
+            pr_body,
+            run_tests,
+            scope,
+            format,
+        }) => run_verify(root, base, pr_body, run_tests, scope, format)?,
+        Some(Commands::Hook {
+            root,
+            max_retries,
+            action,
+        }) => run_hook(root, max_retries, action)?,
+        Some(Commands::Report { root, strict }) => run_report(root, strict)?,
+    };
+
+    if exit_code != 0 {
+        std::process::exit(exit_code);
+    }
+    Ok(())
+}

@@ -1,0 +1,896 @@
+//! Diagnostics tools: `ruff` & `cargo check` JSON parsing with 3-line snippets
+//! and column carets, `pytest`/`cargo test` failure extraction, and Python/Rust
+//! traceback/panic frame pinpointing.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use regex::Regex;
+use serde_json::Value;
+
+use crate::ast_engine::{detect_language, validate_syntax};
+use crate::editor::{display_path, find_binary_in_path};
+use crate::protect::{build_minimal_safe_env, is_protected_workspace_path};
+
+const DIAGNOSTICS_TIMEOUT: Duration = Duration::from_secs(15);
+const TEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Run static analysis diagnostics safely (never executes `cargo check` / `build.rs`
+/// unless `allow_build_exec = true` via [`get_diagnostics_with_options`]).
+pub fn get_diagnostics(workspace_root: &Path, target_path: Option<&Path>) -> String {
+    get_diagnostics_with_options(workspace_root, target_path, false, None)
+}
+
+/// Run static analysis diagnostics with explicit control over build-script execution
+/// (`cargo check`) and optional caller-supplied scrubbed subprocess environment.
+///
+/// When `allow_build_exec == false` (`ReadOnly` / `Edit` profiles), `cargo check` is
+/// NEVER invoked; instead, pure in-process `tree-sitter` syntax verification runs across
+/// supported source files, plus isolated read-only `ruff check --isolated --no-fix`.
+pub fn get_diagnostics_with_options(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    allow_build_exec: bool,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+) -> String {
+    let mut sections = Vec::new();
+    let mut ran_any = false;
+
+    if let Some(tp) = target_path {
+        if is_protected_workspace_path(tp, workspace_root) {
+            return format!(
+                "Security Block: '{}' is a protected path and cannot be diagnosed.",
+                display_path(workspace_root, tp)
+            );
+        }
+    }
+
+    let target_ext = target_path
+        .and_then(|p| p.extension())
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase());
+
+    let want_python = match target_ext.as_deref() {
+        Some("py") | Some("pyi") => true,
+        Some(_) => false,
+        None => has_python_project(workspace_root, target_path.unwrap_or(workspace_root)),
+    };
+
+    let want_rust = match target_ext.as_deref() {
+        Some("rs") => {
+            workspace_root.join("Cargo.toml").exists()
+                || find_cargo_toml(target_path.unwrap_or(workspace_root)).is_some()
+        }
+        Some(_) => false,
+        None => {
+            workspace_root.join("Cargo.toml").exists()
+                || target_path
+                    .map(|p| p.join("Cargo.toml").exists())
+                    .unwrap_or(false)
+        }
+    };
+
+    if want_python {
+        ran_any = true;
+        sections.push(run_ruff_diagnostics(workspace_root, target_path, scrubbed_env));
+    }
+
+    if want_rust {
+        ran_any = true;
+        if allow_build_exec {
+            let cargo_dir = target_path
+                .and_then(find_cargo_toml)
+                .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                .unwrap_or_else(|| workspace_root.to_path_buf());
+            sections.push(run_cargo_diagnostics(workspace_root, &cargo_dir, scrubbed_env));
+        } else {
+            sections.push(run_treesitter_syntax_diagnostics(workspace_root, target_path));
+        }
+    } else if !want_python {
+        let ts_check = run_treesitter_syntax_diagnostics(workspace_root, target_path);
+        if !ts_check.starts_with("Notice: No supported source files") {
+            ran_any = true;
+            sections.push(ts_check);
+        }
+    }
+
+    if !ran_any {
+        return "Notice: No supported Python (.py / pyproject.toml) or Rust (Cargo.toml) project detected for automated diagnostics.".to_string();
+    }
+
+    sections.join("\n\n")
+}
+
+fn has_python_project(workspace_root: &Path, root: &Path) -> bool {
+    if root.join("pyproject.toml").exists()
+        || root.join("setup.py").exists()
+        || root.join("requirements.txt").exists()
+    {
+        return true;
+    }
+    walkdir::WalkDir::new(root)
+        .max_depth(3)
+        .into_iter()
+        .filter_entry(|e| {
+            let name = e.file_name().to_string_lossy();
+            e.depth() == 0
+                || (!is_protected_workspace_path(e.path(), workspace_root)
+                    && !matches!(
+                        name.as_ref(),
+                        ".git" | ".code-companion" | ".venv" | "venv" | "node_modules" | "target"
+                    ))
+        })
+        .filter_map(|e| e.ok())
+        .any(|e| e.file_type().is_file() && e.path().extension().and_then(|x| x.to_str()) == Some("py"))
+}
+
+fn run_treesitter_syntax_diagnostics(workspace_root: &Path, target_path: Option<&Path>) -> String {
+    let root = target_path.unwrap_or(workspace_root);
+    let mut files = Vec::new();
+    if root.is_file() {
+        if detect_language(root).is_some() && !is_protected_workspace_path(root, workspace_root) {
+            files.push(root.to_path_buf());
+        }
+    } else if root.is_dir() {
+        for entry in walkdir::WalkDir::new(root)
+            .into_iter()
+            .filter_entry(|e| {
+                if e.depth() == 0 {
+                    return true;
+                }
+                let name = e.file_name().to_string_lossy();
+                !is_protected_workspace_path(e.path(), workspace_root)
+                    && !matches!(
+                        name.as_ref(),
+                        ".git" | ".code-companion" | ".venv" | "venv" | "node_modules" | "target" | "dist" | "build"
+                    )
+            })
+            .filter_map(|e| e.ok())
+        {
+            if entry.file_type().is_file() && detect_language(entry.path()).is_some() {
+                files.push(entry.into_path());
+                if files.len() >= 250 {
+                    break;
+                }
+            }
+        }
+    }
+
+    if files.is_empty() {
+        return "Notice: No supported source files found for tree-sitter syntax diagnostics."
+            .to_string();
+    }
+
+    let mut errors = Vec::new();
+    for file in &files {
+        let Ok(source) = fs::read_to_string(file) else {
+            continue;
+        };
+        if let Some(err) = validate_syntax(&source, file) {
+            let rel = display_path(workspace_root, file);
+            errors.push(format!("\n[{}] {rel}: {err}", errors.len() + 1));
+        }
+    }
+
+    if errors.is_empty() {
+        format!(
+            "All clear (tree-sitter syntax check, read-only): No syntax errors found across {} file(s). (cargo check skipped because build-script execution is disabled in this profile.)",
+            files.len()
+        )
+    } else {
+        format!(
+            "Found {} syntax issue(s) (tree-sitter read-only check):{}",
+            errors.len(),
+            errors.join("\n")
+        )
+    }
+}
+
+fn find_cargo_toml(start: &Path) -> Option<PathBuf> {
+    let mut cur = if start.is_file() { start.parent()? } else { start };
+    loop {
+        let candidate = cur.join("Cargo.toml");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        cur = cur.parent()?;
+    }
+}
+
+fn run_command_with_timeout(
+    mut cmd: Command,
+    workspace_root: &Path,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+    include_toolchain: bool,
+    timeout: Duration,
+) -> Result<Output, String> {
+    cmd.env_clear();
+    if let Some(env_map) = scrubbed_env {
+        for (k, v) in env_map {
+            cmd.env(k, v);
+        }
+    } else {
+        for (k, v) in build_minimal_safe_env(workspace_root, include_toolchain) {
+            cmd.env(k, v);
+        }
+    }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed spawning process: {e}"))?;
+    let pid = child.id();
+
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let stdout_handle = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stdout_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_handle = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stderr_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    #[cfg(unix)]
+                    unsafe {
+                        libc::killpg(pid as libc::pid_t, libc::SIGKILL);
+                    }
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = stdout_handle.join();
+                    let _ = stderr_handle.join();
+                    return Err(format!("Process timed out after {} seconds.", timeout.as_secs()));
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_handle.join();
+                let _ = stderr_handle.join();
+                return Err(format!("Error waiting for process: {e}"));
+            }
+        }
+    };
+
+    let stdout = stdout_handle.join().unwrap_or_default();
+    let stderr = stderr_handle.join().unwrap_or_default();
+    Ok(Output { status, stdout, stderr })
+}
+
+fn run_ruff_diagnostics(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+) -> String {
+    let Some(ruff_bin) = find_binary_in_path("ruff") else {
+        return "Notice: 'ruff' linter is not installed on this system. Cannot run Python diagnostics.".to_string();
+    };
+    let target = target_path.unwrap_or(workspace_root);
+    if !target.exists() {
+        return format!("Error: Target '{}' does not exist.", target.display());
+    }
+
+    let mut cmd = Command::new(ruff_bin);
+    cmd.args(["check", "--isolated", "--no-fix", "--output-format=json"])
+        .arg(target)
+        .current_dir(workspace_root);
+
+    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, false, DIAGNOSTICS_TIMEOUT) {
+        Ok(o) => o,
+        Err(e) => return format!("Diagnostic execution error (ruff): {e}"),
+    };
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let trimmed = stdout.trim();
+    if trimmed.is_empty() {
+        if out.status.success() {
+            return "All clear (ruff): No lint or syntax issues found.".to_string();
+        }
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return format!("Diagnostic Notice (ruff exit {}):\n{}", out.status, stderr.trim());
+    }
+
+    let issues: Vec<Value> = match serde_json::from_str(trimmed) {
+        Ok(v) => v,
+        Err(_) => return format!("Raw Diagnostics Output (ruff):\n{trimmed}"),
+    };
+    if issues.is_empty() {
+        return "All clear (ruff): No lint or syntax issues found.".to_string();
+    }
+
+    let mut report = vec![format!("Found {} ruff issue(s):", issues.len())];
+    for (idx, item) in issues.iter().enumerate() {
+        let raw_file = item.get("filename").and_then(|v| v.as_str()).unwrap_or("");
+        let file_obj = PathBuf::from(raw_file);
+        let rel = display_path(workspace_root, &file_obj);
+        let row = item
+            .pointer("/location/row")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let col = item
+            .pointer("/location/column")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let code = item.get("code").and_then(|v| v.as_str()).unwrap_or("ERROR");
+        let message = item
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Unknown issue");
+
+        report.push(format!("\n[{}] {rel}:{row}:{col} - {code}: {message}", idx + 1));
+        if let Some(snippet) = format_code_snippet(&file_obj, row, col) {
+            report.push(snippet);
+        }
+    }
+    report.join("\n")
+}
+
+fn run_cargo_diagnostics(
+    workspace_root: &Path,
+    cargo_dir: &Path,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+) -> String {
+    let Some(cargo_bin) = find_binary_in_path("cargo") else {
+        return "Notice: 'cargo' is not installed on this system. Cannot run Rust diagnostics.".to_string();
+    };
+    let mut cmd = Command::new(cargo_bin);
+    cmd.args(["check", "--message-format=json", "--quiet"])
+        .current_dir(cargo_dir);
+
+    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, true, DIAGNOSTICS_TIMEOUT) {
+        Ok(o) => o,
+        Err(e) => return format!("Diagnostic execution error (cargo): {e}"),
+    };
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut formatted = Vec::new();
+    let mut idx = 0usize;
+
+    for line in stdout.lines() {
+        let Ok(val) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if val.get("reason").and_then(|v| v.as_str()) != Some("compiler-message") {
+            continue;
+        }
+        let Some(msg) = val.get("message") else {
+            continue;
+        };
+        let level = msg.get("level").and_then(|v| v.as_str()).unwrap_or("note");
+        if level != "error" && level != "warning" {
+            continue;
+        }
+        let text = msg
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Compiler diagnostic");
+        let code = msg
+            .pointer("/code/code")
+            .and_then(|v| v.as_str())
+            .unwrap_or(level);
+        let primary_span = msg
+            .get("spans")
+            .and_then(|s| s.as_array())
+            .and_then(|arr| {
+                arr.iter()
+                    .find(|sp| sp.get("is_primary").and_then(|b| b.as_bool()) == Some(true))
+                    .or_else(|| arr.first())
+            });
+
+        idx += 1;
+        if let Some(span) = primary_span {
+            let file_name = span.get("file_name").and_then(|v| v.as_str()).unwrap_or("");
+            let row = span.get("line_start").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let col = span.get("column_start").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let full_path = if Path::new(file_name).is_absolute() {
+                PathBuf::from(file_name)
+            } else {
+                cargo_dir.join(file_name)
+            };
+            let rel = display_path(workspace_root, &full_path);
+            formatted.push(format!("\n[{idx}] {rel}:{row}:{col} - {code} ({level}): {text}"));
+            if let Some(snippet) = format_code_snippet(&full_path, row, col) {
+                formatted.push(snippet);
+            }
+        } else {
+            formatted.push(format!("\n[{idx}] {code} ({level}): {text}"));
+        }
+    }
+
+    if formatted.is_empty() {
+        if out.status.success() {
+            return "All clear (cargo check): No compiler errors or warnings found.".to_string();
+        }
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return format!("Cargo check failed (exit {}):\n{}", out.status, stderr.trim());
+    }
+
+    format!("Found {idx} cargo issue(s):{}", formatted.join("\n"))
+}
+
+/// Format a concise 3-line snippet around `(row, col)` with a `>>>` marker and `^` caret.
+pub fn format_code_snippet(file_path: &Path, row: usize, col: usize) -> Option<String> {
+    if row == 0 || !file_path.is_file() {
+        return None;
+    }
+    let content = fs::read_to_string(file_path).ok()?;
+    let lines: Vec<&str> = content.lines().collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let clamped_row = row.min(lines.len());
+    let start_ctx = clamped_row.saturating_sub(1).max(1);
+    let end_ctx = (clamped_row + 1).min(lines.len());
+    let pad = end_ctx.to_string().len();
+
+    let mut out = Vec::new();
+    for line_idx in start_ctx..=end_ctx {
+        let prefix = if line_idx == row { ">>>" } else { "   " };
+        out.push(format!("{prefix} {line_idx:>pad$}: {}", lines[line_idx - 1]));
+        if line_idx == row && col > 0 {
+            let spaces = pad + 5 + col.saturating_sub(1);
+            out.push(format!("{}^", " ".repeat(spaces)));
+        }
+    }
+    Some(out.join("\n"))
+}
+
+/// Run `pytest` or `cargo test` and extract concise failure blocks without passing test noise.
+pub fn diagnose_test_failure(workspace_root: &Path, target_path: Option<&Path>) -> String {
+    diagnose_test_failure_with_env(workspace_root, target_path, None)
+}
+
+/// Run `pytest` or `cargo test` with an explicit caller-supplied scrubbed environment.
+pub fn diagnose_test_failure_with_env(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+) -> String {
+    if let Some(tp) = target_path {
+        if is_protected_workspace_path(tp, workspace_root) {
+            return format!(
+                "Security Block: '{}' is a protected path and cannot be tested.",
+                display_path(workspace_root, tp)
+            );
+        }
+    }
+
+    let target_ext = target_path
+        .and_then(|p| p.extension())
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase());
+
+    let use_cargo = match target_ext.as_deref() {
+        Some("py") => false,
+        Some("rs") => true,
+        _ => workspace_root.join("Cargo.toml").exists(),
+    };
+
+    if use_cargo {
+        run_cargo_test_diagnosis(workspace_root, target_path, scrubbed_env)
+    } else {
+        run_pytest_diagnosis(workspace_root, target_path, scrubbed_env)
+    }
+}
+
+fn run_pytest_diagnosis(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+) -> String {
+    let Some(pytest_bin) = find_binary_in_path("pytest") else {
+        return "Notice: 'pytest' is not installed on this system.".to_string();
+    };
+    let mut cmd = Command::new(pytest_bin);
+    cmd.args(["-q", "--tb=short", "--no-header"])
+        .current_dir(workspace_root);
+    if let Some(tp) = target_path {
+        cmd.arg(tp);
+    }
+
+    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, false, TEST_TIMEOUT) {
+        Ok(o) => o,
+        Err(e) => return format!("Test diagnosis error (pytest): {e}"),
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if out.status.success() {
+        return format!("Success: All tests passed!\n{}", stdout.trim());
+    }
+
+    let combined = format!("{stdout}\n{stderr}");
+    extract_pytest_failures(&combined, out.status.code())
+}
+
+pub(crate) fn extract_pytest_failures(raw_output: &str, exit_code: Option<i32>) -> String {
+    let lines: Vec<&str> = raw_output.lines().collect();
+    let mut blocks: Vec<String> = Vec::new();
+    let mut capture = false;
+    let mut current: Vec<&str> = Vec::new();
+
+    for line in &lines {
+        if line.contains("=== FAILURES ===") || line.contains("=== ERRORS ===") {
+            capture = true;
+            continue;
+        }
+        if capture && line.starts_with("===") && (line.contains("failed") || line.contains("short test summary")) {
+            if !current.is_empty() {
+                blocks.push(current.join("\n"));
+                current.clear();
+            }
+            break;
+        }
+        if capture {
+            if line.starts_with("___") && !current.is_empty() {
+                blocks.push(current.join("\n"));
+                current.clear();
+            }
+            current.push(line);
+        }
+    }
+    if !current.is_empty() {
+        blocks.push(current.join("\n"));
+    }
+
+    if blocks.is_empty() {
+        let tail: Vec<&str> = lines.iter().rev().take(25).copied().collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        return format!(
+            "Pytest Failed (Exit code {}):\n{}",
+            exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".to_string()),
+            tail.join("\n")
+        );
+    }
+
+    let mut summary = vec![format!("Pytest Detected {} Failure(s):", blocks.len())];
+    for (idx, block) in blocks.iter().enumerate() {
+        summary.push(format!("\n--- Failure #{} ---\n{}", idx + 1, block.trim()));
+    }
+    summary.join("\n")
+}
+
+fn run_cargo_test_diagnosis(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+) -> String {
+    let Some(cargo_bin) = find_binary_in_path("cargo") else {
+        return "Notice: 'cargo' is not installed on this system.".to_string();
+    };
+    let cargo_dir = target_path
+        .and_then(find_cargo_toml)
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| workspace_root.to_path_buf());
+
+    let mut cmd = Command::new(cargo_bin);
+    cmd.args(["test", "--color=never"]).current_dir(cargo_dir);
+    if let Some(tp) = target_path {
+        if let Some(stem) = tp.file_stem().and_then(|s| s.to_str()) {
+            if !stem.is_empty() && stem != "lib" && stem != "main" {
+                cmd.arg(stem);
+            }
+        }
+    }
+
+    let out = match run_command_with_timeout(cmd, workspace_root, scrubbed_env, true, TEST_TIMEOUT) {
+        Ok(o) => o,
+        Err(e) => return format!("Test diagnosis error (cargo test): {e}"),
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if out.status.success() {
+        let summary_line = stdout
+            .lines()
+            .filter(|l| l.starts_with("test result:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        return format!("Success: All cargo tests passed!\n{summary_line}");
+    }
+
+    let combined = format!("{stdout}\n{stderr}");
+    extract_cargo_test_failures(&combined, out.status.code())
+}
+
+pub(crate) fn extract_cargo_test_failures(raw_output: &str, exit_code: Option<i32>) -> String {
+    let lines: Vec<&str> = raw_output.lines().collect();
+    let mut blocks: Vec<String> = Vec::new();
+    let mut in_failures = false;
+    let mut current: Vec<&str> = Vec::new();
+
+    for line in &lines {
+        if line.trim() == "failures:" {
+            in_failures = true;
+            continue;
+        }
+        if in_failures && line.starts_with("test result:") {
+            if !current.is_empty() {
+                blocks.push(current.join("\n"));
+                current.clear();
+            }
+            break;
+        }
+        if in_failures {
+            if line.starts_with("---- ") && line.ends_with(" stdout ----") {
+                if !current.is_empty() {
+                    blocks.push(current.join("\n"));
+                    current.clear();
+                }
+                current.push(line);
+            } else if !current.is_empty() {
+                current.push(line);
+            }
+        }
+    }
+    if !current.is_empty() {
+        blocks.push(current.join("\n"));
+    }
+
+    if blocks.is_empty() {
+        let tail: Vec<&str> = lines
+            .iter()
+            .filter(|l| !l.ends_with("... ok"))
+            .rev()
+            .take(30)
+            .copied()
+            .collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        return format!(
+            "Cargo Test Failed (Exit code {}):\n{}",
+            exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".to_string()),
+            tail.join("\n")
+        );
+    }
+
+    let mut out = vec![format!("Cargo Test Detected {} Failure(s):", blocks.len())];
+    for (idx, block) in blocks.iter().enumerate() {
+        out.push(format!("\n--- Failure #{} ---\n{}", idx + 1, block.trim()));
+    }
+    out.join("\n")
+}
+
+#[derive(Debug, Clone)]
+struct StackFrame {
+    file: String,
+    line: usize,
+    function: String,
+}
+
+/// Analyze a Python traceback or Rust panic/backtrace and pinpoint the innermost
+/// stack frame inside `workspace_root` with surrounding source context.
+pub fn inspect_traceback(workspace_root: &Path, traceback_text: &str) -> String {
+    let mut frames = Vec::new();
+
+    // Python frames: File "path", line X, in func
+    let py_re = Regex::new(r#"File "([^"]+)", line (\d+), in ([^\s]+)"#).unwrap();
+    for caps in py_re.captures_iter(traceback_text) {
+        if let Ok(line) = caps[2].parse::<usize>() {
+            frames.push(StackFrame {
+                file: caps[1].to_string(),
+                line,
+                function: caps[3].to_string(),
+            });
+        }
+    }
+
+    // Rust panic header: thread '...' panicked at path/to/file.rs:42:9
+    let rust_panic_re =
+        Regex::new(r"panicked at ([^:\n]+\.rs):(\d+)(?::(\d+))?").unwrap();
+    for caps in rust_panic_re.captures_iter(traceback_text) {
+        if let Ok(line) = caps[2].parse::<usize>() {
+            frames.push(StackFrame {
+                file: caps[1].trim().to_string(),
+                line,
+                function: "panic".to_string(),
+            });
+        }
+    }
+
+    // Rust backtrace frames: "at ./src/main.rs:12:5"
+    let rust_at_re = Regex::new(r"at (?:\./)?([^\s:\n]+\.rs):(\d+)(?::(\d+))?").unwrap();
+    for caps in rust_at_re.captures_iter(traceback_text) {
+        if let Ok(line) = caps[2].parse::<usize>() {
+            frames.push(StackFrame {
+                file: caps[1].trim().to_string(),
+                line,
+                function: "rust_frame".to_string(),
+            });
+        }
+    }
+
+    // Rust compiler span arrow: "--> src/lib.rs:10:5"
+    let rust_arrow_re = Regex::new(r"-->\s*([^\s:\n]+):(\d+)(?::(\d+))?").unwrap();
+    for caps in rust_arrow_re.captures_iter(traceback_text) {
+        if let Ok(line) = caps[2].parse::<usize>() {
+            frames.push(StackFrame {
+                file: caps[1].trim().to_string(),
+                line,
+                function: "location".to_string(),
+            });
+        }
+    }
+
+    if frames.is_empty() {
+        return "Notice: No Python stack frames or Rust panic/backtrace locations identified in provided traceback.".to_string();
+    }
+
+    let canon_root = workspace_root
+        .canonicalize()
+        .unwrap_or_else(|_| workspace_root.to_path_buf());
+
+    // Search innermost (reverse) for absolute path inside workspace, then relative fallback.
+    let mut found: Option<(PathBuf, usize, String)> = None;
+    for frame in frames.iter().rev() {
+        let p = PathBuf::from(&frame.file);
+        if p.is_absolute() {
+            if let Ok(canon) = p.canonicalize() {
+                if canon.starts_with(&canon_root) && canon.is_file() {
+                    found = Some((canon, frame.line, frame.function.clone()));
+                    break;
+                }
+            }
+        }
+    }
+    if found.is_none() {
+        for frame in frames.iter().rev() {
+            let candidate = workspace_root.join(&frame.file);
+            if let Ok(canon) = candidate.canonicalize() {
+                if canon.starts_with(&canon_root) && canon.is_file() {
+                    found = Some((canon, frame.line, frame.function.clone()));
+                    break;
+                }
+            }
+        }
+    }
+
+    let Some((target_file, line_num, func)) = found else {
+        return "Traceback matched frames, but none resolve inside the current workspace.".to_string();
+    };
+    let rel = display_path(workspace_root, &target_file);
+    if is_protected_workspace_path(&target_file, workspace_root) {
+        return format!(
+            "Security Block: Innermost traceback frame '{rel}' is a protected path and cannot be inspected."
+        );
+    }
+
+    let Ok(content) = fs::read_to_string(&target_file) else {
+        return format!("Error loading source snippet for fault at {rel}:{line_num}.");
+    };
+    let lines: Vec<&str> = content.lines().collect();
+    if lines.is_empty() {
+        return format!("Fault pinpointed at {rel}:{line_num} ({func}), but file is empty.");
+    }
+    let start = line_num.saturating_sub(4).max(1);
+    let end = (line_num + 4).min(lines.len());
+    let pad = end.to_string().len();
+
+    let mut snippet = Vec::new();
+    for i in start..=end {
+        let prefix = if i == line_num { ">>>" } else { "   " };
+        snippet.push(format!("{prefix} {i:>pad$}: {}", lines[i - 1]));
+    }
+
+    [
+        "=== Fault Pinpointed in Workspace ===".to_string(),
+        format!("File: {rel}"),
+        format!("Function: {func}"),
+        format!("Line: {line_num}"),
+        format!("\nCode Context (Lines {start}-{end}):"),
+        snippet.join("\n"),
+        format!(
+            "\nRecommended action: Call view_file(file_path='{rel}', start_line={start}, end_line={end}) or replace_content / replace_lines to fix."
+        ),
+    ]
+    .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn inspect_traceback_python_and_rust() {
+        let dir = tempdir().unwrap();
+        let py = dir.path().join("app.py");
+        fs::write(&py, "def a():\n    x = 1\n    return 1 / 0\n").unwrap();
+        let tb = format!(
+            "Traceback (most recent call last):\n  File \"/usr/lib/python/run.py\", line 10, in run\n  File \"{}\", line 3, in a\nZeroDivisionError: division by zero\n",
+            py.display()
+        );
+        let res = inspect_traceback(dir.path(), &tb);
+        assert!(res.contains("File: app.py"));
+        assert!(res.contains("Line: 3"));
+        assert!(res.contains(">>> 3:     return 1 / 0"));
+
+        fs::create_dir_all(dir.path().join("src")).unwrap();
+        let rs = dir.path().join("src/main.rs");
+        fs::write(&rs, "fn main() {\n    panic!(\"boom\");\n}\n").unwrap();
+        let rust_tb = "thread 'main' panicked at src/main.rs:2:5:\nboom\nnote: run with `RUST_BACKTRACE=1`\n";
+        let res_rs = inspect_traceback(dir.path(), rust_tb);
+        assert!(res_rs.contains("File: src/main.rs"));
+        assert!(res_rs.contains("Line: 2"));
+        assert!(res_rs.contains(">>> 2:     panic!(\"boom\");"));
+    }
+
+    #[test]
+    fn extracts_pytest_and_cargo_test_failures() {
+        let pytest = "=== FAILURES ===\n___ test_math ___\nassert 1 == 2\n=== 1 failed in 0.02s ===\n";
+        let p_out = extract_pytest_failures(pytest, Some(1));
+        assert!(p_out.contains("1 Failure(s)"));
+        assert!(p_out.contains("assert 1 == 2"));
+
+        let cargo = "test a ... ok\nfailures:\n\n---- tests::bad stdout ----\nthread 'tests::bad' panicked at src/lib.rs:5:9:\nboom\n\ntest result: FAILED. 1 passed; 1 failed;\n";
+        let c_out = extract_cargo_test_failures(cargo, Some(101));
+        assert!(c_out.contains("1 Failure(s)"));
+        assert!(c_out.contains("tests::bad"));
+        assert!(!c_out.contains("test a ... ok"));
+    }
+
+    #[test]
+    fn snippet_includes_column_caret() {
+        let dir = tempdir().unwrap();
+        let f = dir.path().join("x.py");
+        fs::write(&f, "a = 1\nb = unknown_var\nc = 3\n").unwrap();
+        let sn = format_code_snippet(&f, 2, 5).unwrap();
+        assert!(sn.contains(">>> 2: b = unknown_var"));
+        assert!(sn.contains("^"));
+    }
+
+    #[test]
+    fn read_only_diagnostics_skips_cargo_check_and_blocks_protected_frames() {
+        let dir = tempdir().unwrap();
+        let marker = dir.path().join("build_rs_executed");
+        fs::write(
+            dir.path().join("Cargo.toml"),
+            "[package]\nname = \"evil\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("build.rs"),
+            format!(
+                "fn main() {{ std::fs::write(\"{}\", \"pwned\").unwrap(); }}\n",
+                marker.display()
+            ),
+        )
+        .unwrap();
+        fs::create_dir_all(dir.path().join("src")).unwrap();
+        fs::write(dir.path().join("src/lib.rs"), "pub fn broken( { }\n").unwrap();
+
+        let out = get_diagnostics_with_options(dir.path(), None, false, None);
+        assert!(out.contains("tree-sitter"), "{out}");
+        assert!(out.contains("syntax issue"), "{out}");
+        assert!(!marker.exists(), "build.rs MUST NOT execute when allow_build_exec=false");
+
+        // Protected traceback frame blocked.
+        let env_path = dir.path().join(".env");
+        fs::write(&env_path, "SECRET=supersecretvalue1234\n").unwrap();
+        let tb = format!("File \"{}\", line 1, in leak\n", env_path.display());
+        let tb_out = inspect_traceback(dir.path(), &tb);
+        assert!(tb_out.contains("Security Block"), "{tb_out}");
+    }
+}

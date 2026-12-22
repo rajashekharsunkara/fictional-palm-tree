@@ -1,0 +1,250 @@
+# Code Companion — Living Project Record (Rounds 0–6)
+
+> **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
+> **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
+> **Mandatory Recording Protocol:** At the end of every future working round (Round 7+), append a dated entry using the [Appendix template](#appendix--standard-template-for-round-7) and update [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) whenever scope, architecture, security invariants, or roadmap change. Never overwrite or delete prior rounds.
+
+---
+
+## Test & Quality Progression Summary
+
+| Round | Date | Codebase | Tests | Lint / Static Hygiene | Headline Milestone |
+|---|---|---|---|---|---|
+| **Round 0** | 2026-12-21 | Python `./zed-companion/` (`FastMCP` 4.1) | `36/36` Python tests | 7 verified security holes (`shell=True`, `0.0.0.0` unauth HTTP, `ALLOW_ALL_COMMANDS=True`, etc.) | Origin chat consolidated; baseline codebase audited |
+| **Round 1** | 2026-12-21 | Docs only (`PRODUCT_PLAN.md` v1) | — | — | Pivoted thesis to Verify + Recover ("Done means done"); locked No-Stripe (Paddle/Dodo) & US/UK/EU focus |
+| **Round 2** | 2026-12-22 | Docs only (`PRODUCT_PLAN_REVISION.md`) | — | — | Absorbed 2 external critiques: elevated GitHub Action PR tamper-verifier to v1, deferred Desktop UI, accurate capped-retry framing |
+| **Round 3** | 2026-12-22 | Rust `./code-companion-rs/` (`rmcp` v3.16.0) | **`68/68`** Rust tests | 0 compiler warnings; `clippy` not yet installed; 6 verifier polish notes surfaced | Full 5-crate Rust rewrite built & verified end-to-end by 6-worker + monitor swarm |
+| **Round 4** | 2026-12-22 | Rust `./code-companion-rs/` + docs | **`90/90`** Rust tests | 0 compiler warnings; `/tmp` cleaned (`2.7 GB` → `364K`); disk-backed `target/` | Closed all **16** external red-team bugs (`P1`–`P13` + Static `#11`–`#16`), added Linux Landlock & `TEST_RUNNER_COMMANDS` |
+| **Round 5** | 2026-12-22 | Rust `./code-companion-rs/` | **`94/94`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`** (`clippy 0.1.94`) | Closed all remaining Round 3 polish items: DNS-rebinding IP pinning (`resolve_to_addrs`), headless Chromium `custom_fetch_page(render_js=true)`, workspace-wide clippy |
+| **Round 6** | 2026-12-22 | Docs (`PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, `code-companion-rs/README.md`) | `94/94` unchanged | Zero stale doc links; superseded `PROJECT_DETAILS.md` & `PRODUCT_PLAN_REVISION.md` removed | Consolidated 3 drifting planning docs into 1 Plan of Record + 1 Living Record; closed migration swarm |
+
+---
+
+## Round 0 (`2026-12-21`) — Origin Chat Consolidation & Python `zed-companion` Baseline Audit
+
+### Context, Founder Constraints & Original Four Dots
+- **Founder constraints:** Solo CS engineer, `$0` budget, laptop + internet connection; origin backstory was building `zed-companion` to avoid a `$20/mo` AI subscription (recognized as strong credibility/distribution, **not** the paying buyer profile, since `$20/mo` subscriptions buy inference tokens rather than tooling).
+- **Target traction discussed:** ~100 paying subscribers (`~$2K MRR` at `$20/mo`, or `~$1.3K MRR` at 70/30 Pro/Studio), growing toward ~1,000 users over several months. *(Noted market reality from discussion: median revenue-reporting startups earn `~$145 MRR` and ~1 in 4 reach `$1K MRR`.)*
+- **Four original dots connected into "One local core, several doors":** cross-vendor neutrality across competing models/web chats, local ownership of plain/git-trackable logs & rules, per-client workspace isolation, and cross-surface consistency (MCP, CLI, hooks, optional extensions).
+- **Archived gap note:** The original `idea_chat.txt` transcript contained **5 collapsed `Pasted text` blocks** from an earlier assistant (deeper audit notes on `browser.py`/`extractor.py`/`context.py`/`search.py` + Z3/Cedar/Landlock/Firecracker 30-day sketch; ~150-line Rule-of-Two state machine + hosted relay self-correction; anti-unification / auto-tighten / click-to-loosen rule-engine design; a runnable Python prototype script tested on `src/db/migrations/**` with 3 caveats; and a pivot pitch referencing `nono`, Claude Code Remote Control, CodeRabbit, and PH conversion rates). Those collapsed blocks were not expanded in the source transcript.
+
+### Verified Baseline Codebase Inventory (`./zed-companion/` Copy)
+Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (excluding `.venv`, `.git`, `__pycache__`, `.pytest_cache`, `.ruff_cache`; original untouched).
+- **Metadata:** `code-companion` `v0.1.0`, Python `>=3.14` (`.python-version: 3.14`), `uv_build>=0.13.1,<0.14.0`, CLI scripts `code-companion` & `zed-companion` → `code_companion:main`.
+- **Runtime deps:** `fastmcp>=4.1.0`, `playwright>=1.64.1`, `trafilatura>=2.3.1`, `beautifulsoup4>=4.15.0`, `ddgs>=9.16.1`, `duckduckgo-search>=8.1.1`; dev dep: `pytest>=9.1.1`.
+- **Automated baseline tests:** **36 tests** passing across 3 files (`README.md:96` still stated an outdated "20-test" count).
+
+| File (18 total in `./zed-companion/`) | Lines | Responsibility |
+|---|---|---|
+| `server.py` | 8 | Thin entrypoint delegating to `code_companion:main` |
+| `pyproject.toml` | 30 | Package metadata, dependencies, CLI scripts, `uv_build` |
+| `.python-version` | 1 | Pins Python `3.14` |
+| `README.md` | 100 | Feature overview, ngrok HTTP setup guide, stdio JSON snippet, CLI options |
+| `uv.lock` | — | Locked dependency graph |
+| `src/code_companion/__init__.py` | 67 | CLI parsing (`--transport`, `--root`, `--host`, `--port`) & FastMCP startup |
+| `src/code_companion/config.py` | 110 | Workspace root resolution, `ALLOWED_COMMANDS`, `FORBIDDEN_ARG_PATTERNS`, `ALLOW_ALL_COMMANDS`, `resolve_safe_path()` |
+| `src/code_companion/server.py` | 495 | FastMCP server, SVG icon, HTTP routes, `ToolAnnotations`, all 24 MCP tool registrations |
+| `src/code_companion/editor.py` | 343 | 3-stage micro-edits, `write_file`, in-memory undo (max 20/file), `ast.parse` guardrail, Ruff feedback |
+| `src/code_companion/context.py` | 432 | `view_file` (150-line cap), outlines, regex `search_code`, `list_project_files`, `find_definition`, `get_git_diff`, `get_workspace_summary` |
+| `src/code_companion/diagnostics.py` | 232 | Ruff JSON diagnostics (`get_diagnostics`), `pytest` extractor (`diagnose_test_failure`), traceback locator (`inspect_traceback`) |
+| `src/code_companion/browser.py` | 490 | Headless Chromium inspection (`inspect_browser_page`), ephemeral loopback HTTP server, screenshots |
+| `src/code_companion/extractor.py` | 260 | `trafilatura` extraction (`extract_page_content`) & `custom_fetch_page` |
+| `src/code_companion/search.py` | 92 | DuckDuckGo text & news search (`ddgs` / `duckduckgo_search`) |
+| `src/code_companion/research.py` | 133 | Multi-subquery concurrent deep research with domain diversity cap & citations |
+| `tests/test_companion.py` | 340 | 21 tests for sandbox, context, editing, syntax rollback, diagnostics, undo, workspace switching, `run_command` |
+| `tests/test_research.py` | 167 | 9 tests for search, extraction, subqueries, deep research, `custom_fetch_page`, tool registration |
+| `tests/test_browser.py` | 216 | 6 tests for browser target resolution, viewport, Chromium console/click/eval, ephemeral HTTP + screenshot, annotations |
+
+### Baseline 24 MCP Tools, HTTP Routes & 5 Verified Disk Write Sites
+- **HTTP routes (`server.py:84-95`):** `GET/HEAD /` → redirect to `/mcp`; `GET/HEAD /mcp` → `{"status": "ok", "service": "Code-Companion"}`.
+- **Tool Annotations (`server.py:99-113`):**
+  - `READ_ONLY_LOCAL`: `readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False`
+  - `READ_ONLY_WEB`: `readOnlyHint=True, destructiveHint=False, openWorldHint=True`
+  - `NON_DESTRUCTIVE_ACTION`: `readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False`
+  - `WRITE_LOCAL`: `readOnlyHint=False, destructiveHint=True, openWorldHint=False`
+  - `EXEC_LOCAL`: `readOnlyHint=False, destructiveHint=True, openWorldHint=True`
+- **All 24 tools:**
+  - *Edit (`WRITE_LOCAL` — 5):* `replace_content`, `replace_lines`, `replace_symbol`, `write_file`, `undo_last_edit`
+  - *Understand (`READ_ONLY_LOCAL` — 8 + `NON_DESTRUCTIVE_ACTION` — 1):* `get_current_workspace`, `list_project_files`, `view_file`, `get_code_outline`, `search_code`, `find_definition`, `get_git_diff`, `get_workspace_summary`, `switch_workspace` (`NON_DESTRUCTIVE_ACTION`)
+  - *Verify (`READ_ONLY_LOCAL` — 2, `NON_DESTRUCTIVE_ACTION` — 1, `READ_ONLY_WEB` — 1):* `get_diagnostics`, `inspect_traceback`, `diagnose_test_failure`, `inspect_browser_page`
+  - *Run (`EXEC_LOCAL` — 2):* `run_command`, `run_safe_command`
+  - *Research (`READ_ONLY_WEB` — 4):* `web_search`, `fetch_web_page`, `deep_research`, `custom_fetch_page`
+- **5 verified Python disk write sites:** `editor.py:45` (`undo_last_edit`), `editor.py:316` (`write_file`), `editor.py:339` (`_save_and_validate`), `browser.py:454` (`screenshot_path`), and `server.py:308-324` (arbitrary mutations via `run_command` / `run_safe_command`).
+
+### All 7 Verified Python Security Vulnerabilities (`./zed-companion/`)
+
+| # | Severity | Exact Python Location | Finding |
+|---|---|---|---|
+| 1 | **Critical** | `config.py:18`, `server.py:317-324` | `ALLOW_ALL_COMMANDS` defaulted to `True`, bypassing checks and executing raw strings via `subprocess.run(..., shell=True)`. |
+| 2 | **Critical** | `config.py:98` | `resolve_safe_path()` allowed any path when `ALLOW_ALL_COMMANDS=True` and any path under `Path.home()` even when `False`. |
+| 3 | **High** | `config.py:15`, `server.py:13, 294-306` | `FORBIDDEN_ARG_PATTERNS` was dead code; strict mode checked only `..`/leading `/` or `~`, trivially bypassed by interpreters (`python -c`, `node`, `npm`, `cargo`, `git clean -xdf`). |
+| 4 | **Critical** | `__init__.py:29, 48-54`, `README.md:40-52` | HTTP bound to `0.0.0.0` with `stateless_http=True` and zero authentication while `README.md` recommended `ngrok http 8080`. |
+| 5 | **High** | `extractor.py:138-147`, `server.py:412-439` | `custom_fetch_page` merged arbitrary custom `headers` with no domain allowlist or SSRF check; `fetch_web_page` and `inspect_browser_page` lacked egress validation. |
+| 6 | **Medium** | `editor.py:74`, `diagnostics.py:18`, `server.py:132-137`, `config.py:8` | Hardcoded developer paths (`/home/<user>/.local/bin/ruff`, `known_locations`: `AfterImage`, `gradeone-shorts`, `gradeone-site`, `CC_Workspace`, `DEFAULT_FALLBACK`). |
+| 7 | **Medium** | `editor.py:13-14`, no log files | Undo snapshots were in-memory only (`_UNDO_HISTORY`, `_GLOBAL_EDIT_LOG`), lost on restart, with no persistent activity or exposure log. |
+
+*(Phase 1 also flagged 2 Python tests relying on permissive behavior: `test_run_command_execution` using a shell pipe `echo ... | tr`, and `test_absolute_path_and_switch_workspace` executing across workspaces.)*
+
+### Early Monetization Math, Sketches & Ruled-Out Directions
+- **Rewarded-ads evaluation (ruled out as foundation):** Rough benchmark ceilings cited: web rewarded video `~$4 CPM` (`~$0.004/view`) vs ordinary display `$0.50–$2`; India mobile-game benchmark `~$0.30–$1.00 CPM`. Against a `~$0.0162/hr` 2 vCPU / 4 GB cloud sandbox, that needed ~4 views/box-hour at `$4 CPM` or ~32 views/box-hour at `$0.50 CPM` — undermined by headless MCP having no UI screen, ~64% developer ad-blocker rate (global ~30%), and trust conflict with a security tool.
+- **Earlier `$5 / $10 / $20` tier sketches (superseded):**
+  - *Modular-menu sketch:* `$5/mo` Bridge + adaptive rules; `$10/mo` adds checks + activity record + stable link; `$20/mo` adds hosted cloud box.
+  - *Optional receipt sketch:* `$20/mo` hosted storage, shareable client verification link, public hash anchoring, multi-client workspaces, long retention.
+  - *Explicit Free-tier decision:* **No cloud sandbox on the free tier.**
+- **Explicitly ruled-out ideas & dropped unverified statistics:**
+  - IoT/pharmacy temperature logs & document-reconciliation ideas.
+  - Pitching as a "cheap alternative for people who can't afford `$20` AI tools" (tokens vs tooling mismatch).
+  - Z3 / Cedar / Datalog formal verification + Firecracker 30-day solo roadmap.
+  - Standalone Rule-of-Two engine, MCP tool-poisoning scanners, API cost dashboards (can't observe chatbot billing), standalone mobile push approvals (absorbed natively by labs).
+  - AI Work Receipt as sole narrow product (unproven demand; weak notary without public hash anchoring; burst-timing heuristics explicitly cannot *prove* "no AI" because git stores snapshots, `git commit --date`/env/rebase can forge timestamps, humans paste/format in bursts, and slow retyping defeats speed checks — usable at most as an unattributed-hunk gap flagger).
+  - Autonomous driving of web chat UIs (DOM fragility + unverified ToS).
+  - Dropped unverified early figures: IDC cost-overrun / 25% insurance stats, `14%→70%` survey jump (wrong question), and exact PH conversion percentages (`8.6%`, `0.1–0.5%`, `2,000–5,000 free per 100 paid`).
+
+---
+
+## Round 1 (`2026-12-21`) — Initial Product Plan (`PRODUCT_PLAN.md` v1: "Verify + Recover / Done Means Done")
+
+- **Goal:** Lock the core idea and ranked features first before finalizing packaging, payments, and distribution.
+- **Original 8 Decision Log shifts:**
+  1. Hosted relay demoted from paid hook to free capped acquisition feature (Desktop Commander free 10K calls/mo & Pro `$20/mo`, TunnelGPT `$9.97`, OpenAI Secure MCP Tunnel, ngrok permanent dev domain).
+  2. "Cross-vendor rules + unified log" alone no longer sufficient (Gryph Apache-2.0 hooks Claude Code/Cursor/Codex/Gemini CLI/Windsurf/OpenCode with YAML policies + SQLite log; Control Zero targets enterprise).
+  3. Center of gravity moved to **Verify + Recover — "Done means done"** (automatic verification at session end, completion gate, cross-tool shadow-git undo, session report card).
+  4. Target market locked to **US / UK / EU** (not India).
+  5. **No Stripe:** **Paddle** primary, **Dodo Payments** backup; Polar & Lemon Squeezy excluded.
+  6. Bundle must look worth `$10/$20/mo` as a whole ("saves" counter, weekly digest, value stack).
+  7. Added **non-technical small-business vibe-coders** into v1 — which pulled Desktop App/Dashboard, plain-English translation, one-button undo, and zero-test verification into an initial **14–16 week build plan** while deferring GitHub Action until after launch.
+  8. Founder directive: lock idea & features first; keep pricing/distribution provisional.
+- **Also cut in Round 1:** standalone Editor "AI blame" extension (adopt/export Git AI + Agent Trace instead), standalone rule compiler, cloud sandbox, burst-heuristic receipts, and mobile approvals.
+
+---
+
+## Round 2 (`2026-12-22`) — External Strategy & 2027–2028 Shelf-Life Critiques (Reviews 1 & 2)
+
+- **Trigger:** Stress-testing `PRODUCT_PLAN.md` v1 against two external reviews: (1) odds & competitors review, and (2) 2027–2028 shelf-life review. Recorded initially in `PRODUCT_PLAN_REVISION.md`.
+- **Accepted changes (now adopted into [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md)):**
+  - Move **GitHub Action PR tamper-verifier** into **v1** (strongest point across both reviews — covers cloud agents, web-chat output, and GitHub-synced builders without hooks or desktop UI).
+  - Reword completion gate from *"isn't allowed to finish"* to *"send the agent back with real errors (capped retries)"* + report effort saved.
+  - Drop all *"nobody does this"* / *"nobody closes the loop"* claims.
+  - Narrow v1 to **developers on Claude Code and Codex** (confirmed stop-hook support); defer non-technical vibe-coders, Desktop/Tauri app, and Cursor/Gemini CLI hook adapters until open-source installs + Pro pre-sales validate demand.
+  - Demote web-chat MCP bridge to an on-ramp rather than half of a two-pillar pitch.
+  - Ship minimal, visible, signed hooks with a no-hook fallback (`code-companion verify`).
+  - Shrink Handoff to writing into `AGENTS.md` (broad cross-agent adoption).
+  - Replace speculative 14–16 week schedule with a 6-stage validation-first sequence and add 5 observable 2027–2028 re-plan tripwires.
+- **Accepted with caveats:**
+  - Adaptive symbolic rules restored as a **differentiator (not a moat)** — auto-tighten allowed, loosening always requires explicit human click; buyer willingness to pay remains unproven.
+  - Agent-config integrity scanning (`hook scan`) added as a **small supporting trust feature**, not a pillar.
+  - Cloud-agent/PR shift informs design, without quoting secondhand Gartner percentages.
+- **Excluded / Not Relied On:**
+  - Secondhand Gartner percentages (`>65% IDE optional by 2027`, `>70% enterprise engineers by 2028`, `AI coding costs > developer salary by 2028`).
+  - Unsearched assumption that *"free tools are CLI-only, so a polished UI is an opening."*
+  - Speculative Lovable-specific GitHub route (covered generally by `action.yml`).
+  - Unverified 2026 SessionStart worm/breach citations and unverified competitor tool names (`doneguard`, `done-gate`, `evidence-gate`, `verify-gate`, `agent-guard`, `proof-of-done`, `shimlabs/undo`, `stepback`, `restory`, `RunLedger`) — held back from public copy until verified live.
+- **3 Critical Gaps Neither Review Caught:**
+  1. **CI already re-runs tests** — a PR verifier must sell **tamper detection** (deleted/skipped tests, weakened assertions, edited CI configs, lowered coverage gates, claim-vs-diff, scope creep).
+  2. **The PR comment *is* the v1 Report Card** — delivers a visible, demoable report card without spending weeks building a desktop UI first.
+  3. **All local CLI price anchors surfaced were `$0`**, whereas teams already pay `$20–$30/mo` for PR tools (e.g., CodeRabbit `$30/mo`) — pointing to the GitHub Action / team PR surface as the primary paid candidate.
+
+---
+
+## Round 3 (`2026-12-22`) — Pivot to Rust (`rmcp` v3.16.0) & Initial 5-Crate Swarm Build (Board `#1`–`#15`)
+
+- **Decision & tradeoff review:** Before starting implementation, evaluated staying on Python `FastMCP` vs rewriting in Rust on the official Rust MCP SDK `rmcp` v3.16.0 (`schemars` 1.0). Founder chose to migrate immediately to Rust inside `./code-companion-rs/` (leaving `./zed-companion/` frozen as baseline) for single-binary distribution, ~2–5 ms hook cold start, native polyglot `tree-sitter` AST, direct OS sandboxing, and zero Python `>=3.14` friction.
+- **Swarm roster:** Coordinator + 5 builders (`core-security` → `cc-core`, `storage-git` → `cc-storage`, `code-tools` → `cc-tools`, `verify-hooks` → `cc-verify` + `action.yml`, `server-cli` → `cc-cli` + workspace `Cargo.toml` + `README.md`) + read-only `verifier` + `monitor`.
+- **Host toolchain discovery:** `~/.local/bin/cc` was a Zig musl wrapper rejecting `--target=x86_64-unknown-linux-gnu`; C dependencies (`tree-sitter-*`, `aws-lc-sys`) required `CC=/usr/bin/gcc CXX=/usr/bin/g++`.
+- **Initial verified build (`#13`–`#15`):**
+  - **68/68** workspace tests passing (`cc-core` 14, `cc-storage` 13, `cc-tools` 19, `cc-verify` 15, `cc-cli` 2 unit + 5 integration), 0 compiler warnings, 0 hardcoded personal paths, live stdio/HTTP MCP handshakes, Bearer auth + revocation, shadow-git checkpoints, hash-chained ledger, `verify`, signed Claude/Codex hooks, and `doctor` all passing.
+- **6 Non-Blocking Polish Notes Surfaced by `@verifier` (`#14`):**
+  1. `cargo-clippy` was not installed on the local toolchain (`stable-x86_64-unknown-linux-gnu`).
+  2. `cc-core/src/egress.rs` blocked IPv4-mapped IPv6 (`::ffff:0:0/96`) but not deprecated IPv4-compatible IPv6 (`::a9fe:a9fe`), and DNS rebinding remained unpinned in `reqwest`.
+  3. `action.yml` interpolated `inputs.bin-path` directly inside `run:` instead of via `env:`.
+  4. `cc-verify` `is_test_file` matched `test_*.py`/`*_test.py` but not `tests_*.py`.
+  5. `cc-cli` `report` exited `0` even when the ledger was `TAMPERED`.
+  6. `cc-cli` `custom_fetch_page` with `render_js=true` fell back to static HTTP with a note pointing to `inspect_browser_page`.
+
+---
+
+## Round 4 (`2026-12-22`) — External Red-Team Audit (16 Bugs + `/tmp` Bloat + `pytest` Tiering) & Swarm Remediation (Board `#16`–`#33`)
+
+- **Trigger:** Independent external red-team & static code review uncovered **10 live penetration/correctness findings (`P1`–`P13`)**, **6 static code-audit bugs (`#11`–`#16`)**, `2.7 GB` of `/tmp` tmpfs bloat from per-crate target dirs, and an inaccurate doc/tier classification treating `pytest` as a safe non-executing bounded command.
+- **Operational note:** Mid-round, swarm workers were switched cleanly to `Orchestrator (Neon)` (`gemini-pro-orchestrator-neon`) on low quota; target directories moved permanently off `/tmp` to disk-backed `code-companion-rs/target` (with `/target` in `.gitignore`), freeing `/tmp` from `2.7 GB` down to `364K` (`1%`).
+
+### Complete Itemized Remediation Table (All 16 Bugs + Hygiene)
+
+| ID | Category / Symptom & Reproducer | Root Cause | Fix & Exact Files / Functions Changed |
+|---|---|---|---|
+| **P1** (Bug #3) | Planted `sub/.git/config` with `core.fsmonitor` allowed via `write_file` and executed on `get_workspace_summary` / `get_git_diff` / `verify` | Protected-path check only guarded root `.git/config`, and `git` subprocesses lacked safety `-c` overrides & scrubbed env | `cc-core/src/policy.rs` (`PROTECTED_DIR_NAMES`, `protected_path_reason`) blocks `.git`, `.code-companion`, `.claude`, `.codex`, `.cursor`, `.gemini` at **any depth**; `harden_git_argv` (`cc-core/src/commands.rs`), `cc-storage/src/checkpoint.rs`, `cc-tools/src/protect.rs` (`safe_git_command`), `cc-verify/src/diff.rs` all prepend `-c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.pager=cat -c protocol.file.allow=never` (+ `--no-ext-diff --no-textconv`) with `.env_clear()` + `GIT_CONFIG_NOSYSTEM=1` / `GIT_CONFIG_GLOBAL=/dev/null` |
+| **P2** (Bug #5) | `git branch -Df feature` and `git branch sneaky` allowed in `read-only` mode | `git branch` accepted arbitrary flags and positional branch creation args | `cc-core/src/commands.rs`: restricted bounded `git branch` to explicit read-only listing/query flags, rejecting short-flag clusters containing `d`/`D`/`m`/`M`/`c`/`C`/`f`/`u` and bare positional names unless `-l`/`--list`; blocked mutating `git` whenever `!profile.can_write()` even with `allow_interpreters` |
+| **P3** (Bug #5 + Docs) | `pytest` executing `open('<outside>/escaped.txt', 'w')` wrote outside the workspace; docs called `pytest` a safe bounded command | `pytest` was in `BOUNDED_COMMANDS` and subprocesses had no OS filesystem confinement | `cc-core/src/commands.rs` removed `pytest` from `BOUNDED_COMMANDS` into code-executing `TEST_RUNNER_COMMANDS` (requiring `can_run_tests()`); new `cc-core/src/sandbox.rs` (`PreparedLandlockSandbox` / `apply_landlock_sandbox`) enforces Linux Landlock ABI 11 in `pre_exec` (`cc-cli/src/server.rs`); updated `README.md`, `PRODUCT_PLAN.md`, and prior docs |
+| **P4** (Bug #5) | Malicious `./ls` executable inside workspace executed via `run_command("./ls")` | `argv[0]` accepted relative paths and PATH lookup could resolve inside workspace | `cc-core/src/commands.rs`: rejected `/` and `\` in `argv[0]`; exported `resolve_trusted_command_binary` resolving only outside `policy.all_roots()`; wired in `cc-cli/src/server.rs` |
+| **P5** (Bug #5/#6) | `.env` leaked via `git diff --no-index a.txt .env`, `git show HEAD:.env`, `search_code`, and `find_definition` | Bounded `git` allowed `--no-index` and `<rev>:<path>` specs without protected-path checks; `cc-tools` scanners didn't filter protected files | `cc-core/src/commands.rs` blocked `--no-index` and validated non-flag args & `<rev>:<path>` specs; `cc-tools/src/protect.rs` (`is_protected_workspace_path`) enforced across `context.rs`, `diagnostics.rs`, `browser.rs` |
+| **P6** (Bug #3) | `switch_workspace(".git")` succeeded | `.git` directory itself wasn't blocked by `protected_path_reason` | `cc-core/src/policy.rs` blocked `.git` & protected dirs themselves; `cc-cli/src/server.rs` validates `switch_workspace` against immutable `initial_policy` |
+| **P7** (Bug #1) | `undo_last_edit("notes.md")` on an unedited file fell back to full-workspace checkpoint restore, wiping human `my_thesis.txt` and manual edits; undoing new `write_file` failed | `UndoHistory` only tracked pre-existing file content; empty memory triggered full-workspace `restore_checkpoint` | `cc-tools/src/editor.rs` changed `UndoHistory` to `VecDeque<Option<String>>` (removing newly created files on `None`); `cc-storage/src/ledger.rs` added `was_file_written_by_ai`; `cc-storage/src/checkpoint.rs` added `restore_single_file` and automatic `pre_restore_backup` (`backup_checkpoint_id`); `cc-cli/src/server.rs` refuses single-file undo if `!was_file_written_by_ai` and uses `restore_single_file` |
+| **P8** (Bug #2) | Full checkpoint restore deleted nested git repo `vendor/lib/.git` and its history | `restore_checkpoint` removed untracked dirs aggressively | `cc-storage/src/checkpoint.rs` eliminated `fs::remove_dir_all`, skipped directories and any path containing `.git` or inside `<subdir>/.git` during both removal and `checkout-index` |
+| **P9** (Bug #5) | `ruff -q format app.py` and `ruff -q check --fix app.py` bypassed read-only checks | `ruff` parser only checked `argv[1]`, missing leading flags (`-q`) | `cc-core/src/commands.rs`: scans across leading flags to find subcommand, blocks `clean`, blocks `format` without `--check`/`--diff` and `--fix*`/`--unsafe-fixes`/`--add-noqa` when `!can_write()`, validates path flags (`--config`, `--output-file`, `--cache-dir`) |
+| **P10** (Bug #8) | `cargo --version` & `cargo check` (with `build.rs`) failed in `--profile full` scrubbed env (`~/.local/bin/cc` Zig wrapper + missing `RUSTUP_HOME`) | Isolated `HOME` hid `~/.rustup` & `~/.cargo`; `rustc` invoked bare `cc` from `PATH` | `cc-core/src/commands.rs` (`build_scrubbed_env`) forwards `RUSTUP_HOME`, symlinks `bin`/`registry`/`git` into credential-free `CARGO_HOME`, sets `TMPDIR` under `sandbox_tmp`, `CC=/usr/bin/gcc`, `CXX=/usr/bin/g++`; after `@verifier` caught live `build.rs` link failure (`#30`), `@core-security` (`#31`) added `CARGO_TARGET_{X86_64,AARCH64}_UNKNOWN_LINUX_GNU_LINKER=/usr/bin/gcc` |
+| **P11** (Bug #9) | `inspect_browser_page` blocked local `127.0.0.1:<port>` dev servers by default; bare `localhost:3000` treated as path | `BrowserOptions::allow_localhost` defaulted to `false` and `server.rs` didn't separate browser vs web-fetch localhost policy | `cc-tools/src/browser.rs` defaulted `allow_localhost = true`; `cc-core/src/egress.rs` added `validate_outbound_request_with_blocked_ports` (+ deprecated IPv4-compatible IPv6 blocking); `cc-cli` added `--allow-localhost` & `--no-browser-localhost`, normalized bare `localhost:<port>`/`127.0.0.1:<port>`, and blocked `bound_http_port` |
+| **P12** (Bug #6c) | `inspect_browser_page(serve_local_dir=true)` allowed page JS `fetch('/.env')` to read `.env` | Ephemeral loopback HTTP server didn't check protected paths | `cc-tools/src/browser.rs` (`start_ephemeral_http_server`) returns `403 Forbidden` for any `is_protected_workspace_path` |
+| **P13** (Bug #7) | Clicking `<a href="file:///outside/canary.txt">` inside Chromium leaked files outside workspace | CDP session lacked `Fetch.enable` request interception | `cc-tools/src/browser.rs` (`CdpClient`) enables `Fetch.enable` (`urlPattern: "*"`) before `Page.navigate`, failing outside/protected `file://` (`AccessDenied`) and disallowed HTTP(S) (`BlockedByClient`) non-blockingly |
+| **Static #11** | `hook run-stop` skipped running failing `pytest` tests and exited `0` | `evaluate_stop_gate` defaulted `run_tests = false`; `independent_rerun` didn't always emit `Critical`/`Fail` | `cc-verify/src/hooks.rs` & `checks.rs` set `run_tests = true` with scrubbed env & process-group timeout kills, emit `Severity::Critical` on failures, match `tests_*.py`; `cc-cli` added `--no-run-tests` |
+| **Static #12** | Hitting `--max-retries 2` permanently poisoned subsequent sessions/edits into passing (`exit 0`) | `GateState` didn't reset on session change, diff change, or elapsed time | `cc-verify/src/hooks.rs` added `cap_reached`, `cap_reached_diff_sha256`, `extract_session_id_from_hook_json`, and reset logic on new session ID, changed diff hash, or `>30s` elapsed; `cc-cli` added `--session-id` + stdin hook JSON parsing |
+| **Static #13** | Failing `code-companion verify` in `action.yml` aborted step before posting PR comment; `inputs.bin-path` interpolated directly in `run:` | Missing `set +e` around verify invocation; missing `always()` on comment step; unsafe `${{ ... }}` in `run:` | `action.yml` moved all `${{ ... }}` into `env:` blocks, wrapped verify with `set +e`/`CODE=$?`/`set -e`, and updated PR comment step to `if: ${{ always() && inputs.comment-pr == 'true' && github.event_name == 'pull_request' && steps.verify.outputs.report_path != '' }}` |
+| **Static #14** | `get_diagnostics` in `read-only` mode ran `cargo check`, executing untrusted `build.rs` | `get_diagnostics` unconditionally invoked `cargo check` when `Cargo.toml` existed | `cc-tools/src/diagnostics.rs` added `get_diagnostics_with_options(..., allow_build_exec, scrubbed_env)` & `diagnose_test_failure_with_env` (using in-process `tree-sitter` + `--isolated --no-fix` `ruff` when `allow_build_exec == false`); `cc-cli` passes `allow_build_exec = profile.can_run_tests()` |
+| **Static #15** | Timed-out `run_command` left orphaned background grandchildren (`sleep 30`) alive | `Command::output()` didn't isolate process groups or send `killpg` | `cc-cli/src/server.rs` (`exec_governed_command`) spawns in `setpgid(0, 0)` with `kill_on_drop(true)` and sends `libc::killpg(pid, SIGKILL)` + reaps on timeout (`CODE_COMPANION_COMMAND_TIMEOUT_SECS` override for testing); `cc-tools` & `cc-verify` apply matching process-group kills |
+| **Static #16** (Bug #4) | Over HTTP, Session A calling `switch_workspace` mutated Session B's workspace; `activity.jsonl` always logged `client_id: "default"` | `SharedServerState` held a single global `WorkspacePolicy`, HTTP ran stateless (`legacy_session_mode = false`), and middleware identity wasn't propagated | `cc-cli/src/server.rs` & `http.rs` moved `active_root` & `UndoHistory` per session on `CodeCompanionServer`, enabled stateful `legacy_session_mode(true)` HTTP sessions, and propagated `<token_id>:<label>` via `rmcp` HTTP `Parts` extensions + `tokio::task_local!` into `ActivityLedger`; added `report --strict` |
+
+- **Verification (`#32`–`#33`):** `@verifier` independently tested all 16 fixes + P1–P13 live against the compiled binary (`90/90` workspace tests passing, 0 warnings).
+
+---
+
+## Round 5 (`2026-12-22`) — Closing Round-3 Verifier Polish Notes (Board `#34`–`#48`)
+
+- **Goal:** Close the remaining 3 engineering polish notes from Round 3 (`#14`): DNS-rebinding IP pinning, real headless Chromium `custom_fetch_page(render_js=true)`, and workspace-wide `cargo clippy --all-targets -- -D warnings`.
+- **Changes implemented across 3 waves:**
+  1. **`cc-core` (`#34`–`#35`):** Installed `clippy 0.1.94 (e408947bfd 2026-03-25)` via `rustup component add clippy`. Added `ValidatedOutboundTarget { url, resolved_addrs }` and `resolve_and_validate_outbound_request(...)` in `crates/cc-core/src/egress.rs` (with `validate_outbound_request*` delegating cleanly). Fixed 1 clippy lint (`clippy::if_same_then_else` in `commands.rs`). `19/19` tests passing, `0` clippy warnings.
+  2. **`cc-storage` (`#36`, `#39`) & `cc-verify` (`#37`, `#40`):** `cc-storage` passed `clippy -D warnings` with 0 edits (`17/17`); `cc-verify` fixed 2 lints in `checks.rs` (`is_none_or`, `unwrap_or`) and passed (`19/19`, `0` warnings).
+  3. **`cc-tools` (`#38`, `#41`, `#43`–`#44`):**
+     - Updated `UrlValidator` to return `Result<Vec<SocketAddr>, String>`.
+     - Pinned every redirect hop (`0..=MAX_REDIRECTS`) in `web::fetch_url_checked` via hop-specific `reqwest::ClientBuilder::resolve_to_addrs(domain, &pinned_addrs)`, plus `--host-resolver-rules=MAP <domain> <ip>` in Chromium launches (`browser.rs`).
+     - Added `FetchOptions::render_js`, `RenderHtmlError`, and `fetch_rendered_html_with_chromium` (enabling `Page`/`Runtime`/`Network`/`Fetch` before `Page.navigate`, rejecting all `file://` with `AccessDenied`, validating all HTTP(S) subresources with `BlockedByClient`, applying `User-Agent` & extra headers, reaping Chromium process group & temp dir).
+     - Added deterministic offline DNS-pinning test (`http://rebind-test.invalid:<port>/` → `PINNED_OK`) and live Chromium SPA `render_js=true` test; fixed single-accept mock-server preconnect race caught during Wave 3 (`#43`–`#44`). `25/25` tests passing, `0` clippy warnings.
+  4. **`cc-cli` (`#42`, `#45`):** Wired `build_egress_validator` to `resolve_and_validate_outbound_request`, passed `render_js` into `FetchOptions` (removing the old static-fallback note), fixed 3 clippy lints in `server.rs` (`parse_args` returning `Result<T, String>`, `EgressValidatorFn` alias, `async fn call_tool`), and added `polish_custom_fetch_page_render_js_spa_and_ssrf_guard` in `tests/remediation_tests.rs`.
+- **Final independent audit (`#46`–`#48`):** `@verifier` verified `cargo clippy --workspace --all-targets -- -D warnings` (**0 warnings**), `cargo test --workspace` (**94/94 passed**), live Chromium `custom_fetch_page(render_js=true)` blocking `127.0.0.1` without `--allow-localhost`, extracting hydrated JS DOM in `markdown` & `json` with `--allow-localhost`, and blocking both `http://169.254.169.254/latest/meta-data/` and `file:///etc/passwd` via CDP `Fetch`, plus full DNS-pinning code wiring audit and clean `/tmp` (`364K` / `1%`).
+
+---
+
+## Round 6 (`2026-12-22`) — Consolidating Into One Plan File + One Living Record File & Closing the Swarm (Board `#49`)
+
+- **Trigger / Goal:** Three overlapping planning docs (`PROJECT_DETAILS.md`, `PRODUCT_PLAN.md` v1, and `PRODUCT_PLAN_REVISION.md`) had drifted out of sync with the completed Rust migration (`code-companion-rs/`) and Rounds 3–5 security/polish work.
+- **Changes made:**
+  1. Rewrote [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) as the single authoritative Plan of Record (incorporating Round 2 strategic revisions, Rust `rmcp` v3.16.0 architecture, full Round 4–5 security invariants, accurate Built-vs-Remaining roadmap, competitive/packaging/No-Stripe notes, and all 12 tripwires).
+  2. Created this [`PROJECT_RECORD.md`](./PROJECT_RECORD.md) preserving every baseline fact, Python audit citation, early monetization math, rejected idea, external review decision, all 16 Round-4 red-team fixes, and all Round-5 polish changes without loss.
+  3. Updated [`code-companion-rs/README.md`](./code-companion-rs/README.md) with links to `../PRODUCT_PLAN.md` and `../PROJECT_RECORD.md`, `cargo clippy --workspace --all-targets -- -D warnings`, corrected `--no-ext-diff --no-textconv` git flag docs, DNS IP pinning, Chromium `custom_fetch_page(render_js=true)`, and all new CLI flags.
+  4. Removed superseded duplicate docs (`PROJECT_DETAILS.md` and `PRODUCT_PLAN_REVISION.md`) so the root directory contains strictly `PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, `code-companion-rs/`, and frozen `zed-companion/`, preparing to close the migration swarm cleanly.
+
+---
+
+## Appendix — Standard Template for Round 7+
+
+Copy and append this template at the bottom of `PROJECT_RECORD.md` at the end of every future working round:
+
+```markdown
+## Round N (`YYYY-MM-DD`) — <Short Descriptive Title>
+
+### Trigger / Goal
+- Why this round happened and what success looks like.
+
+### Options & Decisions
+- Key tradeoffs evaluated and explicit decisions locked (with rationale).
+
+### Code / Doc Changes
+- Bullet list of files/crates modified and public API or CLI changes.
+
+### Bugs Found & Fixed
+- Symptom/reproducer, root cause, and exact fix for any bugs discovered.
+
+### Verification Evidence
+- Exact commands run (e.g., `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, live checks) and pass/fail counts.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Summarize sections updated in `PRODUCT_PLAN.md` (or state `None — plan unchanged`).
+```

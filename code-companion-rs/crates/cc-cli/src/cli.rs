@@ -1,0 +1,300 @@
+use std::path::PathBuf;
+
+use cc_core::{PermissionProfile, ToolProfile};
+use cc_verify::{AgentKind, ReportFormat};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum TransportArg {
+    Stdio,
+    Http,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ProfileArg {
+    #[value(name = "read-only")]
+    ReadOnly,
+    #[value(name = "edit")]
+    Edit,
+    #[value(name = "edit-test")]
+    EditTest,
+    #[value(name = "full")]
+    Full,
+}
+
+impl From<ProfileArg> for PermissionProfile {
+    fn from(value: ProfileArg) -> Self {
+        match value {
+            ProfileArg::ReadOnly => PermissionProfile::ReadOnly,
+            ProfileArg::Edit => PermissionProfile::Edit,
+            ProfileArg::EditTest => PermissionProfile::EditTest,
+            ProfileArg::Full => PermissionProfile::Full,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ToolProfileArg {
+    Minimal,
+    Coding,
+    Full,
+}
+
+impl From<ToolProfileArg> for ToolProfile {
+    fn from(value: ToolProfileArg) -> Self {
+        match value {
+            ToolProfileArg::Minimal => ToolProfile::Minimal,
+            ToolProfileArg::Coding => ToolProfile::Coding,
+            ToolProfileArg::Full => ToolProfile::Full,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OutputFormatArg {
+    Text,
+    Json,
+    Markdown,
+}
+
+impl From<OutputFormatArg> for ReportFormat {
+    fn from(value: OutputFormatArg) -> Self {
+        match value {
+            OutputFormatArg::Text => ReportFormat::Text,
+            OutputFormatArg::Json => ReportFormat::Json,
+            OutputFormatArg::Markdown => ReportFormat::Markdown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum HookAgentArg {
+    Claude,
+    Codex,
+}
+
+impl From<HookAgentArg> for AgentKind {
+    fn from(value: HookAgentArg) -> Self {
+        match value {
+            HookAgentArg::Claude => AgentKind::Claude,
+            HookAgentArg::Codex => AgentKind::Codex,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ServeArgs {
+    /// MCP transport protocol (stdio or http).
+    #[arg(long, value_enum, default_value_t = TransportArg::Stdio)]
+    pub transport: TransportArg,
+
+    /// Host address for HTTP transport (defaults to loopback 127.0.0.1).
+    #[arg(long, default_value = "127.0.0.1")]
+    pub host: String,
+
+    /// Port for HTTP transport.
+    #[arg(long, default_value_t = 8080)]
+    pub port: u16,
+
+    /// Workspace root path (overrides WORKSPACE_ROOT environment variable).
+    #[arg(long, env = "WORKSPACE_ROOT")]
+    pub root: Option<PathBuf>,
+
+    /// Permission profile controlling file edits and command execution.
+    #[arg(long, value_enum, default_value_t = ProfileArg::EditTest)]
+    pub profile: ProfileArg,
+
+    /// Tool profile controlling which MCP tools are exposed to clients.
+    #[arg(long, value_enum, default_value_t = ToolProfileArg::Full)]
+    pub tool_profile: ToolProfileArg,
+
+    /// Allow interpreter and package-manager commands (python, node, cargo, npm, mutating git, uv).
+    #[arg(long, default_value_t = false)]
+    pub allow_interpreters: bool,
+
+    /// Additional allowed root directories outside the primary workspace root.
+    #[arg(long = "allow-root")]
+    pub allow_roots: Vec<PathBuf>,
+
+    /// Enforce strict domain allowlisting on outbound web requests.
+    #[arg(long, default_value_t = false)]
+    pub strict_domains: bool,
+
+    /// Allowed outbound domain (repeatable; used with --strict-domains).
+    #[arg(long = "allow-domain")]
+    pub allow_domains: Vec<String>,
+
+    /// Allow localhost/loopback targets on web fetch tools (`fetch_web_page`, `custom_fetch_page`, etc.).
+    #[arg(long, default_value_t = false)]
+    pub allow_localhost: bool,
+
+    /// Disable localhost/loopback dev-server access on `inspect_browser_page` (allowed by default).
+    #[arg(long, default_value_t = false)]
+    pub no_browser_localhost: bool,
+
+    /// Allow unauthenticated HTTP requests (NOT recommended; for local debugging only).
+    #[arg(long, default_value_t = false)]
+    pub unsafe_no_auth: bool,
+}
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "code-companion",
+    version,
+    about = "Hardened local-first AI governance, verification, and MCP server bridge."
+)]
+pub struct Cli {
+    #[command(flatten)]
+    pub serve: ServeArgs,
+
+    #[command(subcommand)]
+    pub command: Option<Commands>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Run the MCP server (explicit alias for the default command).
+    Serve(ServeArgs),
+
+    /// Run self-diagnostics on toolchain, security config, and workspace state.
+    Doctor {
+        /// Workspace root path.
+        #[arg(long, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+    },
+
+    /// Manage revocable Bearer tokens for HTTP MCP transport.
+    Token {
+        #[command(subcommand)]
+        action: TokenAction,
+    },
+
+    /// Manage persistent shadow-git checkpoints.
+    Checkpoint {
+        /// Workspace root path.
+        #[arg(long, global = true, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+
+        #[command(subcommand)]
+        action: CheckpointAction,
+    },
+
+    /// Run modular verification checks on working tree or git diff.
+    Verify {
+        /// Workspace root path.
+        #[arg(long, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+
+        /// Base git ref to diff against (e.g. origin/main).
+        #[arg(long)]
+        base: Option<String>,
+
+        /// Optional PR description text to check claims against the actual diff.
+        #[arg(long)]
+        pr_body: Option<String>,
+
+        /// Independently re-run project tests (pytest/ruff/cargo test) with scrubbed env.
+        #[arg(long, default_value_t = false)]
+        run_tests: bool,
+
+        /// Allowed directory/file prefix for scope-creep checks (repeatable).
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+
+        /// Output format (text, json, or markdown).
+        #[arg(long, value_enum, default_value_t = OutputFormatArg::Text)]
+        format: OutputFormatArg,
+    },
+
+    /// Install, uninstall, execute, or scan AI agent stop hooks.
+    Hook {
+        /// Workspace root path.
+        #[arg(long, global = true, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+
+        /// Maximum stop-hook retries before allowing the agent to finish.
+        #[arg(long, global = true, default_value_t = 3)]
+        max_retries: u32,
+
+        #[command(subcommand)]
+        action: HookAction,
+    },
+
+    /// Render the standalone HTML activity and "what the AI saw" report.
+    Report {
+        /// Workspace root path.
+        #[arg(long, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+
+        /// Exit with non-zero status if the ledger hash chain is TAMPERED.
+        #[arg(long, default_value_t = false)]
+        strict: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TokenAction {
+    /// Create a new revocable API token.
+    Create {
+        /// Human-readable label for the token (e.g. client or project name).
+        label: String,
+    },
+    /// List stored tokens (metadata only; plaintext is never stored).
+    List,
+    /// Revoke an existing token by ID.
+    Revoke {
+        /// Token ID to revoke.
+        id: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CheckpointAction {
+    /// Create a new shadow-git checkpoint.
+    Create {
+        /// Optional human-readable label.
+        label: Option<String>,
+    },
+    /// List recorded shadow-git checkpoints.
+    List {
+        /// Maximum number of checkpoints to display.
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Show the diff against a checkpoint (defaults to latest).
+    Diff {
+        /// Optional checkpoint ID or commit hash.
+        id: Option<String>,
+    },
+    /// Restore the workspace to a checkpoint (defaults to latest).
+    Restore {
+        /// Optional checkpoint ID or commit hash.
+        id: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum HookAction {
+    /// Install a signed Stop hook for Claude Code or Codex.
+    Install {
+        #[arg(long, value_enum)]
+        agent: HookAgentArg,
+    },
+    /// Uninstall the managed Stop hook for Claude Code or Codex.
+    Uninstall {
+        #[arg(long, value_enum)]
+        agent: HookAgentArg,
+    },
+    /// Execute the capped-retry stop gate.
+    RunStop {
+        /// Skip independent test re-runs during stop-gate evaluation.
+        #[arg(long, default_value_t = false)]
+        no_run_tests: bool,
+
+        /// Explicit session ID for isolating retry budgets across agent sessions.
+        #[arg(long)]
+        session_id: Option<String>,
+    },
+    /// Scan agent config directories for unexpected or unsigned hooks.
+    Scan,
+}

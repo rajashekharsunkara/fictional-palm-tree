@@ -1,0 +1,1141 @@
+//! Shell-free command validation, governance tiers, hardened git argv, and scrubbed subprocess env.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::binary::{home_dir, is_executable_file};
+use crate::error::SecurityError;
+use crate::policy::{canonicalize_with_existing_ancestor, PermissionProfile, WorkspacePolicy};
+
+/// Bounded commands allowed without interpreter escalation (subject to `PermissionProfile`).
+///
+/// NOTE: `pytest` is intentionally NOT in `BOUNDED_COMMANDS` because it executes arbitrary
+/// Python test code; it lives in `TEST_RUNNER_COMMANDS` and requires `profile.can_run_tests()`.
+pub const BOUNDED_COMMANDS: &[&str] = &["ruff", "ls", "cat", "echo"];
+
+/// Code-executing test runners gated behind `profile.can_run_tests()` (`edit-test` / `full`).
+pub const TEST_RUNNER_COMMANDS: &[&str] = &["pytest"];
+
+/// Read-only `git` subcommands allowed in bounded mode.
+pub const READ_ONLY_GIT_SUBCOMMANDS: &[&str] =
+    &["status", "diff", "log", "show", "branch", "rev-parse"];
+
+/// Interpreter / toolchain commands gated behind `allow_interpreters || profile == Full`.
+pub const INTERPRETER_COMMANDS: &[&str] = &["python", "python3", "node", "npm", "cargo", "uv"];
+
+/// Safe baseline environment variables allowed to pass through into subprocesses.
+const SAFE_BASELINE_ENV_VARS: &[&str] = &[
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "TZ",
+    "USER",
+    "LOGNAME",
+    "COLORTERM",
+    "NO_COLOR",
+    "RUST_BACKTRACE",
+    "VIRTUAL_ENV",
+    "PYTHONDONTWRITEBYTECODE",
+    "PYTHONUNBUFFERED",
+];
+
+/// Forbidden env var prefixes (belt-and-suspenders alongside allowlist).
+const STRIPPED_ENV_PREFIXES: &[&str] = &[
+    "AWS_",
+    "OPENAI_",
+    "ANTHROPIC_",
+    "GEMINI_",
+    "GOOGLE_",
+    "GITHUB_",
+    "GH_",
+    "GITLAB_",
+    "FIREBASE_",
+    "STRIPE_",
+    "SLACK_",
+    "AZURE_",
+    "GCP_",
+    "SUPABASE_",
+    "VERCEL_",
+    "CLOUDFLARE_",
+    "HF_",
+    "HUGGINGFACE_",
+];
+
+/// Forbidden env var suffixes (belt-and-suspenders alongside allowlist).
+const STRIPPED_ENV_SUFFIXES: &[&str] = &[
+    "_KEY",
+    "_TOKEN",
+    "_SECRET",
+    "_PASSWORD",
+    "_PASSWD",
+    "_CREDENTIAL",
+    "_CREDENTIALS",
+    "_PRIVATE_KEY",
+    "_API_KEY",
+];
+
+/// Forbidden exact env var names.
+const STRIPPED_ENV_EXACT: &[&str] = &[
+    "DATABASE_URL",
+    "REDIS_URL",
+    "MONGO_URI",
+    "MONGODB_URI",
+    "NPM_TOKEN",
+    "PYPI_TOKEN",
+    "CARGO_REGISTRY_TOKEN",
+    "SSH_AUTH_SOCK",
+    "GPG_AGENT_INFO",
+    "NETRC",
+    "KUBECONFIG",
+];
+
+/// Hardening `-c` config overrides prepended to every `git` invocation.
+///
+/// NOTE: `diff.external` is intentionally NOT overridden with `-c diff.external=` because Git
+/// attempts to execute an empty path and exits 128; instead, `--no-ext-diff --no-textconv` are
+/// injected after `diff`/`show`/`log` subcommands.
+const GIT_HARDENING_ARGS: &[&str] = &[
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.pager=cat",
+    "-c",
+    "protocol.file.allow=never",
+];
+
+/// Returns `true` if `argv` invokes `git` (bare `"git"` or a path ending in `/git` or `\git`).
+fn is_git_argv0(argv0: &str) -> bool {
+    argv0 == "git" || argv0.ends_with("/git") || argv0.ends_with("\\git")
+}
+
+/// Finds the index of the git subcommand inside `args` (the slice after `argv[0]`).
+fn find_git_subcommand_index(args: &[String]) -> Option<usize> {
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--" {
+            return None;
+        }
+        if matches!(
+            arg,
+            "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--exec-path" | "--config-env"
+        ) {
+            i += 2;
+            continue;
+        }
+        if arg.starts_with('-') {
+            i += 1;
+            continue;
+        }
+        return Some(i);
+    }
+    None
+}
+
+/// Prepends hardening `-c` overrides whenever `argv[0]` is `git` (bare or path ending in `/git`),
+/// and injects `--no-ext-diff --no-textconv` for `diff`/`show`/`log` subcommands so a malicious
+/// `.git/config` `diff.external` or `textconv` helper can never execute.
+pub fn harden_git_argv(argv: &[String]) -> Vec<String> {
+    let Some(first) = argv.first() else {
+        return Vec::new();
+    };
+    if !is_git_argv0(first) {
+        return argv.to_vec();
+    }
+    let rest = &argv[1..];
+    let sub_idx = find_git_subcommand_index(rest);
+    let inject_no_ext_diff = sub_idx
+        .and_then(|idx| rest.get(idx))
+        .map(|s| matches!(s.as_str(), "diff" | "show" | "log"))
+        .unwrap_or(false);
+
+    let mut out = Vec::with_capacity(argv.len() + GIT_HARDENING_ARGS.len() + 2);
+    out.push(first.clone());
+    for flag in GIT_HARDENING_ARGS {
+        out.push((*flag).to_string());
+    }
+    for (idx, arg) in rest.iter().enumerate() {
+        out.push(arg.clone());
+        if inject_no_ext_diff && Some(idx) == sub_idx {
+            out.push("--no-ext-diff".to_string());
+            out.push("--no-textconv".to_string());
+        }
+    }
+    out
+}
+
+/// Resolves a bare command executable ONLY from trusted system/toolchain `PATH` directories
+/// outside `policy.all_roots()` (never executing scripts or binaries planted in a workspace).
+///
+/// NOTE: For multi-call symlinks such as `~/.cargo/bin/cargo -> rustup`, the canonical target is
+/// verified to lie outside `policy.all_roots()`, while the original symlink path is returned so
+/// `argv[0]` dispatch still works.
+pub fn resolve_trusted_command_binary(
+    program: &str,
+    policy: &WorkspacePolicy,
+) -> Result<PathBuf, SecurityError> {
+    let trimmed = program.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return Err(SecurityError::CommandNotAllowed {
+            command: program.to_string(),
+            reason: "command executable must not be empty or contain NUL bytes".to_string(),
+        });
+    }
+    if trimmed.contains('/') || trimmed.contains('\\') {
+        return Err(SecurityError::CommandNotAllowed {
+            command: program.to_string(),
+            reason: "command executable must be a bare name without path separators".to_string(),
+        });
+    }
+
+    let roots = policy.all_roots();
+    let mut candidate_dirs: Vec<PathBuf> = Vec::new();
+
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            if dir.is_absolute() && !candidate_dirs.contains(&dir) {
+                candidate_dirs.push(dir);
+            }
+        }
+    }
+    if let Some(home) = home_dir() {
+        for extra in [home.join(".local").join("bin"), home.join(".cargo").join("bin")] {
+            if extra.is_absolute() && !candidate_dirs.contains(&extra) {
+                candidate_dirs.push(extra);
+            }
+        }
+    }
+
+    for dir in candidate_dirs {
+        let Ok(canon_dir) = canonicalize_with_existing_ancestor(&dir, 0) else {
+            continue;
+        };
+        if roots.iter().any(|root| canon_dir.starts_with(root)) {
+            continue;
+        }
+        let candidate = dir.join(trimmed);
+        if !is_executable_file(&candidate) {
+            continue;
+        }
+        // Verify symlink target (if any) also resolves outside all workspace roots.
+        let Ok(canon_bin) = canonicalize_with_existing_ancestor(&candidate, 0) else {
+            continue;
+        };
+        if roots.iter().any(|root| canon_bin.starts_with(root)) {
+            continue;
+        }
+        return Ok(candidate);
+    }
+
+    Err(SecurityError::CommandNotAllowed {
+        command: program.to_string(),
+        reason: "executable not found in trusted system/toolchain directories outside workspace"
+            .to_string(),
+    })
+}
+
+/// Scans `cmd` for unquoted shell control/redirection operators (`||`, `&&`, `>>`, `2>`, `|`, `;`,
+/// `>`, `<`, `&`). Quoted literals like `echo "a | b"` are permitted.
+fn find_unquoted_shell_operator(cmd: &str) -> Option<&'static str> {
+    let bytes = cmd.as_bytes();
+    let mut i = 0;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if escaped {
+            escaped = false;
+            i += 1;
+            continue;
+        }
+        if !in_single && b == b'\\' {
+            escaped = true;
+            i += 1;
+            continue;
+        }
+        if !in_double && b == b'\'' {
+            in_single = !in_single;
+            i += 1;
+            continue;
+        }
+        if !in_single && b == b'"' {
+            in_double = !in_double;
+            i += 1;
+            continue;
+        }
+
+        if !in_single && !in_double {
+            if i + 1 < bytes.len() {
+                match (b, bytes[i + 1]) {
+                    (b'|', b'|') => return Some("||"),
+                    (b'&', b'&') => return Some("&&"),
+                    (b'>', b'>') => return Some(">>"),
+                    (b'2', b'>') => return Some("2>"),
+                    _ => {}
+                }
+            }
+            match b {
+                b'|' => return Some("|"),
+                b';' => return Some(";"),
+                b'>' => return Some(">"),
+                b'<' => return Some("<"),
+                b'&' => return Some("&"),
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+
+    None
+}
+
+/// Validates and splits a command string into argv using `shlex` (never invoking `sh -c`).
+///
+/// Enforces:
+/// - Bare command executable names only (`./ls`, `bin/ls`, `/tmp/ls` are rejected).
+/// - Rejection of unquoted shell operators (`|`, `||`, `&&`, `;`, `>`, `>>`, `<`, `2>`, `&`).
+/// - Tiered command allowlisting:
+///   - `BOUNDED_COMMANDS`: `ruff`, `ls`, `cat`, `echo`, and read-only `git` subcommands
+///     (`status`, `diff`, `log`, `show`, `branch`, `rev-parse`).
+///   - `TEST_RUNNER_COMMANDS`: `pytest` (requires `profile.can_run_tests()`).
+///   - `INTERPRETER_COMMANDS`: `python`, `python3`, `node`, `npm`, `cargo`, mutating `git`, `uv`,
+///     gated behind `allow_interpreters || profile == PermissionProfile::Full`.
+///   - Mutating `git` is NEVER allowed when `!profile.can_write()`.
+/// - Validation of path-like arguments (and `<rev>:<path>` git specs) through
+///   `policy.resolve_safe_path(arg, false)`.
+pub fn validate_and_split_command(
+    cmd: &str,
+    policy: &WorkspacePolicy,
+    profile: PermissionProfile,
+    allow_interpreters: bool,
+) -> Result<Vec<String>, SecurityError> {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return Err(SecurityError::EmptyCommand);
+    }
+
+    if let Some(op) = find_unquoted_shell_operator(trimmed) {
+        return Err(SecurityError::ShellOperatorRejected(op.to_string()));
+    }
+
+    let argv = shlex::split(trimmed)
+        .ok_or_else(|| SecurityError::CommandParseError("unmatched quotes or escape".to_string()))?;
+
+    if argv.is_empty() {
+        return Err(SecurityError::EmptyCommand);
+    }
+
+    let raw_program = &argv[0];
+    if raw_program.contains('/') || raw_program.contains('\\') {
+        return Err(SecurityError::CommandNotAllowed {
+            command: raw_program.clone(),
+            reason: "command executable must be a bare name without path separators".to_string(),
+        });
+    }
+
+    let program = raw_program.as_str();
+    let escalated = allow_interpreters || profile == PermissionProfile::Full;
+
+    if program == "git" {
+        validate_git_command(&argv, policy, profile, escalated)?;
+        return Ok(argv);
+    }
+
+    if TEST_RUNNER_COMMANDS.contains(&program) {
+        if !profile.can_run_tests() {
+            return Err(SecurityError::PermissionDenied {
+                action: program.to_string(),
+                profile,
+            });
+        }
+        validate_pytest_args(&argv[1..], policy)?;
+        return Ok(argv);
+    }
+
+    if BOUNDED_COMMANDS.contains(&program) {
+        validate_bounded_command(program, &argv[1..], policy, profile)?;
+        return Ok(argv);
+    }
+
+    if INTERPRETER_COMMANDS.contains(&program) {
+        if !escalated {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: program.to_string(),
+                reason: "interpreter/toolchain command is restricted by default".to_string(),
+            });
+        }
+        validate_path_like_args(program, &argv[1..], policy)?;
+        return Ok(argv);
+    }
+
+    Err(SecurityError::CommandNotAllowed {
+        command: program.to_string(),
+        reason: "command is not in BOUNDED_COMMANDS, TEST_RUNNER_COMMANDS, or INTERPRETER_COMMANDS"
+            .to_string(),
+    })
+}
+
+fn validate_pytest_args(args: &[String], policy: &WorkspacePolicy) -> Result<(), SecurityError> {
+    let mut expect_path = false;
+    let mut skip_value = false;
+    for arg in args {
+        if expect_path {
+            expect_path = false;
+            policy.resolve_safe_path(arg, false)?;
+            continue;
+        }
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        if matches!(
+            arg.as_str(),
+            "-c" | "--rootdir"
+                | "--override-ini"
+                | "--cache-dir"
+                | "--basetemp"
+                | "--junitxml"
+                | "--junit-xml"
+                | "--log-file"
+        ) {
+            expect_path = true;
+            continue;
+        }
+        if matches!(
+            arg.as_str(),
+            "-k" | "-m" | "-o" | "-W" | "--maxfail" | "--tb" | "--color"
+        ) {
+            skip_value = true;
+            continue;
+        }
+        if let Some(val) = flag_path_value(arg) {
+            policy.resolve_safe_path(val, false)?;
+        } else if !arg.starts_with('-') {
+            // Support pytest node IDs like `tests/test_a.py::test_fn`
+            let path_part = arg.split("::").next().unwrap_or(arg);
+            if !path_part.is_empty() {
+                policy.resolve_safe_path(path_part, false)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn is_ruff_value_flag(flag: &str) -> bool {
+    matches!(
+        flag,
+        "--select"
+            | "--ignore"
+            | "--extend-select"
+            | "--extend-ignore"
+            | "--output-format"
+            | "--target-version"
+            | "--line-length"
+            | "--exclude"
+            | "--extend-exclude"
+            | "--per-file-ignores"
+            | "--extend-per-file-ignores"
+            | "--range"
+            | "--stdin-filename"
+            | "--extension"
+    )
+}
+
+fn is_ruff_path_flag(flag: &str) -> bool {
+    matches!(flag, "--config" | "--output-file" | "--cache-dir")
+}
+
+fn validate_ruff_args(
+    args: &[String],
+    policy: &WorkspacePolicy,
+    profile: PermissionProfile,
+) -> Result<(), SecurityError> {
+    // First pass: locate the subcommand regardless of leading flags (e.g., `ruff -q format app.py`),
+    // and collect mutating flags anywhere in argv.
+    let mut subcommand: Option<&str> = None;
+    let mut subcommand_idx: Option<usize> = None;
+    let mut has_check_or_diff = false;
+    let mut has_mutating_flag = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--" {
+            break;
+        }
+        if arg == "--check" || arg == "--diff" {
+            has_check_or_diff = true;
+            i += 1;
+            continue;
+        }
+        if matches!(arg, "--fix" | "--fix-only" | "--unsafe-fixes" | "--add-noqa")
+            || arg.starts_with("--fix=")
+            || arg.starts_with("--fix-only=")
+            || arg.starts_with("--unsafe-fixes=")
+            || arg.starts_with("--add-noqa=")
+        {
+            has_mutating_flag = true;
+            i += 1;
+            continue;
+        }
+        if is_ruff_path_flag(arg) || is_ruff_value_flag(arg) {
+            i += 2;
+            continue;
+        }
+        if arg.starts_with('-') {
+            i += 1;
+            continue;
+        }
+        if subcommand.is_none() {
+            subcommand = Some(arg);
+            subcommand_idx = Some(i);
+        }
+        i += 1;
+    }
+
+    if subcommand == Some("clean") {
+        return Err(SecurityError::CommandNotAllowed {
+            command: "ruff clean".to_string(),
+            reason: "ruff clean is not permitted".to_string(),
+        });
+    }
+
+    let is_mutating_format = subcommand == Some("format") && !has_check_or_diff;
+    if (is_mutating_format || has_mutating_flag) && !profile.can_write() {
+        return Err(SecurityError::PermissionDenied {
+            action: "mutating ruff command".to_string(),
+            profile,
+        });
+    }
+
+    // Second pass: validate every path flag value and every non-flag arg (excluding the subcommand).
+    let mut expect_path = false;
+    let mut skip_value = false;
+    for (idx, arg) in args.iter().enumerate() {
+        if expect_path {
+            expect_path = false;
+            policy.resolve_safe_path(arg, false)?;
+            continue;
+        }
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        if Some(idx) == subcommand_idx {
+            continue;
+        }
+        if is_ruff_path_flag(arg) {
+            expect_path = true;
+            continue;
+        }
+        if is_ruff_value_flag(arg) {
+            skip_value = true;
+            continue;
+        }
+        if let Some(val) = flag_path_value(arg) {
+            policy.resolve_safe_path(val, false)?;
+        } else if !arg.starts_with('-') {
+            policy.resolve_safe_path(arg, false)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn validate_bounded_command(
+    program: &str,
+    args: &[String],
+    policy: &WorkspacePolicy,
+    profile: PermissionProfile,
+) -> Result<(), SecurityError> {
+    match program {
+        "ruff" => {
+            validate_ruff_args(args, policy, profile)?;
+        }
+        "ls" | "cat" => {
+            for arg in args {
+                if let Some(val) = flag_path_value(arg) {
+                    policy.resolve_safe_path(val, false)?;
+                } else if !arg.starts_with('-') {
+                    policy.resolve_safe_path(arg, false)?;
+                }
+            }
+        }
+        "echo" => {
+            // `echo` never opens files on disk and shell redirections are already rejected.
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Validates a non-flag git argument — including bare protected filenames (`.env`), relative paths
+/// (`sub/.env`), and `<rev>:<path>` / `:<stage>:<path>` object-path specifications (`HEAD:.env`).
+fn validate_git_arg_path(arg: &str, policy: &WorkspacePolicy) -> Result<(), SecurityError> {
+    // Reject `git show HEAD:.env` or `git show :0:.env` or `git diff HEAD:a.txt HEAD:.env`.
+    if let Some(rest) = arg.strip_prefix(':') {
+        // Stage spec `:0:<path>` or `:<path>`
+        let path_part = match rest.split_once(':') {
+            Some((stage, p)) if !stage.is_empty() && stage.bytes().all(|b| b.is_ascii_digit()) => p,
+            _ => rest,
+        };
+        if !path_part.is_empty() {
+            policy.resolve_safe_path(path_part, false)?;
+        }
+        return Ok(());
+    }
+    if let Some((_rev, path_part)) = arg.split_once(':') {
+        if !path_part.is_empty() && !arg.starts_with("http://") && !arg.starts_with("https://") {
+            policy.resolve_safe_path(path_part, false)?;
+        }
+    }
+
+    policy.resolve_safe_path(arg, false)?;
+    Ok(())
+}
+
+/// Returns `true` if a `git branch` flag is strictly read-only.
+fn is_allowed_readonly_git_branch_flag(arg: &str) -> bool {
+    if matches!(
+        arg,
+        "-l" | "--list"
+            | "-a"
+            | "--all"
+            | "-r"
+            | "--remotes"
+            | "--show-current"
+            | "-v"
+            | "-vv"
+            | "--verbose"
+            | "--no-color"
+            | "--color"
+            | "--abbrev"
+            | "--no-abbrev"
+            | "--column"
+            | "--no-column"
+            | "--contains"
+            | "--no-contains"
+            | "--merged"
+            | "--no-merged"
+            | "--format"
+            | "--sort"
+            | "--points-at"
+    ) {
+        return true;
+    }
+    if [
+        "--format=",
+        "--sort=",
+        "--points-at=",
+        "--color=",
+        "--abbrev=",
+        "--column=",
+        "--contains=",
+        "--no-contains=",
+        "--merged=",
+        "--no-merged=",
+    ]
+    .iter()
+    .any(|p| arg.starts_with(p))
+    {
+        return true;
+    }
+
+    // Short flag clusters (e.g., `-av`, `-rv`, `-lv`): strictly allow only l, a, r, v.
+    // Explicitly rejects clusters like `-Df`, `-d`, `-D`, `-m`, `-M`, `-c`, `-C`, `-f`, `-u`.
+    if let Some(cluster) = arg.strip_prefix('-') {
+        if !cluster.is_empty() && !cluster.starts_with('-') {
+            return cluster
+                .chars()
+                .all(|ch| matches!(ch, 'l' | 'a' | 'r' | 'v'));
+        }
+    }
+
+    false
+}
+
+fn validate_readonly_git_branch_args(sub_args: &[String]) -> Result<(), SecurityError> {
+    let mut has_list_flag = false;
+    let mut expect_query_value = false;
+
+    for arg in sub_args {
+        if expect_query_value {
+            expect_query_value = false;
+            continue;
+        }
+        if arg == "--" {
+            if !has_list_flag {
+                return Err(SecurityError::CommandRequiresEscalation {
+                    command: "git branch".to_string(),
+                    reason: "positional arguments to git branch require --list/-l or escalation"
+                        .to_string(),
+                });
+            }
+            continue;
+        }
+        if arg.starts_with('-') {
+            if !is_allowed_readonly_git_branch_flag(arg) {
+                return Err(SecurityError::CommandRequiresEscalation {
+                    command: format!("git branch {arg}"),
+                    reason: "only read-only listing/query flags are permitted on git branch"
+                        .to_string(),
+                });
+            }
+            if arg == "-l" || arg == "--list" {
+                has_list_flag = true;
+            } else if let Some(cluster) = arg.strip_prefix('-') {
+                if !cluster.starts_with('-') && cluster.contains('l') {
+                    has_list_flag = true;
+                }
+            }
+            if matches!(
+                arg.as_str(),
+                "--format"
+                    | "--sort"
+                    | "--points-at"
+                    | "--contains"
+                    | "--no-contains"
+                    | "--merged"
+                    | "--no-merged"
+            ) {
+                expect_query_value = true;
+            }
+            continue;
+        }
+
+        // Reject positional args (e.g. `git branch sneaky`) unless `--list` / `-l` is present.
+        if !has_list_flag {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: "git branch".to_string(),
+                reason: "positional arguments to git branch require --list/-l or escalation"
+                    .to_string(),
+            });
+        }
+    }
+
+    Ok(())
+}
+
+fn validate_git_command(
+    argv: &[String],
+    policy: &WorkspacePolicy,
+    profile: PermissionProfile,
+    escalated: bool,
+) -> Result<(), SecurityError> {
+    let args = &argv[1..];
+
+    // Inspect global flags before the subcommand.
+    let mut idx = 0;
+    let mut subcommand: Option<&str> = None;
+    let mut dangerous_global_flag: Option<&str> = None;
+
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if arg == "--" {
+            break;
+        }
+        if arg == "-C" {
+            let Some(dir) = args.get(idx + 1) else {
+                return Err(SecurityError::CommandParseError(
+                    "git -C requires a directory argument".to_string(),
+                ));
+            };
+            policy.resolve_safe_path(dir, false)?;
+            idx += 2;
+            continue;
+        }
+        if let Some(dir) = arg.strip_prefix("-C") {
+            if !dir.is_empty() {
+                policy.resolve_safe_path(dir, false)?;
+            }
+            idx += 1;
+            continue;
+        }
+        if arg == "-c" || arg.starts_with("-c") {
+            dangerous_global_flag = Some("-c");
+            idx += if arg == "-c" { 2 } else { 1 };
+            continue;
+        }
+        if arg == "--git-dir"
+            || arg.starts_with("--git-dir=")
+            || arg == "--work-tree"
+            || arg.starts_with("--work-tree=")
+            || arg == "--exec-path"
+            || arg.starts_with("--exec-path=")
+        {
+            dangerous_global_flag = Some(arg);
+            idx += if arg.contains('=') { 1 } else { 2 };
+            continue;
+        }
+        if arg.starts_with('-') {
+            idx += 1;
+            continue;
+        }
+        subcommand = Some(arg);
+        idx += 1;
+        break;
+    }
+
+    let is_read_only_sub = subcommand
+        .map(|s| READ_ONLY_GIT_SUBCOMMANDS.contains(&s))
+        .unwrap_or(false);
+
+    if let Some(flag) = dangerous_global_flag {
+        if !escalated || !profile.can_write() {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: format!("git {flag}"),
+                reason: "global git override flag is restricted in bounded/read-only mode"
+                    .to_string(),
+            });
+        }
+    }
+
+    if !is_read_only_sub {
+        if !profile.can_write() {
+            return Err(SecurityError::PermissionDenied {
+                action: format!("git {}", subcommand.unwrap_or("")).trim().to_string(),
+                profile,
+            });
+        }
+        if !escalated {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: format!("git {}", subcommand.unwrap_or("")).trim().to_string(),
+                reason: format!(
+                    "only read-only git subcommands ({}) are allowed without escalation",
+                    READ_ONLY_GIT_SUBCOMMANDS.join(", ")
+                ),
+            });
+        }
+        validate_path_like_args("git", &args[idx..], policy)?;
+        return Ok(());
+    }
+
+    let sub = subcommand.unwrap_or("");
+    let sub_args = &args[idx..];
+    let can_mutate_branch = escalated && profile.can_write();
+
+    if sub == "branch" && !can_mutate_branch {
+        validate_readonly_git_branch_args(sub_args)?;
+    }
+
+    let mut has_no_index = false;
+    for arg in sub_args {
+        if arg == "--no-index" {
+            has_no_index = true;
+            if !escalated {
+                return Err(SecurityError::CommandRequiresEscalation {
+                    command: format!("git {sub} --no-index"),
+                    reason: "--no-index is restricted in bounded mode".to_string(),
+                });
+            }
+            continue;
+        }
+        if (arg == "--ext-diff" || arg == "--textconv") && (!escalated || !profile.can_write()) {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: format!("git {sub} {arg}"),
+                reason: "external diff/textconv execution requires escalation".to_string(),
+            });
+        }
+        if let Some(out_path) = arg.strip_prefix("--output=") {
+            if !escalated || !profile.can_write() {
+                return Err(SecurityError::CommandRequiresEscalation {
+                    command: format!("git {sub} --output"),
+                    reason: "writing git output to a file requires escalation and write permission"
+                        .to_string(),
+                });
+            }
+            policy.resolve_safe_path(out_path, false)?;
+            continue;
+        }
+        if arg == "--output" && (!escalated || !profile.can_write()) {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: format!("git {sub} --output"),
+                reason: "writing git output to a file requires escalation and write permission"
+                    .to_string(),
+            });
+        }
+        if arg == "--" || arg.starts_with('-') {
+            continue;
+        }
+        if !escalated || has_no_index || is_explicit_path_arg(arg) || arg.contains(':') {
+            validate_git_arg_path(arg, policy)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Validates `--flag=path` values for path-taking flags.
+fn flag_path_value(arg: &str) -> Option<&str> {
+    let (flag, val) = arg.split_once('=')?;
+    match flag {
+        "--config" | "--rootdir" | "--file" | "--output" | "--output-file" | "--override-ini"
+        | "--cache-dir" | "--basetemp" => Some(val),
+        _ if is_explicit_path_arg(val) => Some(val),
+        _ => None,
+    }
+}
+
+/// Returns `true` for arguments that unambiguously look like filesystem paths.
+fn is_explicit_path_arg(arg: &str) -> bool {
+    if arg.starts_with("http://") || arg.starts_with("https://") {
+        return false;
+    }
+    arg.starts_with('/')
+        || arg.starts_with('~')
+        || arg.starts_with("./")
+        || arg.starts_with("../")
+        || arg == ".."
+        || arg.contains("/../")
+}
+
+/// Validates clearly path-like arguments for interpreter and mutating git commands.
+fn validate_path_like_args(
+    program: &str,
+    args: &[String],
+    policy: &WorkspacePolicy,
+) -> Result<(), SecurityError> {
+    let is_script_runner = matches!(program, "python" | "python3" | "node");
+    let mut after_code_flag = false;
+
+    for arg in args {
+        if after_code_flag {
+            after_code_flag = false;
+            continue;
+        }
+        if is_script_runner && (arg == "-c" || arg == "-e" || arg == "--eval") {
+            after_code_flag = true;
+            continue;
+        }
+        if let Some(val) = flag_path_value(arg) {
+            policy.resolve_safe_path(val, false)?;
+            continue;
+        }
+        if is_explicit_path_arg(arg) {
+            policy.resolve_safe_path(arg, false)?;
+            continue;
+        }
+        if is_script_runner
+            && !arg.starts_with('-')
+            && matches!(
+                Path::new(arg).extension().and_then(|e| e.to_str()),
+                Some("py" | "js" | "mjs" | "cjs" | "ts")
+            )
+        {
+            policy.resolve_safe_path(arg, false)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Returns `true` if `key` matches any secret/credential environment variable pattern.
+fn is_sensitive_env_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    if STRIPPED_ENV_EXACT.contains(&upper.as_str()) {
+        return true;
+    }
+    if STRIPPED_ENV_PREFIXES.iter().any(|p| upper.starts_with(p)) {
+        return true;
+    }
+    if STRIPPED_ENV_SUFFIXES.iter().any(|s| upper.ends_with(s)) {
+        return true;
+    }
+    false
+}
+
+/// Ensures a symlink `dst -> src` exists (without overwriting existing entries or touching credentials).
+#[cfg(unix)]
+fn ensure_symlink(src: &Path, dst: &Path) {
+    if fs::symlink_metadata(dst).is_ok() {
+        return;
+    }
+    let _ = std::os::unix::fs::symlink(src, dst);
+}
+
+#[cfg(not(unix))]
+fn ensure_symlink(_src: &Path, _dst: &Path) {}
+
+/// Builds a scrubbed environment map for subprocess execution.
+///
+/// - Retains only safe baseline variables (never ambient API keys, tokens, secrets, passwords,
+///   cloud credentials, or `DATABASE_URL`).
+/// - Builds a clean `PATH` containing existing non-empty absolute entries plus standard bin dirs.
+/// - Isolates `HOME` (and XDG dirs) at `<workspace_root>/.code-companion/sandbox_home`.
+/// - Isolates `TMPDIR` at `<workspace_root>/.code-companion/sandbox_tmp`.
+/// - Forwards `RUSTUP_HOME` and prepares a credential-free `CARGO_HOME` symlinked to
+///   `bin`/`registry`/`git` from the real Cargo directory so `cargo` works cleanly.
+/// - Sets `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`.
+/// - Preserves `UV_CACHE_DIR` and `PLAYWRIGHT_BROWSERS_PATH` caches when present.
+/// - Sets `CC=/usr/bin/gcc` and `CXX=/usr/bin/g++` when installed so C deps build cleanly.
+pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    let real_home = home_dir();
+
+    for key in SAFE_BASELINE_ENV_VARS {
+        if is_sensitive_env_key(key) {
+            continue;
+        }
+        if let Ok(val) = std::env::var(key) {
+            env.insert((*key).to_string(), val);
+        }
+    }
+
+    // Build clean PATH (absolute entries only, no empty or `.` entries).
+    let mut clean_path_entries = Vec::new();
+    if let Some(raw_path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&raw_path) {
+            if dir.is_absolute() && !clean_path_entries.contains(&dir) {
+                clean_path_entries.push(dir);
+            }
+        }
+    }
+    if let Some(home) = &real_home {
+        for extra in [home.join(".local").join("bin"), home.join(".cargo").join("bin")] {
+            if extra.is_dir() && !clean_path_entries.contains(&extra) {
+                clean_path_entries.push(extra);
+            }
+        }
+    }
+    if clean_path_entries.is_empty() {
+        clean_path_entries.push(Path::new("/usr/local/bin").to_path_buf());
+        clean_path_entries.push(Path::new("/usr/bin").to_path_buf());
+        clean_path_entries.push(Path::new("/bin").to_path_buf());
+    }
+    if let Ok(joined) = std::env::join_paths(clean_path_entries) {
+        env.insert("PATH".to_string(), joined.to_string_lossy().to_string());
+    }
+
+    // Isolate HOME, XDG dirs, and TMPDIR under `<workspace>/.code-companion/`.
+    let cc_dir = workspace_root.join(".code-companion");
+    let sandbox_home = cc_dir.join("sandbox_home");
+    let sandbox_tmp = cc_dir.join("sandbox_tmp");
+    if workspace_root.is_dir() {
+        let _ = fs::create_dir_all(&sandbox_home);
+        let _ = fs::create_dir_all(&sandbox_tmp);
+    }
+
+    let home_str = sandbox_home.to_string_lossy().to_string();
+    env.insert("HOME".to_string(), home_str);
+    env.insert(
+        "XDG_CONFIG_HOME".to_string(),
+        sandbox_home.join(".config").to_string_lossy().to_string(),
+    );
+    env.insert(
+        "XDG_CACHE_HOME".to_string(),
+        sandbox_home.join(".cache").to_string_lossy().to_string(),
+    );
+    env.insert(
+        "XDG_DATA_HOME".to_string(),
+        sandbox_home
+            .join(".local")
+            .join("share")
+            .to_string_lossy()
+            .to_string(),
+    );
+    env.insert(
+        "TMPDIR".to_string(),
+        sandbox_tmp.to_string_lossy().to_string(),
+    );
+
+    // Git config isolation.
+    env.insert("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string());
+    env.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
+    env.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
+
+    // Forward RUSTUP_HOME so `rustup`/`cargo` locate installed toolchains.
+    if let Some(rustup_home) = std::env::var_os("RUSTUP_HOME").filter(|v| !v.is_empty()) {
+        env.insert(
+            "RUSTUP_HOME".to_string(),
+            PathBuf::from(rustup_home).to_string_lossy().to_string(),
+        );
+    } else if let Some(home) = &real_home {
+        let default_rustup = home.join(".rustup");
+        if default_rustup.is_dir() {
+            env.insert(
+                "RUSTUP_HOME".to_string(),
+                default_rustup.to_string_lossy().to_string(),
+            );
+        }
+    }
+
+    // Create credential-free CARGO_HOME symlinking only `bin`, `registry`, and `git`.
+    let real_cargo = std::env::var_os("CARGO_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| real_home.as_ref().map(|h| h.join(".cargo")));
+    let sandbox_cargo = sandbox_home.join(".cargo");
+    if workspace_root.is_dir() {
+        let _ = fs::create_dir_all(&sandbox_cargo);
+        if let Some(src_cargo) = &real_cargo {
+            for entry in ["bin", "registry", "git"] {
+                let src = src_cargo.join(entry);
+                if src.exists() {
+                    ensure_symlink(&src, &sandbox_cargo.join(entry));
+                }
+            }
+        }
+    }
+    env.insert(
+        "CARGO_HOME".to_string(),
+        sandbox_cargo.to_string_lossy().to_string(),
+    );
+
+    // Preserve uv & Playwright caches when present.
+    if let Some(uv_cache) = std::env::var_os("UV_CACHE_DIR").filter(|v| !v.is_empty()) {
+        env.insert(
+            "UV_CACHE_DIR".to_string(),
+            PathBuf::from(uv_cache).to_string_lossy().to_string(),
+        );
+    } else if let Some(home) = &real_home {
+        let default_uv = home.join(".cache").join("uv");
+        if default_uv.is_dir() {
+            env.insert(
+                "UV_CACHE_DIR".to_string(),
+                default_uv.to_string_lossy().to_string(),
+            );
+        }
+    }
+
+    if let Some(pw) = std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").filter(|v| !v.is_empty()) {
+        env.insert(
+            "PLAYWRIGHT_BROWSERS_PATH".to_string(),
+            PathBuf::from(pw).to_string_lossy().to_string(),
+        );
+    } else if let Some(home) = &real_home {
+        let default_pw = home.join(".cache").join("ms-playwright");
+        if default_pw.is_dir() {
+            env.insert(
+                "PLAYWRIGHT_BROWSERS_PATH".to_string(),
+                default_pw.to_string_lossy().to_string(),
+            );
+        }
+    }
+
+    // Prefer system GCC/G++ so Cargo builds C dependencies and links build scripts, binaries,
+    // and tests cleanly inside the scrubbed env even if `~/.local/bin/cc` is a HOME-dependent wrapper.
+    if Path::new("/usr/bin/gcc").is_file() {
+        env.insert("CC".to_string(), "/usr/bin/gcc".to_string());
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        env.insert(
+            "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER".to_string(),
+            "/usr/bin/gcc".to_string(),
+        );
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        env.insert(
+            "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER".to_string(),
+            "/usr/bin/gcc".to_string(),
+        );
+    }
+    if Path::new("/usr/bin/g++").is_file() {
+        env.insert("CXX".to_string(), "/usr/bin/g++".to_string());
+    }
+
+    env
+}

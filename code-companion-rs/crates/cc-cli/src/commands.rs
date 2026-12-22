@@ -1,0 +1,389 @@
+use std::collections::HashMap;
+use std::io::{IsTerminal, Read};
+use std::path::PathBuf;
+
+use anyhow::{anyhow, Context};
+use cc_core::{build_scrubbed_env, find_binary, TokenManager};
+use cc_storage::{ensure_state_dir, ActivityLedger, CheckpointManager};
+use cc_tools::browser::find_chromium_binary;
+use cc_verify::{
+    evaluate_stop_gate_with_options, extract_session_id_from_hook_json, format_report,
+    install_hook, scan_agent_configs, uninstall_hook, GateOutcome, ReportFormat, VerifierEngine,
+    VerifyOptions,
+};
+
+use crate::cli::{CheckpointAction, HookAction, HookAgentArg, OutputFormatArg, TokenAction};
+
+pub fn resolve_workspace_root(opt: Option<PathBuf>) -> anyhow::Result<PathBuf> {
+    let raw = match opt {
+        Some(p) => p,
+        None => std::env::current_dir().context("Failed to determine current directory")?,
+    };
+    Ok(std::fs::canonicalize(&raw).unwrap_or(raw))
+}
+
+pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
+    let workspace = resolve_workspace_root(root)?;
+    println!("Code Companion Doctor v{}", env!("CARGO_PKG_VERSION"));
+    println!("Workspace: {}", workspace.display());
+    println!();
+
+    println!("Toolchain:");
+    for bin in ["git", "ruff", "pytest", "cargo", "node", "python3"] {
+        match find_binary(bin) {
+            Some(path) => println!("  [OK]   {bin:<10} {}", path.display()),
+            None => println!("  [WARN] {bin:<10} not found in PATH / ~/.local/bin / ~/.cargo/bin"),
+        }
+    }
+    match find_chromium_binary() {
+        Some(path) => println!("  [OK]   {:<10} {}", "chromium", path.display()),
+        None => println!(
+            "  [WARN] {:<10} not found (browser inspection will fall back to diagnostics)",
+            "chromium"
+        ),
+    }
+
+    println!("\nSecurity & State:");
+    match ensure_state_dir(&workspace) {
+        Ok(dir) => println!("  [OK]   state dir  {}", dir.display()),
+        Err(e) => println!("  [FAIL] state dir  {e}"),
+    }
+
+    #[cfg(target_os = "linux")]
+    match cc_core::landlock_abi_version() {
+        Ok(abi) => println!("  [OK]   landlock   kernel ABI v{abi} available"),
+        Err(e) => println!("  [WARN] landlock   unavailable ({e})"),
+    }
+
+    match TokenManager::new() {
+        Ok(mgr) => {
+            let active = mgr
+                .list_tokens()
+                .map(|ts| ts.iter().filter(|t| t.active).count())
+                .unwrap_or(0);
+            println!(
+                "  [OK]   tokens     {} active (store: {})",
+                active,
+                mgr.store_path().display()
+            );
+        }
+        Err(e) => println!("  [WARN] tokens     {e}"),
+    }
+
+    match ActivityLedger::new(&workspace) {
+        Ok(ledger) => match ledger.verify_chain() {
+            Ok(count) => println!("  [OK]   ledger     hash chain verified ({count} entries)"),
+            Err(e) => println!("  [FAIL] ledger     chain integrity error: {e}"),
+        },
+        Err(e) => println!("  [WARN] ledger     {e}"),
+    }
+
+    match CheckpointManager::new(&workspace) {
+        Ok(cp) => match cp.list_checkpoints(20) {
+            Ok(items) => println!("  [OK]   checkpoints {} stored (shadow-git)", items.len()),
+            Err(e) => println!("  [WARN] checkpoints {e}"),
+        },
+        Err(e) => println!("  [WARN] checkpoints {e}"),
+    }
+
+    println!("\nAgent Hooks:");
+    match scan_agent_configs(&workspace) {
+        Ok(scan) => {
+            println!(
+                "  [{}] hooks scan {} config file(s), {} hook(s), {} finding(s)",
+                if scan.findings.is_empty() {
+                    "OK"
+                } else {
+                    "WARN"
+                },
+                scan.scanned_files.len(),
+                scan.hooks_found.len(),
+                scan.findings.len()
+            );
+            for finding in &scan.findings {
+                println!(
+                    "         - [{:?}] {}: {}",
+                    finding.severity, finding.config_path, finding.message
+                );
+            }
+        }
+        Err(e) => println!("  [WARN] hooks scan {e}"),
+    }
+
+    Ok(())
+}
+
+pub fn run_token(action: TokenAction) -> anyhow::Result<()> {
+    let mgr = TokenManager::new()?;
+    match action {
+        TokenAction::Create { label } => {
+            let created = mgr.create_token(&label)?;
+            println!("Created token (save now; plaintext is never stored on disk):");
+            println!("  ID:     {}", created.info.id);
+            println!("  Label:  {}", created.info.label);
+            println!("  Prefix: {}", created.info.prefix);
+            println!("  Token:  {}", created.raw_token);
+        }
+        TokenAction::List => {
+            let tokens = mgr.list_tokens()?;
+            if tokens.is_empty() {
+                println!("No tokens stored in {}.", mgr.store_path().display());
+            } else {
+                println!(
+                    "{:<18} {:<16} {:<14} {:<10} CREATED",
+                    "ID", "LABEL", "PREFIX", "STATUS"
+                );
+                for t in tokens {
+                    let status = if t.active { "active" } else { "revoked" };
+                    println!(
+                        "{:<18} {:<16} {:<14} {:<10} {}",
+                        t.id, t.label, t.prefix, status, t.created_at
+                    );
+                }
+            }
+        }
+        TokenAction::Revoke { id } => {
+            if mgr.revoke_token(&id)? {
+                println!("Revoked token '{id}'.");
+            } else {
+                println!("Token '{id}' was not found or already revoked.");
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn run_checkpoint(root: Option<PathBuf>, action: CheckpointAction) -> anyhow::Result<()> {
+    let workspace = resolve_workspace_root(root)?;
+    let mgr = CheckpointManager::new(&workspace)?;
+
+    match action {
+        CheckpointAction::Create { label } => {
+            let lbl = label.unwrap_or_else(|| "manual".to_string());
+            match mgr.create_checkpoint(&lbl, Some("cli"), false)? {
+                Some(info) => {
+                    println!(
+                        "Created checkpoint {} ({}) — label: '{}', files_changed: {}",
+                        info.short_id, info.id, info.label, info.files_changed
+                    );
+                }
+                None => {
+                    println!("No changes since latest checkpoint (tree unchanged).");
+                }
+            }
+        }
+        CheckpointAction::List { limit } => {
+            let items = mgr.list_checkpoints(limit)?;
+            if items.is_empty() {
+                println!("No checkpoints recorded for {}.", workspace.display());
+            } else {
+                println!("{:<12} {:<26} {:<14} LABEL", "ID", "TIMESTAMP", "TOOL");
+                for cp in items {
+                    println!(
+                        "{:<12} {:<26} {:<14} {}",
+                        cp.short_id,
+                        cp.timestamp,
+                        cp.tool_name.as_deref().unwrap_or("-"),
+                        cp.label
+                    );
+                }
+            }
+        }
+        CheckpointAction::Diff { id } => {
+            let target = match id {
+                Some(id) => id,
+                None => mgr
+                    .list_checkpoints(1)?
+                    .into_iter()
+                    .next()
+                    .map(|c| c.id)
+                    .ok_or_else(|| anyhow!("No checkpoints exist yet."))?,
+            };
+            let diff = mgr.diff_checkpoint(&target)?;
+            if diff.trim().is_empty() {
+                println!("No differences since checkpoint {target}.");
+            } else {
+                print!("{diff}");
+                if !diff.ends_with('\n') {
+                    println!();
+                }
+            }
+        }
+        CheckpointAction::Restore { id } => {
+            let target = match id {
+                Some(id) => id,
+                None => mgr
+                    .list_checkpoints(1)?
+                    .into_iter()
+                    .next()
+                    .map(|c| c.id)
+                    .ok_or_else(|| anyhow!("No checkpoints exist yet."))?,
+            };
+            let summary = mgr.restore_checkpoint(&target)?;
+            println!(
+                "Restored checkpoint {} ('{}'): {} restored, {} untracked removed.",
+                summary.checkpoint_id,
+                summary.label,
+                summary.restored_files.len(),
+                summary.removed_files.len()
+            );
+            if let Some(backup_id) = &summary.backup_checkpoint_id {
+                println!("Pre-restore backup checkpoint: {backup_id}");
+            }
+            for path in &summary.restored_files {
+                println!("  restored: {path}");
+            }
+            for path in &summary.removed_files {
+                println!("  removed:  {path}");
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub fn run_verify(
+    root: Option<PathBuf>,
+    base: Option<String>,
+    pr_body: Option<String>,
+    run_tests: bool,
+    scope: Vec<String>,
+    format: OutputFormatArg,
+) -> anyhow::Result<i32> {
+    let workspace = resolve_workspace_root(root)?;
+    let mut opts = VerifyOptions::new();
+    opts.base_ref = base;
+    opts.pr_body = pr_body;
+    opts.run_tests = run_tests;
+    opts.scope_paths = scope;
+    if run_tests {
+        let scrubbed: HashMap<String, String> =
+            build_scrubbed_env(&workspace).into_iter().collect();
+        opts.scrubbed_env = Some(scrubbed);
+    }
+
+    let engine = VerifierEngine::new();
+    let report = engine.run(&workspace, &opts)?;
+    let rendered = format_report(&report, ReportFormat::from(format));
+    println!("{rendered}");
+
+    Ok(if report.passed { 0 } else { 1 })
+}
+
+pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> anyhow::Result<i32> {
+    let workspace = resolve_workspace_root(root)?;
+
+    match action {
+        HookAction::Install { agent } => {
+            let record = install_hook(&workspace, agent.into(), max_retries)?;
+            println!(
+                "Installed signed Stop hook for {:?} at {} (command: '{}', sha256: {})",
+                record.agent,
+                record.config_path,
+                record.command,
+                &record.command_sha256[..12]
+            );
+            Ok(0)
+        }
+        HookAction::Uninstall { agent } => {
+            let removed = uninstall_hook(&workspace, agent.into())?;
+            let label = match agent {
+                HookAgentArg::Claude => "claude",
+                HookAgentArg::Codex => "codex",
+            };
+            if removed {
+                println!("Uninstalled managed Stop hook for {label}.");
+            } else {
+                println!("No managed Stop hook found for {label}.");
+            }
+            Ok(0)
+        }
+        HookAction::RunStop {
+            no_run_tests,
+            session_id,
+        } => {
+            let effective_session_id = match session_id {
+                Some(s) if !s.trim().is_empty() => Some(s),
+                _ => {
+                    let stdin = std::io::stdin();
+                    if !stdin.is_terminal() {
+                        let mut buf = String::new();
+                        if stdin.lock().read_to_string(&mut buf).is_ok() && !buf.trim().is_empty() {
+                            extract_session_id_from_hook_json(&buf)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                }
+            };
+
+            let mut opts = VerifyOptions::new();
+            opts.run_tests = !no_run_tests;
+            if opts.run_tests {
+                let scrubbed: HashMap<String, String> =
+                    build_scrubbed_env(&workspace).into_iter().collect();
+                opts.scrubbed_env = Some(scrubbed);
+            }
+
+            let decision = evaluate_stop_gate_with_options(
+                &workspace,
+                max_retries,
+                effective_session_id.as_deref(),
+                &opts,
+            )?;
+            match decision.outcome {
+                GateOutcome::AllowClean => {
+                    println!("{}", decision.message);
+                    Ok(0)
+                }
+                GateOutcome::SendBack => {
+                    eprintln!("{}", decision.message);
+                    Ok(2)
+                }
+                GateOutcome::AllowRetryCapReached => {
+                    eprintln!("{}", decision.message);
+                    Ok(0)
+                }
+            }
+        }
+        HookAction::Scan => {
+            let report = scan_agent_configs(&workspace)?;
+            println!(
+                "Scanned {} config file(s), discovered {} hook(s), {} finding(s).",
+                report.scanned_files.len(),
+                report.hooks_found.len(),
+                report.findings.len()
+            );
+            for finding in &report.findings {
+                println!(
+                    "  [{:?}] {:?} ({} / {}): {}",
+                    finding.severity,
+                    finding.kind,
+                    finding.config_path,
+                    finding.event,
+                    finding.message
+                );
+            }
+            Ok(if report.findings.is_empty() { 0 } else { 1 })
+        }
+    }
+}
+
+pub fn run_report(root: Option<PathBuf>, strict: bool) -> anyhow::Result<i32> {
+    let workspace = resolve_workspace_root(root)?;
+    let ledger = ActivityLedger::new(&workspace)?;
+    let verify_res = ledger.verify_chain();
+    let (chain_ok, chain_status) = match &verify_res {
+        Ok(n) => (true, format!("VERIFIED ({n} entries)")),
+        Err(e) => (false, format!("TAMPERED ({e})")),
+    };
+    let out = ledger.render_html_report(None)?;
+    println!("Rendered HTML report: {}", out.display());
+    println!("Hash chain status:    {chain_status}");
+    if strict && !chain_ok {
+        return Ok(1);
+    }
+    Ok(0)
+}

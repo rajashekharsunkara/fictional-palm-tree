@@ -1,0 +1,7 @@
+/code-companion-rs/target/
+/**/.code-companion/
+/zed-companion/.venv/
+/**/__pycache__/
+/**/.pytest_cache/
+/**/.ruff_cache/
+/**/.mypy_cache/

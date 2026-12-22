@@ -1,0 +1,189 @@
+name: 'Code Companion Verify'
+description: 'Catch test/CI tampering, claim-vs-diff mismatches, scope creep, phantom imports, new dependencies, and leftovers — and post a PR Report Card.'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  base-ref:
+    description: 'Base git ref to diff against (e.g. origin/main).'
+    required: false
+    default: ''
+  pr-body:
+    description: 'Pull request body text used for claim-vs-diff checks.'
+    required: false
+    default: ''
+  run-tests:
+    description: 'Independently rerun project tests/linters (pytest/ruff/cargo test).'
+    required: false
+    default: 'false'
+  scope-paths:
+    description: 'Optional comma-separated allowed path prefixes for scope-creep checks.'
+    required: false
+    default: ''
+  strict:
+    description: 'Fail the workflow step when verification detects critical failures.'
+    required: false
+    default: 'true'
+  comment-pr:
+    description: 'Post or update the Report-Card Markdown comment on the pull request.'
+    required: false
+    default: 'true'
+  github-token:
+    description: 'GitHub token with pull-requests: write permission for posting PR comments.'
+    required: false
+    default: ${{ github.token }}
+  bin-path:
+    description: 'Optional path to a prebuilt code-companion binary.'
+    required: false
+    default: ''
+
+outputs:
+  passed:
+    description: 'Whether verification passed without critical failures (true/false).'
+    value: ${{ steps.verify.outputs.passed }}
+  exit-code:
+    description: 'Exit code returned by code-companion verify.'
+    value: ${{ steps.verify.outputs.exit_code }}
+  report-path:
+    description: 'Path to the generated Markdown report-card file.'
+    value: ${{ steps.verify.outputs.report_path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Locate or build code-companion
+      id: locate
+      shell: bash
+      env:
+        INPUT_BIN_PATH: ${{ inputs.bin-path }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [[ -n "$INPUT_BIN_PATH" && -x "$INPUT_BIN_PATH" ]]; then
+          echo "bin=$INPUT_BIN_PATH" >> "$GITHUB_OUTPUT"
+        elif command -v code-companion >/dev/null 2>&1; then
+          echo "bin=$(command -v code-companion)" >> "$GITHUB_OUTPUT"
+        elif [[ -f "$ACTION_PATH/Cargo.toml" ]]; then
+          cargo build --release --manifest-path "$ACTION_PATH/Cargo.toml" -p cc-cli
+          echo "bin=$ACTION_PATH/target/release/code-companion" >> "$GITHUB_OUTPUT"
+        else
+          echo "::error::code-companion binary not found. Provide bin-path or install code-companion on PATH."
+          exit 1
+        fi
+
+    - name: Run code-companion verify
+      id: verify
+      shell: bash
+      env:
+        PR_BODY: ${{ inputs.pr-body }}
+        BASE_REF: ${{ inputs.base-ref }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        RUN_TESTS: ${{ inputs.run-tests }}
+        SCOPE_PATHS: ${{ inputs.scope-paths }}
+        CC_BIN: ${{ steps.locate.outputs.bin }}
+      run: |
+        set -euo pipefail
+        REPORT_MD="${RUNNER_TEMP}/code-companion-report.md"
+        ARGS=(verify --format markdown)
+        if [[ -n "$BASE_REF" ]]; then
+          ARGS+=(--base "$BASE_REF")
+        elif [[ -n "$PR_BASE_SHA" ]]; then
+          ARGS+=(--base "$PR_BASE_SHA")
+        fi
+        if [[ -n "$PR_BODY" ]]; then
+          ARGS+=(--pr-body "$PR_BODY")
+        fi
+        if [[ "$RUN_TESTS" == "true" ]]; then
+          ARGS+=(--run-tests)
+        fi
+        if [[ -n "$SCOPE_PATHS" ]]; then
+          IFS=',' read -ra SCOPES <<< "$SCOPE_PATHS"
+          for s in "${SCOPES[@]}"; do
+            trimmed="$(echo "$s" | xargs)"
+            if [[ -n "$trimmed" ]]; then
+              ARGS+=(--scope "$trimmed")
+            fi
+          done
+        fi
+
+        set +e
+        "$CC_BIN" "${ARGS[@]}" > "$REPORT_MD"
+        CODE=$?
+        set -e
+
+        echo "report_path=$REPORT_MD" >> "$GITHUB_OUTPUT"
+        echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+        if [[ "$CODE" -eq 0 ]]; then
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "passed=false" >> "$GITHUB_OUTPUT"
+        fi
+        cat "$REPORT_MD" >> "$GITHUB_STEP_SUMMARY" || true
+
+    - name: Post or update PR Report-Card comment
+      if: ${{ always() && inputs.comment-pr == 'true' && github.event_name == 'pull_request' && steps.verify.outputs.report_path != '' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        REPORT_MD: ${{ steps.verify.outputs.report_path }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        MARKER: '<!-- code-companion-verify-report -->'
+      run: |
+        set -euo pipefail
+        if [[ -z "$GH_TOKEN" ]]; then
+          echo "::warning::No GitHub token provided; skipping PR comment."
+          exit 0
+        fi
+
+        EXISTING_ID=""
+        if command -v gh >/dev/null 2>&1; then
+          EXISTING_ID="$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)"
+          if [[ -n "$EXISTING_ID" ]]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${EXISTING_ID}" \
+              -F "body=@${REPORT_MD}" >/dev/null
+            echo "Updated existing Report-Card comment #${EXISTING_ID}"
+          else
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -F "body=@${REPORT_MD}" >/dev/null
+            echo "Created new Report-Card comment on PR #${PR_NUMBER}"
+          fi
+        else
+          API_BASE="https://api.github.com/repos/${REPO}"
+          EXISTING_ID="$(curl -fsSL \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "${API_BASE}/issues/${PR_NUMBER}/comments?per_page=100" \
+            | python3 -c "import json,sys; m=sys.argv[1]; cs=json.load(sys.stdin); print(next((c['id'] for c in cs if m in c.get('body','')), ''))" "$MARKER")"
+          PAYLOAD="$(python3 -c "import json,sys; print(json.dumps({'body': open(sys.argv[1]).read()}))" "$REPORT_MD")"
+          if [[ -n "$EXISTING_ID" ]]; then
+            curl -fsSL -X PATCH \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" \
+              "${API_BASE}/issues/comments/${EXISTING_ID}" >/dev/null
+            echo "Updated existing Report-Card comment #${EXISTING_ID} via REST API"
+          else
+            curl -fsSL -X POST \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" \
+              "${API_BASE}/issues/${PR_NUMBER}/comments" >/dev/null
+            echo "Created new Report-Card comment on PR #${PR_NUMBER} via REST API"
+          fi
+        fi
+
+    - name: Enforce verification result
+      if: ${{ inputs.strict == 'true' && steps.verify.outputs.passed != 'true' }}
+      shell: bash
+      env:
+        VERIFY_EXIT_CODE: ${{ steps.verify.outputs.exit_code }}
+      run: |
+        echo "::error::Code Companion Verify detected critical failure(s). See the PR Report Card for details."
+        exit "${VERIFY_EXIT_CODE:-1}"

@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cc-core",
+    "crates/cc-storage",
+    "crates/cc-tools",
+    "crates/cc-verify",
+    "crates/cc-cli",
+]
