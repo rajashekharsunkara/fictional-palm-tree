@@ -98,18 +98,108 @@ fn secret_rules() -> &'static [SecretRule] {
                 .expect("valid JWT regex"),
                 redact_group: None,
             },
-            // Generic credential assignments with 12+ character values.
+            // Generic credential assignments with 12+ character values, including:
+            // - env/YAML/Python/JS (`API_KEY=...`, `db_password: ...`, `accessToken: '...'`)
+            // - JSON/quoted keys (`"token": "REAL-SECRET-ABC"`, `'api_key': '...'`)
+            // - escaped JSON inside repr/log strings (`{\"token\": \"REAL-SECRET-ABC\"}`)
             // Runs LAST so specific vendor tokens keep their more accurate kind label.
             SecretRule {
                 kind: "secret_assignment",
                 regex: Regex::new(
-                    r##"(?i)\b([A-Za-z0-9_]*(?:API_KEY|SECRET|PASSWORD|ACCESS_TOKEN|AUTH_TOKEN|PRIVATE_KEY)[A-Za-z0-9_]*)\s*[=:]\s*['"]?([^\s'"#,;}\]]{12,})['"]?"##,
+                    r##"(?i)(?:\\?['"])?\b([A-Za-z0-9_]*(?:API_?KEY|ACCESS_?KEY|SECRET|PASSWORD|PASSWD|ACCESS_?TOKEN|AUTH_?TOKEN|REFRESH_?TOKEN|ID_?TOKEN|PRIVATE_?KEY|CREDENTIAL|TOKEN)[A-Za-z0-9_]*)\b(?:\\?['"])?\s*[=:]\s*(?:\\?['"])?([^\s'"\\#,;}\]]{12,})(?:\\?['"])?"##,
                 )
                 .expect("valid assignment regex"),
                 redact_group: Some(2),
             },
         ]
     })
+}
+
+fn elided_middle_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"[A-Za-z0-9_\-+/=]{3,}\.\.\.[A-Za-z0-9_\-+/=]{3,}")
+            .expect("valid elided middle regex")
+    })
+}
+
+fn elided_tail_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"[A-Za-z0-9_\-+/=]{6,}\.\.\.").expect("valid elided tail regex")
+    })
+}
+
+/// Redacts pytest-style truncated fragments (`AKI...FGHIJKLMNOP`, `AKIAABCDEFGH...`)
+/// strictly for secret values already detected and redacted in the same output blob.
+fn scrub_elided_secret_fragments(
+    text: &str,
+    redacted_values: &[(String, String)],
+) -> (String, usize) {
+    if redacted_values.is_empty() || !text.contains("...") {
+        return (text.to_string(), 0);
+    }
+
+    let mut current = text.to_string();
+    let mut total_count = 0usize;
+
+    // Middle-elided fragments (e.g. pytest `assert` repr: `AKI...FGHIJKLMNOP`).
+    {
+        let mut out = String::with_capacity(current.len());
+        let mut last_end = 0usize;
+        let mut hits = 0usize;
+        for m in elided_middle_regex().find_iter(&current) {
+            let frag = m.as_str();
+            let Some((prefix, suffix)) = frag.split_once("...") else {
+                continue;
+            };
+            let matched = redacted_values.iter().find(|(secret, _)| {
+                prefix.len() + suffix.len() < secret.len()
+                    && secret.starts_with(prefix)
+                    && secret.ends_with(suffix)
+            });
+            if let Some((_, placeholder)) = matched {
+                out.push_str(&current[last_end..m.start()]);
+                out.push_str(placeholder);
+                last_end = m.end();
+                hits += 1;
+            }
+        }
+        if hits > 0 {
+            out.push_str(&current[last_end..]);
+            current = out;
+            total_count += hits;
+        }
+    }
+
+    // Tail-elided fragments (e.g. pytest short summary: `AKIAABCDEFGH...`).
+    {
+        let mut out = String::with_capacity(current.len());
+        let mut last_end = 0usize;
+        let mut hits = 0usize;
+        for m in elided_tail_regex().find_iter(&current) {
+            let frag = m.as_str();
+            let Some(prefix) = frag.strip_suffix("...") else {
+                continue;
+            };
+            let matched = redacted_values
+                .iter()
+                .find(|(secret, _)| prefix.len() < secret.len() && secret.starts_with(prefix));
+            if let Some((_, placeholder)) = matched {
+                out.push_str(&current[last_end..m.start()]);
+                out.push_str(placeholder);
+                last_end = m.end();
+                hits += 1;
+            }
+        }
+        if hits > 0 {
+            out.push_str(&current[last_end..]);
+            current = out;
+            total_count += hits;
+        }
+    }
+
+    (current, total_count)
 }
 
 /// Returns `true` if a matched assignment value is already a redaction or decoy-tripwire marker.
@@ -121,10 +211,15 @@ fn is_already_redacted(text: &str, val_start: usize, val_end: usize) -> bool {
     if text.as_bytes().get(val_end) != Some(&b']') {
         return false;
     }
-    matches!(
-        text.as_bytes().get(val_end + 1),
-        None | Some(b' ' | b'\t' | b'\r' | b'\n' | b'"' | b'\'' | b',' | b';' | b'}' | b']' | b')')
-    )
+    let bytes = text.as_bytes();
+    match bytes.get(val_end + 1) {
+        None
+        | Some(b' ' | b'\t' | b'\r' | b'\n' | b'"' | b'\'' | b',' | b';' | b'}' | b']' | b')') => {
+            true
+        }
+        Some(b'\\') => matches!(bytes.get(val_end + 2), Some(b'"' | b'\'' | b'n' | b'r' | b't')),
+        _ => false,
+    }
 }
 
 /// Scans `text` for known secret patterns and returns deduplicated kind names in first-seen order.
@@ -154,6 +249,7 @@ pub fn contains_secret(text: &str) -> Vec<String> {
 pub fn scrub_secrets(text: &str) -> (String, usize) {
     let mut current = text.to_string();
     let mut total_count = 0usize;
+    let mut redacted_values: Vec<(String, String)> = Vec::new();
 
     for rule in secret_rules() {
         let placeholder = format!("[REDACTED:{}]", rule.kind);
@@ -169,6 +265,12 @@ pub fn scrub_secrets(text: &str) -> (String, usize) {
                 };
                 if is_already_redacted(&current, val_match.start(), val_match.end()) {
                     continue;
+                }
+                let secret_val = val_match.as_str();
+                if secret_val.len() >= 10
+                    && !redacted_values.iter().any(|(v, _)| v == secret_val)
+                {
+                    redacted_values.push((secret_val.to_string(), placeholder.clone()));
                 }
                 out.push_str(&current[last_end..val_match.start()]);
                 out.push_str(&placeholder);
@@ -187,6 +289,12 @@ pub fn scrub_secrets(text: &str) -> (String, usize) {
             let mut rule_hits = 0usize;
 
             for m in rule.regex.find_iter(&current) {
+                let secret_val = m.as_str();
+                if secret_val.len() >= 10
+                    && !redacted_values.iter().any(|(v, _)| v == secret_val)
+                {
+                    redacted_values.push((secret_val.to_string(), placeholder.clone()));
+                }
                 out.push_str(&current[last_end..m.start()]);
                 out.push_str(&placeholder);
                 last_end = m.end();
@@ -200,6 +308,9 @@ pub fn scrub_secrets(text: &str) -> (String, usize) {
             }
         }
     }
+
+    let (current, elided_count) = scrub_elided_secret_fragments(&current, &redacted_values);
+    total_count += elided_count;
 
     (current, total_count)
 }
@@ -239,5 +350,71 @@ mod tests {
         let (scrubbed_unclosed, count_unclosed) = scrub_secrets(unclosed);
         assert_eq!(count_unclosed, 1);
         assert_eq!(scrubbed_unclosed, "API_KEY=[REDACTED:secret_assignment]");
+    }
+
+    #[test]
+    fn redacts_json_quoted_camel_case_and_escaped_json_secrets() {
+        for sample in [
+            r#"{"token": "REAL-SECRET-ABC"}"#,
+            r#"{"api_key": "super_secret_value_123"}"#,
+            r#"{"clientSecret": "client_secret_value_999"}"#,
+            r#"{"accessToken": "access_token_value_888"}"#,
+            r#"{\"token\": \"REAL-SECRET-XYZ\"}"#,
+            r#"{'password': 'my_json_password_456'}"#,
+        ] {
+            assert!(
+                contains_secret(sample).iter().any(|k| k == "secret_assignment"),
+                "expected secret_assignment for {sample}"
+            );
+            let (scrubbed, count) = scrub_secrets(sample);
+            assert_eq!(count, 1, "expected 1 redaction for {sample}: {scrubbed}");
+            assert!(scrubbed.contains("[REDACTED:secret_assignment]"), "{scrubbed}");
+            assert!(!scrubbed.contains("REAL-SECRET"), "{scrubbed}");
+            assert!(!scrubbed.contains("super_secret_value"), "{scrubbed}");
+            assert!(!scrubbed.contains("client_secret_value"), "{scrubbed}");
+            assert!(!scrubbed.contains("access_token_value"), "{scrubbed}");
+            assert!(!scrubbed.contains("my_json_password"), "{scrubbed}");
+            // Idempotent
+            let (twice, n2) = scrub_secrets(&scrubbed);
+            assert_eq!(n2, 0);
+            assert_eq!(twice, scrubbed);
+        }
+
+        // Benign short / schema values must not trigger.
+        for benign in [
+            r#"{"token": "string"}"#,
+            r#"{"type": "password"}"#,
+            r#"{"token": "[DECOY_TRIPWIRE:credentials.json]"}"#,
+            r#"{"token": "[REDACTED:secret_assignment]"}"#,
+        ] {
+            assert!(
+                contains_secret(benign).is_empty(),
+                "false positive on {benign}"
+            );
+        }
+    }
+
+    #[test]
+    fn redacts_pytest_elided_middle_and_tail_secret_fragments() {
+        let pytest_output = "\
+E   AssertionError: aws key: AKIAABCDEFGHIJKLMNOP
+E
+E   assert 'aws key: AKI...FGHIJKLMNOP\\n' == ''
+E
+E     + aws key: AKIAABCDEFGHIJKLMNOP
+FAILED test_notes.py::test_notes_leak - AssertionError: aws key: AKIAABCDEFGH...
+unrelated ellipsis foo...bar should remain intact
+";
+        let (scrubbed, count) = scrub_secrets(pytest_output);
+        assert_eq!(count, 4, "expected 2 full + 1 middle-elided + 1 tail-elided: {scrubbed}");
+        assert!(!scrubbed.contains("AKIAABCDEFGHIJKLMNOP"), "{scrubbed}");
+        assert!(!scrubbed.contains("AKI...FGHIJKLMNOP"), "{scrubbed}");
+        assert!(!scrubbed.contains("AKIAABCDEFGH..."), "{scrubbed}");
+        assert!(scrubbed.contains("foo...bar"), "{scrubbed}");
+
+        // Idempotent
+        let (twice, n2) = scrub_secrets(&scrubbed);
+        assert_eq!(n2, 0);
+        assert_eq!(twice, scrubbed);
     }
 }

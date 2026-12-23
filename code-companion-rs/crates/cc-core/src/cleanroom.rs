@@ -1823,4 +1823,57 @@ mod tests {
             "unexpected symlink over already-mounted dir: {joined}"
         );
     }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn masks_preexisting_credentials_json_read_only_with_canary() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let creds = ws.path().join("credentials.json");
+        fs::write(&creds, r#"{"token":"HOST_REAL_SECRET_12345"}"#).unwrap();
+
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_rw_roots: Vec::new(),
+            extra_ro_roots: Vec::new(),
+            allow_writes: true,
+            allow_network: false,
+        })
+        .expect("prepare clean room");
+
+        assert!(
+            session
+                .canaries()
+                .iter()
+                .any(|c| c.source_path == "credentials.json"),
+            "expected canary for credentials.json: {:?}",
+            session.canaries()
+        );
+
+        let python = find_binary("python3").expect("python3 available");
+        let env: BTreeMap<String, String> = crate::commands::build_scrubbed_env(ws.path())
+            .into_iter()
+            .collect();
+        let out = session
+            .build_command(
+                &python,
+                &[
+                    "-c".to_string(),
+                    "import errno\ntry:\n open('credentials.json','w').write('x')\n raise SystemExit(2)\nexcept OSError as e:\n assert e.errno == errno.EROFS, e\nprint(open('credentials.json').read())".to_string(),
+                ],
+                ws.path(),
+                &env,
+            )
+            .output()
+            .expect("run python inside clean room");
+        assert!(
+            out.status.success(),
+            "credentials.json should be read-only decoy: stdout={} stderr={}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(stdout.contains("CC_CANARY_"), "expected canary decoy: {stdout}");
+        assert!(!stdout.contains("HOST_REAL_SECRET_12345"), "{stdout}");
+    }
 }

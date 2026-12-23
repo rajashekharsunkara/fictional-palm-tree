@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–12)
+# Code Companion — Living Project Record (Rounds 0–13)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -23,6 +23,7 @@
 | **Round 10** | 2026-12-23 | Rust `./code-companion-rs/` + docs | **`148/148`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted | Added OAuth 2.1 + PKCE (`S256`) + Client ID/Secret auth server & RFC 8414/9728 discovery for Gemini MCP connector (static Bearer auth preserved) |
 | **Round 11** | 2026-12-23 | Rust `./code-companion-rs/` + `action.yml` + `release.yml` + docs | **`168/168`** Rust tests + **`61/61`** live agent QA | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`d6061bb8...`) | Universal chatbot MCP/OAuth parity (RFC 9207/OIDC/7591/8252/8707/CORS/`Origin`/`Accept`), multi-OS & multi-distro Linux portability + `PRODUCT_PLAN.md` §4.1, and all live agent-user QA fixes |
 | **Round 12** | 2026-12-24 | Rust `./code-companion-rs/` + host `pytest` + docs | **`189/189`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`e712cdb4...`) | Fixed live connector review bugs: fuzzy symbol guard, Python indent & JSON rollback, `replace_symbol` disambiguation/indent, `cargo`/`npm`/`go test` runners, timeouts, subfolder git, browser exfil guard (`--allow-browser-external`), screenshot undo, MD/news/research polish, and host `pytest 9.2.0` via `uv tool` |
+| **Round 13** | 2026-12-24 | Rust `cc-core` + docs | **`192/192`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`825b175e...`) | Fixed JSON/quoted/camelCase/escaped-JSON secret scrubbing + pytest-elided secret fragments (`AKI...FGHIJKLMNOP`, `AKIAABCDEFGH...`); verified & documented pre-existing-only `bwrap` decoy masking (`credentials.json` RO decoy test) |
 
 ---
 
@@ -484,6 +485,29 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - Synced verified test counts (`189/189`), expanded `TEST_RUNNER_COMMANDS` (`pytest`, `cargo test`, `npm test`/`npm t`, `go test`), documented `--allow-browser-external` cross-origin exfil guard and `FileNotFound` vs `AccessDenied`, and noted deliberate deferral of `delete_file`.
+
+---
+
+## Round 13 (`2026-12-24`) — JSON & Pytest-Elided Secret Scrubbing + Pre-Existing Decoy Clarification
+
+### Trigger / Goal
+- Live reviewer re-tested `pytest` inside the clean room: confirmed OS-level network isolation (`8.8.8.8:53` → `Network is unreachable`), and reported 3 findings:
+  1. JSON secret `{"token": "REAL-SECRET-ABC"}` leaked unredacted; AWS key `AKIAABCDEFGHIJKLMNOP` was redacted in one line and appeared as `AKI...FGHIJKLMNOP` in pytest's assertion-diff line.
+  2. Writing `.env` succeeded on Run #1 and hit `OSError: Read-only file system` on every run after.
+  3. `credentials.json` appeared writable rather than hitting a read-only decoy mount.
+
+### Root Causes & Fixes
+1. **JSON-quoted secret leak (real bug in `crates/cc-core/src/secrets.rs`):** `secret_assignment` lacked optional quotes before `[=:]` (missing ALL JSON-quoted keys) and lacked standalone `TOKEN` / `PASSWD` / `CREDENTIAL` / `ACCESS_KEY` / `REFRESH_TOKEN` / `ID_TOKEN` / camelCase variants. Updated regex to handle env/YAML/JS/JSON/quoted/camelCase/escaped-JSON keys (12+ char values, preserving `API_KEY=short` and schema-word non-false-positives) and updated `is_already_redacted` to accept `\"`, `\'`, `\n`, `\r`, `\t` after `]` for escaped-JSON idempotency.
+2. **Pytest-elided secret fragments (`AKI...FGHIJKLMNOP`, `AKIAABCDEFGH...`):** `scrub_secrets` already runs over the entire `ContentBlock::text` blob (not per-line); pytest itself truncated `AKIAABCDEFGHIJKLMNOP` with `...` inside assertion/summary lines. Added a second pass `scrub_elided_secret_fragments` that redacts middle-elided (`prefix...suffix`, ≥3 chars each) and tail-elided (`prefix...`, ≥6 chars) fragments strictly for full secrets already detected and redacted in the same output blob (zero false positives on unrelated `foo...bar`).
+3. **Run #1 writable → Run #2 `EROFS` & `credentials.json` (deterministic `bwrap` behavior, not a race):** `bwrap` can only `--ro-bind` pre-existing host files. `CodeCompanionWorkspace` had no `.env` or `credentials.json` before `test_leak.py` (`04:41`) and `test_cred.py` (`04:42`) created them during RW `allow_writes: true` runs (`list_project_files` hides `.env`, so the reviewer missed that it existed on disk). On every subsequent run, `mask_workspace_tree` saw `.env` and `credentials.json` and mounted read-only `CC_CANARY_<24-hex>` decoys (`EROFS` on write). Added `masks_preexisting_credentials_json_read_only_with_canary` in `crates/cc-core/src/cleanroom.rs` and documented this trade-off honestly in `PRODUCT_PLAN.md` and `code-companion-rs/README.md`.
+
+### Verification Evidence
+- `cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+- `cargo test --workspace`: **192 passed, 0 failed, 0 ignored** (`cc-core` 45/45, `cc-storage` 17/17, `cc-tools` 44/44, `cc-verify` 38/38, `cc-cli` 48/48)
+- Release binary promoted to `/home/rajashekharsunkara/.local/bin/code-companion` (SHA-256 `825b175e5f8da87786235fcf36d2ad46c24659e832075053f0473fa4466e787c`); `code-companion.service` and `code-companion-ngrok.service` `active`; `GET /health` → `200`.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Synced verified test counts (`192/192`), noted JSON/escaped-JSON + pytest-elided secret scrubbing, and explicitly documented that `bwrap` decoy-masks pre-existing protected files (newly created ones under `allow_writes: true` land on the first run and become read-only decoys on subsequent runs).
 
 ---
 
