@@ -48,6 +48,47 @@ fn resolve_hook_session_id(session_id: Option<String>) -> Option<String> {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn print_linux_bwrap_hints() {
+    if find_binary("bwrap").is_none() {
+        println!("         Install bubblewrap:");
+        println!("           Debian/Ubuntu/Kali: sudo apt-get install -y bubblewrap");
+        println!("           Fedora/RHEL:        sudo dnf install -y bubblewrap");
+        println!("           Arch/Manjaro:       sudo pacman -S --needed bubblewrap");
+        println!("           openSUSE:           sudo zypper install -y bubblewrap");
+        println!("           Alpine:             sudo apk add bubblewrap");
+    }
+
+    let mut printed_sysctl = false;
+    if let Ok(v) = std::fs::read_to_string("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+    {
+        if v.trim() == "1" {
+            println!("         AppArmor restricts unprivileged user namespaces (Ubuntu 24.04+):");
+            println!("           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0");
+            printed_sysctl = true;
+        }
+    }
+    if let Ok(v) = std::fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone") {
+        if v.trim() == "0" {
+            println!("         Unprivileged user namespace cloning is disabled:");
+            println!("           sudo sysctl -w kernel.unprivileged_userns_clone=1");
+            printed_sysctl = true;
+        }
+    }
+    if let Ok(v) = std::fs::read_to_string("/proc/sys/user/max_user_namespaces") {
+        if v.trim() == "0" {
+            println!("         max_user_namespaces is 0:");
+            println!("           sudo sysctl -w user.max_user_namespaces=15000");
+            printed_sysctl = true;
+        }
+    }
+    if !printed_sysctl {
+        println!(
+            "         Check userns sysctls (kernel.apparmor_restrict_unprivileged_userns, kernel.unprivileged_userns_clone, user.max_user_namespaces) or container seccomp policy."
+        );
+    }
+}
+
 pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
     let workspace = resolve_workspace_root(root)?;
     println!("Code Companion Doctor v{}", env!("CARGO_PKG_VERSION"));
@@ -55,11 +96,31 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
     println!();
 
     println!("Toolchain:");
-    for bin in ["git", "ruff", "pytest", "cargo", "node", "python3"] {
+    for bin in ["git", "ruff", "pytest", "cargo", "node"] {
         match find_binary(bin) {
             Some(path) => println!("  [OK]   {bin:<10} {}", path.display()),
             None => println!("  [WARN] {bin:<10} not found in PATH / ~/.local/bin / ~/.cargo/bin"),
         }
+    }
+    if let Some(path) = find_binary("python3") {
+        println!("  [OK]   {:<10} {}", "python3", path.display());
+    } else if let Some(path) = find_binary("python") {
+        println!(
+            "  [OK]   {:<10} {} (fallback for python3)",
+            "python",
+            path.display()
+        );
+    } else if let Some(path) = find_binary("py") {
+        println!(
+            "  [OK]   {:<10} {} (fallback for python3)",
+            "py",
+            path.display()
+        );
+    } else {
+        println!(
+            "  [WARN] {:<10} not found (checked python3, python, py in PATH / ~/.local/bin / ~/.cargo/bin)",
+            "python3"
+        );
     }
     match find_chromium_binary() {
         Some(path) => println!("  [OK]   {:<10} {}", "chromium", path.display()),
@@ -86,13 +147,28 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
             "  [OK]   clean-room bwrap available ({}; private net + decoy masking)",
             session.bwrap_path().display()
         ),
-        Err(e) => println!("  [WARN] clean-room unavailable ({e})"),
+        Err(e) => {
+            println!("  [WARN] clean-room unavailable ({e})");
+            print_linux_bwrap_hints();
+        }
     }
 
     #[cfg(target_os = "linux")]
     match cc_core::landlock_abi_version() {
         Ok(abi) => println!("  [OK]   landlock   kernel ABI v{abi} available"),
         Err(e) => println!("  [WARN] landlock   unavailable ({e})"),
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        println!(
+            "  [WARN] clean-room unavailable on {} (fails closed by default; use Linux or WSL2 for bubblewrap isolation, or pass --unsafe-no-sandbox only if you accept reduced isolation)",
+            std::env::consts::OS
+        );
+        println!(
+            "  [INFO] landlock   Linux-only kernel feature (unavailable on {})",
+            std::env::consts::OS
+        );
     }
 
     match TokenManager::new() {

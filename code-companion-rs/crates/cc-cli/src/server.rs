@@ -22,7 +22,7 @@ use cc_tools::context::{
     search_code, view_file_with_meta,
 };
 use cc_tools::diagnostics::{
-    diagnose_test_failure_with_env, get_diagnostics_with_options, inspect_traceback,
+    diagnose_test_failure_with_options, get_diagnostics_with_sandbox, inspect_traceback,
 };
 use cc_tools::editor::{replace_content, replace_lines, replace_symbol, write_file, UndoHistory};
 use cc_tools::web::{
@@ -424,6 +424,27 @@ impl CodeCompanionServer {
         )
     }
 
+    fn build_fetch_egress_validator(&self, policy: &WorkspacePolicy) -> EgressValidatorFn {
+        let allowed_domains = policy.allowed_domains.clone();
+        let strict_domains = policy.strict_domains;
+        let blocked_ports = self.state.blocked_localhost_ports();
+        let allow_localhost_policy = policy.allow_localhost;
+        Box::new(
+            move |url: &str, headers: &[(String, String)], allow_localhost: bool| {
+                resolve_and_validate_outbound_request(
+                    url,
+                    headers,
+                    allow_localhost || allow_localhost_policy,
+                    &allowed_domains,
+                    strict_domains,
+                    &blocked_ports,
+                )
+                .map(|target| target.resolved_addrs)
+                .map_err(|e| format!("Security Block: {e}"))
+            },
+        )
+    }
+
     fn scrub_output_content(content: Vec<ContentBlock>) -> (Vec<ContentBlock>, usize) {
         let mut total_scrubbed = 0usize;
         let scrubbed_blocks = content
@@ -469,9 +490,15 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
+                if !target.exists() {
+                    return ToolExecutionOutput::err_text(format!(
+                        "Error: Directory '{}' does not exist.",
+                        target.display()
+                    ));
+                }
                 if !target.is_dir() {
                     return ToolExecutionOutput::err_text(format!(
-                        "Error: '{}' is not an existing directory.",
+                        "Error: '{}' is not a directory.",
                         target.display()
                     ));
                 }
@@ -501,11 +528,17 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                ToolExecutionOutput::ok_text(list_project_files(
-                    &root,
-                    &target_dir,
-                    params.max_depth,
-                ))
+                let out = list_project_files(&root, &target_dir, params.max_depth);
+                if out.starts_with("Error:") {
+                    return ToolExecutionOutput::err_text(out);
+                }
+                if !target_dir.is_dir() {
+                    return ToolExecutionOutput::err_text(format!(
+                        "Error: '{}' is not a directory.",
+                        Self::make_display_rel(&root, &target_dir)
+                    ));
+                }
+                ToolExecutionOutput::ok_text(out)
             }
 
             "view_file" => {
@@ -544,8 +577,15 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
+                let out = get_code_outline(&root, &target);
+                if is_security_block_output(&out) {
+                    return ToolExecutionOutput::blocked_text(out);
+                }
+                if out.starts_with("Error:") {
+                    return ToolExecutionOutput::err_text(out);
+                }
                 let content_hash = std::fs::read(&target).ok().map(|b| sha256_hex(&b));
-                let mut result = ToolExecutionOutput::ok_text(get_code_outline(&root, &target));
+                let mut result = ToolExecutionOutput::ok_text(out);
                 if let Some(hash) = content_hash {
                     result.files_read.push(FileReadRecord {
                         path: Self::make_display_rel(&root, &target),
@@ -562,6 +602,11 @@ impl CodeCompanionServer {
                     Ok(p) => p,
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
+                if params.max_results == 0 {
+                    return ToolExecutionOutput::err_text(
+                        "Error: max_results must be at least 1.",
+                    );
+                }
                 let dir_str = params.directory.as_deref().unwrap_or(".");
                 let search_dir = match policy.resolve_safe_path(dir_str, false) {
                     Ok(p) => p,
@@ -569,14 +614,19 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                ToolExecutionOutput::ok_text(search_code(
+                let out = search_code(
                     &root,
                     &search_dir,
                     &params.query,
                     &params.pattern,
                     params.is_regex,
                     params.max_results,
-                ))
+                );
+                if out.starts_with("Error:") || out.starts_with("Search error (") {
+                    ToolExecutionOutput::err_text(out)
+                } else {
+                    ToolExecutionOutput::ok_text(out)
+                }
             }
 
             "find_definition" => {
@@ -591,11 +641,12 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                ToolExecutionOutput::ok_text(find_definition(
-                    &root,
-                    &search_dir,
-                    &params.symbol_name,
-                ))
+                let out = find_definition(&root, &search_dir, &params.symbol_name);
+                if out.starts_with("Error:") {
+                    ToolExecutionOutput::err_text(out)
+                } else {
+                    ToolExecutionOutput::ok_text(out)
+                }
             }
 
             "get_git_diff" => {
@@ -614,7 +665,14 @@ impl CodeCompanionServer {
                     },
                     None => None,
                 };
-                ToolExecutionOutput::ok_text(get_git_diff(&root, target.as_deref(), params.staged))
+                let out = get_git_diff(&root, target.as_deref(), params.staged);
+                if is_security_block_output(&out) {
+                    ToolExecutionOutput::blocked_text(out)
+                } else if out.starts_with("Error ") || out.starts_with("Error:") {
+                    ToolExecutionOutput::err_text(out)
+                } else {
+                    ToolExecutionOutput::ok_text(out)
+                }
             }
 
             "get_workspace_summary" => {
@@ -633,7 +691,27 @@ impl CodeCompanionServer {
                     },
                     None => root.clone(),
                 };
-                ToolExecutionOutput::ok_text(get_workspace_summary(&root, &target_dir))
+                if !target_dir.exists() {
+                    return ToolExecutionOutput::err_text(format!(
+                        "Error: Directory '{}' does not exist.",
+                        target_dir.display()
+                    ));
+                }
+                let mut out = get_workspace_summary(&root, &target_dir);
+                if let Some(status_line) = format_git_status_line(&target_dir, &policy) {
+                    out = out
+                        .lines()
+                        .map(|line| {
+                            if line.starts_with("Git Status: ") {
+                                format!("Git Status: {status_line}")
+                            } else {
+                                line.to_string()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                }
+                ToolExecutionOutput::ok_text(out)
             }
 
             "replace_content" => {
@@ -824,6 +902,12 @@ impl CodeCompanionServer {
 
                     return match handle.checkpoints.restore_single_file(&latest_id, &rel) {
                         Ok(summary) => {
+                            if !summary.restored && !summary.removed {
+                                return ToolExecutionOutput::ok_text(format!(
+                                    "Nothing to undo for '{rel}' (file already matches latest checkpoint {}).",
+                                    summary.checkpoint_id
+                                ));
+                            }
                             let action = if summary.removed {
                                 "removed"
                             } else {
@@ -873,6 +957,12 @@ impl CodeCompanionServer {
 
                 match fallback {
                     Ok(summary) => {
+                        if summary.restored_files.is_empty() && summary.removed_files.is_empty() {
+                            return ToolExecutionOutput::ok_text(format!(
+                                "Nothing to undo (workspace already matches latest checkpoint {} ('{}')).",
+                                summary.checkpoint_id, summary.label
+                            ));
+                        }
                         let backup_note = summary
                             .backup_checkpoint_id
                             .as_deref()
@@ -928,14 +1018,17 @@ impl CodeCompanionServer {
                 };
                 let allow_build_exec = policy.permission_profile.can_run_tests();
                 let scrubbed = build_scrubbed_env(&root);
-                let out = get_diagnostics_with_options(
+                let out = get_diagnostics_with_sandbox(
                     &root,
                     target.as_deref(),
                     allow_build_exec,
                     Some(&scrubbed),
+                    self.state.unsafe_no_sandbox,
                 );
                 if is_security_block_output(&out) {
                     ToolExecutionOutput::blocked_text(out)
+                } else if is_diagnostics_error_output(&out) {
+                    ToolExecutionOutput::err_text(out)
                 } else {
                     ToolExecutionOutput::ok_text(out)
                 }
@@ -965,13 +1058,16 @@ impl CodeCompanionServer {
                     }
                 };
                 let scrubbed = build_scrubbed_env(&root);
-                let out = diagnose_test_failure_with_env(
+                let out = diagnose_test_failure_with_options(
                     &root,
                     target.as_deref(),
                     Some(&scrubbed),
+                    self.state.unsafe_no_sandbox,
                 );
                 if is_security_block_output(&out) {
                     ToolExecutionOutput::blocked_text(out)
+                } else if is_test_runner_crash_output(&out) {
+                    ToolExecutionOutput::err_text(out)
                 } else {
                     ToolExecutionOutput::ok_text(out)
                 }
@@ -985,6 +1081,8 @@ impl CodeCompanionServer {
                 let out = inspect_traceback(&root, &params.traceback_text);
                 if is_security_block_output(&out) {
                     ToolExecutionOutput::blocked_text(out)
+                } else if out.starts_with("Error ") || out.starts_with("Error:") {
+                    ToolExecutionOutput::err_text(out)
                 } else {
                     ToolExecutionOutput::ok_text(out)
                 }
@@ -1003,15 +1101,30 @@ impl CodeCompanionServer {
                     Ok(p) => p,
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
+                let search_type = params.search_type.trim().to_ascii_lowercase();
+                if !matches!(search_type.as_str(), "text" | "news") {
+                    return ToolExecutionOutput::err_text(format!(
+                        "Error: Invalid search_type '{}'. Expected 'text' or 'news'.",
+                        params.search_type
+                    ));
+                }
                 let validator = self.build_egress_validator(&policy);
                 let text = web_search(
                     &params.query,
                     params.max_results,
-                    &params.search_type,
+                    &search_type,
                     Some(validator.as_ref()),
                 )
                 .await;
-                let mut result = ToolExecutionOutput::ok_text(text);
+                let mut result = if text.starts_with("Error searching ") {
+                    if text.contains("Security Block:") {
+                        ToolExecutionOutput::blocked_text(text)
+                    } else {
+                        ToolExecutionOutput::err_text(text)
+                    }
+                } else {
+                    ToolExecutionOutput::ok_text(text)
+                };
                 result.egress_url = Some("https://html.duckduckgo.com/html/".to_string());
                 result
             }
@@ -1033,7 +1146,7 @@ impl CodeCompanionServer {
                     out.egress_url = Some(params.url);
                     return out;
                 }
-                let validator = self.build_egress_validator(&policy);
+                let validator = self.build_fetch_egress_validator(&policy);
                 let text = extract_page_content(
                     &params.url,
                     params.max_chars,
@@ -1041,7 +1154,15 @@ impl CodeCompanionServer {
                     Some(validator.as_ref()),
                 )
                 .await;
-                let mut result = ToolExecutionOutput::ok_text(text);
+                let mut result = if text.starts_with("Error: Security Block:")
+                    || text.starts_with("Security Block:")
+                {
+                    ToolExecutionOutput::blocked_text(text)
+                } else if text.starts_with("Error:") {
+                    ToolExecutionOutput::err_text(text)
+                } else {
+                    ToolExecutionOutput::ok_text(text)
+                };
                 result.egress_url = Some(params.url);
                 result
             }
@@ -1051,11 +1172,18 @@ impl CodeCompanionServer {
                     Ok(p) => p,
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
+                if params.topic.trim().is_empty() {
+                    return ToolExecutionOutput::err_text("Error: Topic cannot be empty.");
+                }
                 let validator = self.build_egress_validator(&policy);
                 let text =
                     run_deep_research(&params.topic, params.max_sources, Some(validator.as_ref()))
                         .await;
-                ToolExecutionOutput::ok_text(text)
+                if text.starts_with("Error:") {
+                    ToolExecutionOutput::err_text(text)
+                } else {
+                    ToolExecutionOutput::ok_text(text)
+                }
             }
 
             "custom_fetch_page" => {
@@ -1063,6 +1191,13 @@ impl CodeCompanionServer {
                     Ok(p) => p,
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
+                let output_format = params.output_format.trim().to_ascii_lowercase();
+                if !matches!(output_format.as_str(), "markdown" | "text" | "raw" | "json") {
+                    return ToolExecutionOutput::err_text(format!(
+                        "Error: Invalid output_format '{}'. Expected 'markdown', 'text', 'raw', or 'json'.",
+                        params.output_format
+                    ));
+                }
                 let parsed_headers = match parse_headers_json(params.headers.as_deref()) {
                     Ok(h) => h,
                     Err(e) => return ToolExecutionOutput::err_text(e),
@@ -1082,7 +1217,7 @@ impl CodeCompanionServer {
                 let validator = self.build_egress_validator(&policy);
                 let opts = FetchOptions {
                     css_selector: params.css_selector,
-                    output_format: params.output_format,
+                    output_format,
                     render_js: params.render_js,
                     headers: parsed_headers,
                     user_agent: params.user_agent,
@@ -1091,7 +1226,17 @@ impl CodeCompanionServer {
                     allow_localhost: policy.allow_localhost,
                 };
                 let text = custom_fetch_page(&params.url, opts, Some(validator.as_ref())).await;
-                let mut result = ToolExecutionOutput::ok_text(text);
+                let mut result = if text.starts_with("Error:")
+                    || text.starts_with("Error fetching '")
+                {
+                    if text.contains("Security Block:") {
+                        ToolExecutionOutput::blocked_text(text)
+                    } else {
+                        ToolExecutionOutput::err_text(text)
+                    }
+                } else {
+                    ToolExecutionOutput::ok_text(text)
+                };
                 result.egress_url = Some(params.url);
                 result
             }
@@ -1224,7 +1369,7 @@ impl CodeCompanionServer {
         target: &Path,
         edit: cc_tools::editor::EditOutcome,
     ) -> ToolExecutionOutput {
-        if edit.blocked_by_syntax {
+        if edit.blocked_by_syntax || (!edit.changed && edit.message.starts_with("Error:")) {
             return ToolExecutionOutput::err_text(edit.message);
         }
         let mut out = ToolExecutionOutput::ok_text(edit.message);
@@ -1321,9 +1466,7 @@ impl CodeCompanionServer {
                     extra_ro_roots.push(venv_path);
                 }
             }
-            if !is_system_ro_path(&trusted_bin) {
-                extra_ro_roots.push(trusted_bin.clone());
-            }
+            cc_core::cleanroom::push_binary_ro_roots(&mut extra_ro_roots, &trusted_bin);
 
             match CleanRoomSession::prepare(CleanRoomOptions {
                 workspace_root: root.clone(),
@@ -1522,10 +1665,85 @@ fn is_security_block_output(text: &str) -> bool {
     })
 }
 
-fn is_system_ro_path(path: &Path) -> bool {
-    ["/usr", "/bin", "/sbin", "/lib", "/lib64"]
-        .iter()
-        .any(|prefix| path.starts_with(prefix))
+fn is_diagnostics_error_output(text: &str) -> bool {
+    text.split("\n\n").any(|section| {
+        section.starts_with("Error:")
+            || section.starts_with("Diagnostic execution error (")
+            || section.starts_with("Diagnostic Notice (ruff, exit code ")
+            || section.starts_with("Diagnostic Notice (ruff exit")
+            || section.starts_with("Cargo check failed (exit")
+    })
+}
+
+fn is_test_runner_crash_output(text: &str) -> bool {
+    text.starts_with("Error:")
+        || text.starts_with("Test diagnosis error (")
+        || text.starts_with("Pytest Failed (Exit code ")
+        || text.starts_with("Cargo Test Failed (Exit code ")
+}
+
+fn format_git_status_line(target_dir: &Path, policy: &WorkspacePolicy) -> Option<String> {
+    if !target_dir.join(".git").exists() {
+        return None;
+    }
+    let git_bin = resolve_trusted_command_binary("git", policy).ok()?;
+    let scrubbed = build_scrubbed_env(&policy.workspace_root);
+
+    let branch_argv = harden_git_argv(&[
+        "git".to_string(),
+        "branch".to_string(),
+        "--show-current".to_string(),
+    ]);
+    let branch_out = std::process::Command::new(&git_bin)
+        .args(&branch_argv[1..])
+        .current_dir(target_dir)
+        .env_clear()
+        .envs(&scrubbed)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let branch_raw = String::from_utf8_lossy(&branch_out.stdout)
+        .trim()
+        .to_string();
+    let branch = if branch_raw.is_empty() {
+        "detached".to_string()
+    } else {
+        branch_raw
+    };
+
+    let status_argv = harden_git_argv(&[
+        "git".to_string(),
+        "status".to_string(),
+        "--porcelain".to_string(),
+    ]);
+    let status_out = std::process::Command::new(&git_bin)
+        .args(&status_argv[1..])
+        .current_dir(target_dir)
+        .env_clear()
+        .envs(&scrubbed)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !status_out.status.success() {
+        return None;
+    }
+    let mut modified = 0usize;
+    let mut untracked = 0usize;
+    for line in String::from_utf8_lossy(&status_out.stdout).lines() {
+        if line.starts_with("?? ") {
+            untracked += 1;
+        } else if !line.trim().is_empty() {
+            modified += 1;
+        }
+    }
+
+    let summary = match (modified, untracked) {
+        (0, 0) => format!("branch '{branch}', clean"),
+        (m, 0) => format!("branch '{branch}', {m} modified file(s)"),
+        (0, u) => format!("branch '{branch}', {u} untracked file(s)"),
+        (m, u) => format!("branch '{branch}', {m} modified file(s), {u} untracked file(s)"),
+    };
+    Some(summary)
 }
 
 fn format_tripwire_block(hits: &[TripwireHit], scrubbed_output: Option<&str>) -> String {
@@ -1642,7 +1860,9 @@ impl ServerHandler for CodeCompanionServer {
             .or_else(current_http_client_id)
             .unwrap_or_else(|| self.client_id.clone());
 
-        let outcome = if !tool_profile.allows_tool(&name) {
+        let outcome = if !ToolProfile::Full.allows_tool(&name) {
+            ToolExecutionOutput::err_text(format!("Unknown tool '{name}'."))
+        } else if !tool_profile.allows_tool(&name) {
             ToolExecutionOutput::blocked_text(format!(
                 "Security Block: Tool '{name}' is not enabled under tool profile '{tool_profile}'."
             ))

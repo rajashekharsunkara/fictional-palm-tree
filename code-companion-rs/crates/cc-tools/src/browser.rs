@@ -186,60 +186,156 @@ pub fn mime_type_for_path(path: &Path) -> &'static str {
     }
 }
 
-/// Discover a Chromium binary from Playwright's cache (`~/.cache/ms-playwright/...`)
-/// or system `PATH` (`chromium`, `chromium-browser`, `google-chrome`).
-///
-/// Uses zero hardcoded usernames.
-pub fn find_chromium_binary() -> Option<PathBuf> {
-    if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
-        let pw_root = home.join(".cache").join("ms-playwright");
-        if pw_root.is_dir() {
-            let mut candidates: Vec<PathBuf> = Vec::new();
-            if let Ok(entries) = fs::read_dir(&pw_root) {
-                for entry in entries.filter_map(|e| e.ok()) {
-                    let dir_path = entry.path();
-                    if !dir_path.is_dir() {
-                        continue;
+fn playwright_cache_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let mut push_unique = |p: PathBuf| {
+        if !roots.contains(&p) {
+            roots.push(p);
+        }
+    };
+    if let Some(pw_env) = env::var_os("PLAYWRIGHT_BROWSERS_PATH")
+        .filter(|v| !v.is_empty() && v.as_os_str() != std::ffi::OsStr::new("0"))
+    {
+        push_unique(PathBuf::from(pw_env));
+    }
+    if let Some(home) = cc_core::home_dir() {
+        push_unique(home.join(".cache").join("ms-playwright"));
+        push_unique(home.join("Library").join("Caches").join("ms-playwright"));
+    }
+    if let Some(local_app_data) = env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        push_unique(PathBuf::from(local_app_data).join("ms-playwright"));
+    }
+    roots
+}
+
+fn find_chromium_in_pw_roots(pw_roots: &[PathBuf]) -> Option<PathBuf> {
+    let mut candidates: Vec<(bool, PathBuf)> = Vec::new();
+    for pw_root in pw_roots {
+        if !pw_root.is_dir() {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(pw_root) else {
+            continue;
+        };
+        for entry in entries.filter_map(|e| e.ok()) {
+            let dir_path = entry.path();
+            if !dir_path.is_dir() {
+                continue;
+            }
+            let dir_name = entry.file_name().to_string_lossy().to_string();
+            if !dir_name.starts_with("chromium") {
+                continue;
+            }
+            let Ok(sub_entries) = fs::read_dir(&dir_path) else {
+                continue;
+            };
+            for sub in sub_entries.filter_map(|e| e.ok()) {
+                let sub_name = sub.file_name().to_string_lossy().to_string();
+                let sub_path = sub.path();
+                if sub_name.starts_with("chrome-linux") {
+                    let bin = sub_path.join("chrome");
+                    if bin.is_file() {
+                        candidates.push((true, bin));
                     }
-                    let dir_name = entry.file_name().to_string_lossy().to_string();
-                    if !dir_name.starts_with("chromium") {
-                        continue;
+                } else if sub_name.starts_with("chrome-headless-shell-linux") {
+                    let bin = sub_path.join("chrome-headless-shell");
+                    if bin.is_file() {
+                        candidates.push((false, bin));
                     }
-                    if let Ok(sub_entries) = fs::read_dir(&dir_path) {
-                        for sub in sub_entries.filter_map(|e| e.ok()) {
-                            let sub_name = sub.file_name().to_string_lossy().to_string();
-                            if sub_name.starts_with("chrome-linux") {
-                                let bin = sub.path().join("chrome");
-                                if bin.is_file() {
-                                    candidates.push(bin);
-                                }
-                            } else if sub_name.starts_with("chrome-headless-shell-linux") {
-                                let bin = sub.path().join("chrome-headless-shell");
-                                if bin.is_file() {
-                                    candidates.push(bin);
-                                }
-                            }
+                } else if sub_name.starts_with("chrome-mac") {
+                    for rel in [
+                        "Chromium.app/Contents/MacOS/Chromium",
+                        "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+                    ] {
+                        let bin = sub_path.join(rel);
+                        if bin.is_file() {
+                            candidates.push((true, bin));
                         }
+                    }
+                } else if sub_name.starts_with("chrome-headless-shell-mac") {
+                    let bin = sub_path.join("chrome-headless-shell");
+                    if bin.is_file() {
+                        candidates.push((false, bin));
+                    }
+                } else if sub_name.starts_with("chrome-win") {
+                    for rel in ["chrome.exe", "chrome-win/chrome.exe"] {
+                        let bin = sub_path.join(rel);
+                        if bin.is_file() {
+                            candidates.push((true, bin));
+                        }
+                    }
+                } else if sub_name.starts_with("chrome-headless-shell-win") {
+                    let bin = sub_path.join("chrome-headless-shell.exe");
+                    if bin.is_file() {
+                        candidates.push((false, bin));
                     }
                 }
             }
-            // Prefer full `chrome` over `chrome-headless-shell`, and newest version folder first.
-            candidates.sort_by(|a, b| {
-                let a_full = a.file_name().and_then(|n| n.to_str()) == Some("chrome");
-                let b_full = b.file_name().and_then(|n| n.to_str()) == Some("chrome");
-                b_full.cmp(&a_full).then_with(|| b.cmp(a))
-            });
-            if let Some(best) = candidates.into_iter().next() {
-                return Some(best);
-            }
         }
     }
+    // Prefer full browser builds over `chrome-headless-shell`, and newest version folder first.
+    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    candidates.into_iter().next().map(|(_, p)| p)
+}
 
-    for name in ["chromium", "chromium-browser", "google-chrome"] {
+/// Discover a Chromium-based browser from Playwright's cache (`PLAYWRIGHT_BROWSERS_PATH`,
+/// Linux `~/.cache/ms-playwright`, macOS `~/Library/Caches/ms-playwright`, Windows
+/// `%LOCALAPPDATA%\ms-playwright`), system `PATH`, or standard OS install locations.
+///
+/// Uses zero hardcoded usernames.
+pub fn find_chromium_binary() -> Option<PathBuf> {
+    let pw_roots = playwright_cache_roots();
+    if let Some(best) = find_chromium_in_pw_roots(&pw_roots) {
+        return Some(best);
+    }
+
+    for name in [
+        "chromium",
+        "chromium-browser",
+        "google-chrome",
+        "google-chrome-stable",
+        "brave-browser",
+        "brave",
+        "microsoft-edge",
+        "msedge",
+    ] {
         if let Some(bin) = find_binary_in_path(name) {
             return Some(bin);
         }
     }
+
+    #[cfg(target_os = "macos")]
+    for abs in [
+        "/opt/homebrew/bin/chromium",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ] {
+        let p = Path::new(abs);
+        if cc_core::is_executable_file(p) {
+            return Some(p.to_path_buf());
+        }
+    }
+
+    #[cfg(windows)]
+    for env_var in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+        if let Some(base) = env::var_os(env_var).filter(|v| !v.is_empty()) {
+            let base_path = PathBuf::from(base);
+            for rel in [
+                r"Google\Chrome\Application\chrome.exe",
+                r"Microsoft\Edge\Application\msedge.exe",
+                r"BraveSoftware\Brave-Browser\Application\brave.exe",
+                r"Chromium\Application\chrome.exe",
+            ] {
+                let candidate = base_path.join(rel);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
     None
 }
 
@@ -574,7 +670,7 @@ pub async fn inspect_browser_page(
             format!("### Browser Inspection (Fallback): `{target}`"),
             format!("- **Mode**: {mode_label} | **Viewport**: {vp_w}x{vp_h}"),
             format!("- **URL**: `{nav_url}`"),
-            "- **Status**: Headless Chromium binary not found (checked `~/.cache/ms-playwright/chromium*/chrome-linux*/chrome`, `chromium`, `chromium-browser`, `google-chrome`).".to_string(),
+            "- **Status**: Headless Chromium binary not found (checked `PLAYWRIGHT_BROWSERS_PATH` / Playwright browser caches for Linux, macOS, and Windows, `PATH` candidates including `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable`, `brave-browser`, `brave`, `microsoft-edge`, `msedge`, and standard OS install paths).".to_string(),
             "- **Hint**: Install Chromium or Playwright browsers to enable live console/DOM/screenshot inspection.".to_string(),
         ];
         if let BrowserTarget::LocalFile { ref path, .. } = resolved {
@@ -858,6 +954,25 @@ struct ConsoleEntry {
     kind: String,
     text: String,
     location: String,
+}
+
+fn filter_console_entries<'a, 'b>(
+    entries: &'a [ConsoleEntry],
+    console_filter: Option<&'b str>,
+) -> (Option<&'b str>, Vec<&'a ConsoleEntry>) {
+    let active = console_filter.map(str::trim).filter(|f| !f.is_empty());
+    let needle = active.map(|f| f.to_ascii_lowercase());
+    let filtered = entries
+        .iter()
+        .filter(|e| match &needle {
+            None => true,
+            Some(f) => {
+                e.text.to_ascii_lowercase().contains(f)
+                    || e.kind.to_ascii_lowercase().contains(f)
+            }
+        })
+        .collect();
+    (active, filtered)
 }
 
 fn url_matches_origin_base(url: &str, base: &str) -> bool {
@@ -1507,22 +1622,26 @@ async fn run_cdp_session(
         lines.push(format!("- **Screenshot Saved**: `{}`", sp.display()));
     }
 
-    let filt = options.console_filter.as_ref().map(|f| f.to_ascii_lowercase());
-    let displayed_logs: Vec<&ConsoleEntry> = cdp
-        .console_entries
-        .iter()
-        .filter(|e| match &filt {
-            None => true,
-            Some(f) => {
-                matches!(e.kind.as_str(), "error" | "warning" | "assert")
-                    || e.text.to_ascii_lowercase().contains(f)
-            }
-        })
-        .collect();
+    let total_captured = cdp.console_entries.len();
+    let (active_filter, displayed_logs) =
+        filter_console_entries(&cdp.console_entries, options.console_filter.as_deref());
 
-    lines.push("\n#### Console Output".to_string());
+    if let Some(raw_filt) = active_filter {
+        lines.push(format!(
+            "\n#### Console Output (filtered by `{raw_filt}`: {}/{total_captured} entries)",
+            displayed_logs.len()
+        ));
+    } else {
+        lines.push("\n#### Console Output".to_string());
+    }
     if displayed_logs.is_empty() {
-        lines.push("*(No console messages captured)*".to_string());
+        if let Some(raw_filt) = active_filter {
+            lines.push(format!(
+                "*(No console messages matched filter `{raw_filt}` out of {total_captured} captured)*"
+            ));
+        } else {
+            lines.push("*(No console messages captured)*".to_string());
+        }
     } else {
         for e in displayed_logs {
             let loc = if e.location.is_empty() {
@@ -1798,5 +1917,87 @@ mod tests {
             assert!(!res2.report.contains("OUTSIDE_CANARY_SECRET"), "{}", res2.report);
             assert!(res2.report.contains("fetch-blocked"), "{}", res2.report);
         }
+    }
+
+    #[test]
+    fn console_filter_filters_errors_and_warnings_strictly() {
+        let entries = vec![
+            ConsoleEntry {
+                ms: 10,
+                kind: "warning".to_string(),
+                text: "QA_BOOT_WARN".to_string(),
+                location: "index.html:1".to_string(),
+            },
+            ConsoleEntry {
+                ms: 20,
+                kind: "error".to_string(),
+                text: "QA_CLICK_ERROR".to_string(),
+                location: "index.html:2".to_string(),
+            },
+            ConsoleEntry {
+                ms: 30,
+                kind: "log".to_string(),
+                text: "ordinary log".to_string(),
+                location: String::new(),
+            },
+        ];
+
+        let (active, filtered) = filter_console_entries(&entries, Some("QA_CLICK"));
+        assert_eq!(active, Some("QA_CLICK"));
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].text, "QA_CLICK_ERROR");
+
+        // Case-insensitive match on kind works too.
+        let (_, warnings) = filter_console_entries(&entries, Some("warn"));
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].text, "QA_BOOT_WARN");
+
+        // Empty/whitespace filter returns all entries.
+        let (active_empty, all) = filter_console_entries(&entries, Some("   "));
+        assert_eq!(active_empty, None);
+        assert_eq!(all.len(), 3);
+    }
+
+    #[test]
+    fn playwright_discovery_scans_linux_mac_and_windows_layouts() {
+        let dir = tempdir().unwrap();
+
+        // Linux headless shell only -> found.
+        let linux_hs = dir
+            .path()
+            .join("pw_linux/chromium_headless_shell-1100/chrome-headless-shell-linux64/chrome-headless-shell");
+        fs::create_dir_all(linux_hs.parent().unwrap()).unwrap();
+        fs::write(&linux_hs, "").unwrap();
+        assert_eq!(
+            find_chromium_in_pw_roots(&[dir.path().join("pw_linux")]),
+            Some(linux_hs.clone())
+        );
+
+        // macOS Chromium.app preferred over headless shell.
+        let mac_hs = dir
+            .path()
+            .join("pw_mac/chromium_headless_shell-1100/chrome-headless-shell-mac-arm64/chrome-headless-shell");
+        let mac_full = dir
+            .path()
+            .join("pw_mac/chromium-1099/chrome-mac/Chromium.app/Contents/MacOS/Chromium");
+        fs::create_dir_all(mac_hs.parent().unwrap()).unwrap();
+        fs::create_dir_all(mac_full.parent().unwrap()).unwrap();
+        fs::write(&mac_hs, "").unwrap();
+        fs::write(&mac_full, "").unwrap();
+        assert_eq!(
+            find_chromium_in_pw_roots(&[dir.path().join("pw_mac")]),
+            Some(mac_full)
+        );
+
+        // Windows chrome-win64/chrome.exe.
+        let win_full = dir
+            .path()
+            .join("pw_win/chromium-1200/chrome-win64/chrome.exe");
+        fs::create_dir_all(win_full.parent().unwrap()).unwrap();
+        fs::write(&win_full, "").unwrap();
+        assert_eq!(
+            find_chromium_in_pw_roots(&[dir.path().join("pw_win")]),
+            Some(win_full)
+        );
     }
 }

@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–10)
+# Code Companion — Living Project Record (Rounds 0–11)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -21,6 +21,7 @@
 | **Round 8** | 2026-12-22 | Rust `./code-companion-rs/` + `action.yml` + docs | **`139/139`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Closed Round 2 security review's 2 new gaps: fail-closed `bwrap` clean room (private network + decoy secret masking + exfiltration tripwire) and `run-tests: auto` Action default with prominent PR banners |
 | **Round 9** | 2026-12-23 | Rust `./code-companion-rs/` | **`140/140`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted | Persisted `switch_workspace`/undo per HTTP token `client_id` for stateless `claude.ai` reconnects, validated `cwd.is_dir()`, masked protected files inside `--allow-root` |
 | **Round 10** | 2026-12-23 | Rust `./code-companion-rs/` + docs | **`148/148`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted | Added OAuth 2.1 + PKCE (`S256`) + Client ID/Secret auth server & RFC 8414/9728 discovery for Gemini MCP connector (static Bearer auth preserved) |
+| **Round 11** | 2026-12-23 | Rust `./code-companion-rs/` + `action.yml` + `release.yml` + docs | **`168/168`** Rust tests + **`61/61`** live agent QA | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`d6061bb8...`) | Universal chatbot MCP/OAuth parity (RFC 9207/OIDC/7591/8252/8707/CORS/`Origin`/`Accept`), multi-OS & multi-distro Linux portability + `PRODUCT_PLAN.md` §4.1, and all live agent-user QA fixes |
 
 ---
 
@@ -411,6 +412,42 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - None — plan unchanged (connector authentication enhancement).
+
+---
+
+## Round 11 (`2026-12-23`) — Universal Chatbot MCP/OAuth Parity, Multi-OS/Multi-Distro Plan & Live Agent-User QA Fixes (Board `#83`–`#112`)
+
+### Trigger / Goal
+- Prepare `code-companion` to work cleanly with all well-known chatbots' custom MCP/connector/plugin specs (ChatGPT, Claude Web/Desktop/Code, Gemini Enterprise/Spark/CLI, Grok, Perplexity, Copilot Studio, Mistral Le Chat, Cursor/Windsurf/Zed/VS Code), plan full cross-OS & multi-Linux-distro support (Ubuntu, Debian, Fedora, RHEL/Rocky/Alma, Kali, Arch, openSUSE, Alpine/musl, NixOS, macOS, Windows), and dogfood all 24 MCP tools live as an agent user to uncover and fix real bugs before user testing.
+
+### Options & Decisions
+- **Swarm execution (strictly disjoint file ownership):** Parallel research/QA (`chatbot-docs` `#89`, `linux-os` `#87`, `mcp-tester` `#88`), followed by 4 non-overlapping builders (`oauth-mcp` `#98`, `core-os` `#95`/`#96`, `server-tools` `#97`/`#101`, `docs-ci` `#94`), gate verification (`verifier-r11` `#111`), and targeted live agent-user re-verification (`mcp-tester` `#112` — **61/61** passing).
+- **Dynamic Client Registration (`POST /oauth/register`) security posture:** Enabled by default (`--no-dcr` opt-out) with public PKCE (`token_endpoint_auth_method: "none"`, `require_pkce = true` mandatory), 64-client DCR cap (evicting oldest revoked / 0-active-refresh-token DCR clients only), `16 KiB` body cap, and mandatory static `cc_...` owner consent + double-submit CSRF cookie on `/oauth/authorize`.
+- **Origin / CORS security posture:** Server-to-server connectors omit `Origin` and always work; browser `Origin` headers on `/mcp` must match loopback, `--public-url`, forwarded `public_base_url`, or explicit `--allow-origin` (unknown `Origin` → `403`, including under `--unsafe-no-auth`); `OPTIONS` preflight handled before auth (`204`, `*` only on public `/.well-known/*`).
+- **Keep scope honest (do NOT overbuild):** Documented CIMD (`client_id_metadata_document_supported`), ChatGPT Deep Research `search`/`fetch` + `structuredContent`, concurrent refresh grace window, custom URI schemes (`cursor://`/`vscode://`), and free-`ngrok` interstitial (`ERR_NGROK_6024`, recommending Cloudflare Tunnel / paid ngrok / Tailscale Funnel) honestly rather than adding brittle shims.
+- **Git identity without unmasking `.git/config`:** Parsed only sanitized `[user]` `name`/`email` in-process (refusing symlinks, 64 KiB cap, rejecting control chars and `contains_secret` hits) into `GIT_{AUTHOR,COMMITTER}_{NAME,EMAIL}`.
+- **Minimal tool profile safety:** Added `undo_last_edit` to `MINIMAL_TOOLS` (`10 -> 11`) so agents with `replace_content` can always undo.
+
+### Code / Doc Changes
+- **OAuth / HTTP / `doctor` (`oauth-mcp`):** `cc-core/src/{oauth.rs,tokens.rs,lib.rs}`, `cc-cli/src/{oauth.rs,http.rs,cli.rs,commands.rs,main.rs}`, `cc-cli/tests/round10_oauth_tests.rs` — RFC 9207 `iss`, `/.well-known/openid-configuration` (+ `/mcp`), RFC 7591 `POST /oauth/register` (`--no-dcr`), RFC 8252 §7.3 loopback port-agnostic matching, RFC 8707 optional `resource` validation & token binding, `--public-url` added to `allowed_hosts`, `OPTIONS`/CORS + `Origin` DNS-rebinding `403` + `--allow-origin`, `Accept` normalization on `POST /mcp`, `WWW-Authenticate` `scope="mcp"` + conditional `error="invalid_token"`, Unix `SIGTERM` shutdown, and multi-distro `doctor` hints (`apt`/`dnf`/`pacman`/`zypper`/`apk`, sysctls, `python`/`py`).
+- **Clean room / Diagnostics / Secrets / Cross-OS (`core-os`):** `cc-core/src/{commands.rs,cleanroom.rs,secrets.rs}`, `cc-tools/Cargo.toml`, `cc-tools/src/{protect.rs,editor.rs,diagnostics.rs,browser.rs}`, `cc-verify/src/{lib.rs,checks.rs}` — `ruff --no-cache` + clean exit formatting, `get_diagnostics_with_sandbox` & `diagnose_test_failure_with_options` honoring `allow_unsandboxed`, `PYTHONUSERBASE` preservation, safe `[user]` git identity, dynamic `gcc`/`clang` + `*_UNKNOWN_LINUX_MUSL_LINKER` cfg arms, NixOS `/nix/store` + `is_system_ro_path` + `push_binary_ro_roots` + `--symlink` for non-system symlinks (preserving `~/.cargo/bin/cargo -> rustup`), `is_already_redacted` fix for `[DECOY_TRIPWIRE:.env]` double-bracket typo, `libc` scoped to Unix in `cc-tools/Cargo.toml`, deduplicated `build_minimal_safe_env`/`find_binary_in_path`/`resolve_config_dir`, strict `console_filter`, and cross-OS Chromium/Chrome/Brave/Edge discovery.
+- **MCP Server / Schemas / QA Tests (`server-tools`):** `cc-core/src/{policy.rs,error.rs}`, `cc-core/tests/security_tests.rs`, `cc-cli/src/{server.rs,tools.rs}`, `cc-cli/tests/{integration_tests.rs,round11_qa_fixes.rs}` — `fetch_web_page` honors `--allow-localhost` + `isError: true`, consistent `isError: true` across all tool failures/runner crashes, clear `Unknown tool '...'` error, strict `search_type`/`output_format`/`max_results >= 1` validation, separated `untracked` vs `modified` git summary, `switch_workspace` nonexistent-path message inside allowed roots, `undo_last_edit` in `MINIMAL_TOOLS` (`11`) + double-undo `Nothing to undo`, `--allow-interpreters` wording, recursive `normalize_tool_schema` (zero `$schema`/nullable unions/`anyOf`/`oneOf`/`format: uint*`; `enum` + `minimum: 1`), `inspect_browser_page` `readOnlyHint: false`, and new `round11_qa_fixes.rs` (6 E2E tests).
+- **CI & Docs (`docs-ci`):** `code-companion-rs/action.yml` (multi-distro `apt-get`/`dnf`/`pacman`/`zypper`/`apk` + safe sysctl checks, zero `${{ ... }}` in `run:`), `code-companion-rs/.github/workflows/release.yml` (static Linux `musl`, macOS, Windows + `SHA256SUMS.txt`), `PRODUCT_PLAN.md`, and `code-companion-rs/README.md`.
+
+### Bugs Found & Fixed
+- All High/Medium/Low/UX bugs discovered in `#88` (`get_diagnostics` RO `.ruff_cache` + `"exit exit"`, `diagnose_test_failure` `PYTHONUSERBASE` + `--unsafe-no-sandbox`, `fetch_web_page` ignoring `--allow-localhost`, `inspect_browser_page` ignoring `console_filter`, missing `OPTIONS`/CORS & `Origin` `403`, missing OIDC/DCR/`iss`/`resource`/`Accept` handling, non-portable tool schemas, `git commit` identity inside sandbox, inconsistent `isError`, unknown-tool error wording, `[REDACTED:...]]` double bracket, silent invalid `output_format`/`search_type`/`max_results=0`, `get_workspace_summary` untracked count, `switch_workspace` error, `minimal` missing `undo_last_edit`, `allow_interpreters=true` hint, double-undo restore message) plus 3 build/test fixes caught by `verifier-r11` (`protect.rs` `use std::fs`, `cleanroom.rs` `~/.cargo/bin/cargo -> rustup` multi-call symlink `--symlink` + `TEST_ENV_LOCK` race guard, `round11_qa_fixes.rs` host Python 3.15/3.14 `pytest` probe).
+
+### Verification Evidence
+- `cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+- `cargo test --workspace`: **168 passed, 0 failed, 0 ignored** (`cc-core` 41/41, `cc-storage` 17/17, `cc-tools` 32/32, `cc-verify` 38/38, `cc-cli` 40/40)
+- Release binary rebuilt and promoted to `/home/rajashekharsunkara/.local/bin/code-companion` (SHA-256 `d6061bb88e072b09023f8d95cc291c004d0be2aecfd57136183d0595e5d33acd`); `code-companion.service` and `code-companion-ngrok.service` `active`.
+- Live smoke checks on `127.0.0.1:8080` and `https://gangway-nacho-vineyard.ngrok-free.dev`: `/health`, `oauth-authorization-server`, `openid-configuration`, `oauth-protected-resource{/mcp}` all `200`; `OPTIONS /mcp` `204`; unknown `Origin` `403`; unauth `POST /mcp` `401` with `scope="mcp"`; `doctor` all `[OK]`.
+- Live agent-user re-verification (`mcp-tester` `#112`): **61/61 checks passing** against the promoted binary.
+- Notable local-machine caveat: host `/usr/bin/python` is **3.15.2** while `~/.local/lib/` contains **python3.14/**, so `~/.local/bin/pytest --version` fails even outside the sandbox (`diagnose_test_failure` now properly returns `isError: true`).
+- Minor non-blocking note from `#112`: submitting a mismatched RFC 8707 `resource` on `POST /oauth/token` consumes the single-use authorization code (conservative anti-replay).
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Added `### 4.1 OS & Linux Distro Support Matrix`, clarified `bwrap` clean room vs Landlock primitive throughout, expanded Section 5 item 1 & added `#### Chatbot Connector Compatibility Notes (Round 11)`, split Section 7 step 2 into `2(a)` (Linux Tier 1+2) and `2(b)` (macOS/Windows), added Open Decision #6 (Windows native vs WSL2), updated `minimal` tool count to `11`, and synced verified test counts to `168/168`.
 
 ---
 

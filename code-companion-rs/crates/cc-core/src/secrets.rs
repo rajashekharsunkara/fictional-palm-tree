@@ -112,9 +112,19 @@ fn secret_rules() -> &'static [SecretRule] {
     })
 }
 
-/// Returns `true` if a matched assignment value is already a redaction marker.
-fn is_already_redacted(val: &str) -> bool {
-    val.starts_with("[REDACTED:")
+/// Returns `true` if a matched assignment value is already a redaction or decoy-tripwire marker.
+fn is_already_redacted(text: &str, val_start: usize, val_end: usize) -> bool {
+    let val = &text[val_start..val_end];
+    if !val.starts_with("[REDACTED:") && !val.starts_with("[DECOY_TRIPWIRE:") {
+        return false;
+    }
+    if text.as_bytes().get(val_end) != Some(&b']') {
+        return false;
+    }
+    matches!(
+        text.as_bytes().get(val_end + 1),
+        None | Some(b' ' | b'\t' | b'\r' | b'\n' | b'"' | b'\'' | b',' | b';' | b'}' | b']' | b')')
+    )
 }
 
 /// Scans `text` for known secret patterns and returns deduplicated kind names in first-seen order.
@@ -124,7 +134,7 @@ pub fn contains_secret(text: &str) -> Vec<String> {
         let matched = if let Some(group) = rule.redact_group {
             rule.regex.captures_iter(text).any(|caps| {
                 caps.get(group)
-                    .map(|m| !is_already_redacted(m.as_str()))
+                    .map(|m| !is_already_redacted(text, m.start(), m.end()))
                     .unwrap_or(false)
             })
         } else {
@@ -157,7 +167,7 @@ pub fn scrub_secrets(text: &str) -> (String, usize) {
                 let Some(val_match) = caps.get(group) else {
                     continue;
                 };
-                if is_already_redacted(val_match.as_str()) {
+                if is_already_redacted(&current, val_match.start(), val_match.end()) {
                     continue;
                 }
                 out.push_str(&current[last_end..val_match.start()]);
@@ -192,4 +202,42 @@ pub fn scrub_secrets(text: &str) -> (String, usize) {
     }
 
     (current, total_count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_decoy_tripwire_and_redacted_markers_without_double_brackets() {
+        for sample in [
+            "FAKE_QA_SECRET=[DECOY_TRIPWIRE:.env]",
+            "FAKE_QA_SECRET=[DECOY_TRIPWIRE:.env]\nNEXT=ok",
+            "{\"MY_API_KEY\": \"[DECOY_TRIPWIRE:.env]\"}",
+            "API_KEY=[REDACTED:secret_assignment]",
+        ] {
+            assert!(
+                contains_secret(sample).is_empty(),
+                "marker must not trigger contains_secret: {sample}"
+            );
+            let (scrubbed, count) = scrub_secrets(sample);
+            assert_eq!(count, 0, "marker must not be double-redacted: {sample}");
+            assert_eq!(scrubbed, sample);
+            assert!(!scrubbed.contains("]]"), "unexpected double bracket: {scrubbed}");
+        }
+
+        // Forged marker prefix followed immediately by real secret text MUST NOT be treated as redacted.
+        let forged = "API_KEY=[DECOY_TRIPWIRE:.env]REAL_SECRET_VALUE_999";
+        assert_eq!(contains_secret(forged), vec!["secret_assignment"]);
+        let (scrubbed, count) = scrub_secrets(forged);
+        assert_eq!(count, 1);
+        assert!(scrubbed.contains("[REDACTED:secret_assignment]"));
+
+        // Unclosed decoy marker MUST still be redacted.
+        let unclosed = "API_KEY=[DECOY_TRIPWIRE:.env";
+        assert_eq!(contains_secret(unclosed), vec!["secret_assignment"]);
+        let (scrubbed_unclosed, count_unclosed) = scrub_secrets(unclosed);
+        assert_eq!(count_unclosed, 1);
+        assert_eq!(scrubbed_unclosed, "API_KEY=[REDACTED:secret_assignment]");
+    }
 }

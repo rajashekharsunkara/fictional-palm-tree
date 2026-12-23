@@ -925,9 +925,15 @@ fn collect_extra_ro_roots(
     if let Some(venv) = std::env::var_os("VIRTUAL_ENV").filter(|v| !v.is_empty()) {
         push_if_exists(PathBuf::from(venv));
     }
+    if let Some(conda) = std::env::var_os("CONDA_PREFIX").filter(|v| !v.is_empty()) {
+        push_if_exists(PathBuf::from(conda));
+    }
     if let Some(env) = effective_env {
         if let Some(venv) = env.get("VIRTUAL_ENV").filter(|v| !v.is_empty()) {
             push_if_exists(PathBuf::from(venv));
+        }
+        if let Some(conda) = env.get("CONDA_PREFIX").filter(|v| !v.is_empty()) {
+            push_if_exists(PathBuf::from(conda));
         }
     }
     roots
@@ -1059,6 +1065,7 @@ fn run_sandboxed_tool(
     let _ = fs::create_dir_all(sandbox_root.join(".code-companion").join("sandbox_home"));
 
     let mut all_ro_roots = collect_extra_ro_roots(policy_root, Some(&env));
+    cc_core::cleanroom::push_binary_ro_roots(&mut all_ro_roots, &bin);
     for r in extra_ro_roots {
         if r.exists() && !all_ro_roots.contains(r) {
             all_ro_roots.push(r.clone());

@@ -7,7 +7,7 @@ mod tools;
 
 use std::sync::Arc;
 
-use cc_core::{validate_public_url, OAuthClientManager, TokenManager};
+use cc_core::{normalize_origin, validate_public_url, OAuthClientManager, TokenManager};
 use clap::Parser;
 use rmcp::ServiceExt;
 
@@ -58,6 +58,12 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
                 Some(ref raw) => Some(validate_public_url(raw)?),
                 None => None,
             };
+            let allow_origins = args
+                .allow_origins
+                .iter()
+                .map(|raw| normalize_origin(raw))
+                .collect::<Result<Vec<_>, _>>()?;
+            let enable_dcr = !args.no_dcr;
             if args.unsafe_no_auth {
                 tracing::warn!(
                     "--unsafe-no-auth is enabled; HTTP MCP endpoints accept unauthenticated requests!"
@@ -74,6 +80,7 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
                     public_url: public_url.clone(),
                     local_host: args.host.clone(),
                     local_port: args.port,
+                    enable_dcr,
                 },
             ));
             run_http_server(
@@ -84,6 +91,8 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
                 args.unsafe_no_auth,
                 Some(oauth_service),
                 public_url,
+                enable_dcr,
+                allow_origins,
             )
             .await?;
         }

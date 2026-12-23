@@ -1,10 +1,16 @@
-//! Minimal, hardened OAuth 2.1 + PKCE (`S256`) + Client ID/Secret authorization server
-//! endpoints for MCP clients that require OAuth (e.g. Gemini custom MCP connectors).
+//! Minimal, hardened OAuth 2.1 + PKCE (`S256`) + Client ID/Secret & RFC 7591 DCR authorization
+//! server endpoints for MCP clients that require OAuth (e.g. Gemini, ChatGPT, Claude, Grok).
 //!
 //! Security properties:
-//! - Confidential clients only (`cco_` ID + SHA-256 hashed `ccs_` secret).
-//! - Exact-match allowlisted `redirect_uri` (never open-redirected).
-//! - PKCE `S256` required by default (configurable per client via `--allow-no-pkce`).
+//! - Static confidential clients (`cco_` ID + SHA-256 hashed `ccs_` secret) and optional
+//!   RFC 7591 DCR clients (`client_secret_post`, `client_secret_basic`, or public PKCE `"none"`),
+//!   capped at 64 DCR clients (evicting oldest idle DCR clients first; never static clients).
+//! - Allowlisted `redirect_uri` (exact match for all `https://`; RFC 8252 §7.3 port-agnostic
+//!   match for `http://` loopback on `/oauth/authorize`, exact match on `/oauth/token`).
+//! - PKCE `S256` required by default (mandatory for all DCR clients; static clients may opt out
+//!   via `--allow-no-pkce`).
+//! - RFC 9207 `iss` returned on all `/oauth/authorize` redirects (success & error).
+//! - RFC 8707 `resource` validated & bound when supplied (omission permitted for Copilot Studio).
 //! - Owner consent page NEVER auto-approves; requires a valid active *static* `cc_...` token
 //!   (OAuth access tokens cannot approve new OAuth clients) plus double-submit CSRF cookie.
 //! - Authorization codes are single-use, SHA-256 hashed in memory, and expire in 60 seconds.
@@ -24,9 +30,11 @@ use base64::engine::general_purpose::{STANDARD as BASE64_STANDARD, URL_SAFE_NO_P
 use base64::Engine;
 use cc_core::{
     append_query_params, constant_time_eq, parse_form_urlencoded, percent_decode_strict,
-    random_hex, sha256_bytes, sha256_hex, OAuthClientInfo, OAuthClientManager, TokenManager,
+    random_hex, redirect_uri_matches, sha256_bytes, sha256_hex, validate_redirect_uri,
+    validate_resource_param, OAuthClientInfo, OAuthClientManager, RefreshRotation, TokenManager,
 };
-use serde_json::json;
+use serde::Deserialize;
+use serde_json::{json, Value};
 use tokio::sync::Mutex;
 
 const ACCESS_TOKEN_TTL_SECS: i64 = 3600;
@@ -36,6 +44,7 @@ const CSRF_TTL_SECS: u64 = 600;
 const MAX_AUTH_CODES: usize = 128;
 const MAX_CSRF_TOKENS: usize = 256;
 const MAX_FORM_BODY_BYTES: usize = 16 * 1024;
+const MAX_DCR_REQUEST_URIS: usize = 16;
 const INVALID_OWNER_DELAY_MS: u64 = 250;
 const DEFAULT_SCOPE: &str = "mcp";
 const CSRF_COOKIE_NAME: &str = "cc_oauth_csrf";
@@ -50,6 +59,8 @@ pub struct OAuthConfig {
     pub local_host: String,
     /// Local bind port fallback.
     pub local_port: u16,
+    /// Whether RFC 7591 Dynamic Client Registration (`POST /oauth/register`) is enabled.
+    pub enable_dcr: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +69,7 @@ struct AuthCodeRecord {
     redirect_uri: String,
     code_challenge: Option<String>,
     scope: String,
+    resource: Option<String>,
     expires_at: Instant,
 }
 
@@ -69,6 +81,7 @@ struct CsrfRecord {
     state: Option<String>,
     code_challenge: Option<String>,
     scope: String,
+    resource: Option<String>,
     expires_at: Instant,
 }
 
@@ -128,7 +141,8 @@ impl OAuthService {
     }
 
     pub fn router(self: Arc<Self>) -> Router {
-        Router::new()
+        let enable_dcr = self.config.enable_dcr;
+        let router = Router::new()
             .route(
                 "/.well-known/oauth-protected-resource",
                 get(protected_resource_metadata),
@@ -142,12 +156,25 @@ impl OAuthService {
                 get(authorization_server_metadata),
             )
             .route(
+                "/.well-known/openid-configuration",
+                get(authorization_server_metadata),
+            )
+            .route(
+                "/.well-known/openid-configuration/mcp",
+                get(authorization_server_metadata),
+            )
+            .route(
                 "/oauth/authorize",
                 get(authorize_get).post(authorize_post),
             )
             .route("/oauth/token", post(token_post))
-            .route("/oauth/revoke", post(revoke_post))
-            .with_state(self)
+            .route("/oauth/revoke", post(revoke_post));
+        let router = if enable_dcr {
+            router.route("/oauth/register", post(register_post))
+        } else {
+            router
+        };
+        router.with_state(self)
     }
 }
 
@@ -219,10 +246,19 @@ pub fn public_base_url(headers: &HeaderMap, cfg: &OAuthConfig) -> String {
 }
 
 /// Builds the RFC 9728 `WWW-Authenticate` header for `401 /mcp` responses.
-pub fn www_authenticate_header(headers: &HeaderMap, cfg: &OAuthConfig) -> HeaderValue {
+pub fn www_authenticate_header(
+    headers: &HeaderMap,
+    cfg: &OAuthConfig,
+    invalid_token: bool,
+) -> HeaderValue {
     let base = public_base_url(headers, cfg);
+    let error_attr = if invalid_token {
+        ", error=\"invalid_token\""
+    } else {
+        ""
+    };
     let value = format!(
-        "Bearer realm=\"code-companion\", resource_metadata=\"{base}/.well-known/oauth-protected-resource\""
+        "Bearer realm=\"code-companion\", resource_metadata=\"{base}/.well-known/oauth-protected-resource\", scope=\"{DEFAULT_SCOPE}\"{error_attr}"
     );
     HeaderValue::from_str(&value)
         .unwrap_or_else(|_| HeaderValue::from_static("Bearer realm=\"code-companion\""))
@@ -384,8 +420,13 @@ fn redirect_with_error(
     error: &str,
     description: &str,
     state: Option<&str>,
+    issuer: &str,
 ) -> Response {
-    let mut params = vec![("error", error), ("error_description", description)];
+    let mut params = vec![
+        ("error", error),
+        ("error_description", description),
+        ("iss", issuer),
+    ];
     if let Some(s) = state {
         params.push(("state", s));
     }
@@ -416,20 +457,150 @@ async fn authorization_server_metadata(
     headers: HeaderMap,
 ) -> Response {
     let base = public_base_url(&headers, &oauth.config);
-    no_store_json(
-        StatusCode::OK,
-        json!({
-            "issuer": base,
-            "authorization_endpoint": format!("{base}/oauth/authorize"),
-            "token_endpoint": format!("{base}/oauth/token"),
-            "revocation_endpoint": format!("{base}/oauth/revoke"),
-            "response_types_supported": ["code"],
-            "grant_types_supported": ["authorization_code", "refresh_token"],
-            "code_challenge_methods_supported": ["S256"],
-            "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
-            "scopes_supported": [DEFAULT_SCOPE],
-        }),
-    )
+    let mut body = json!({
+        "issuer": base,
+        "authorization_endpoint": format!("{base}/oauth/authorize"),
+        "token_endpoint": format!("{base}/oauth/token"),
+        "revocation_endpoint": format!("{base}/oauth/revoke"),
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "code_challenge_methods_supported": ["S256"],
+        "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic", "none"],
+        "authorization_response_iss_parameter_supported": true,
+        "scopes_supported": [DEFAULT_SCOPE],
+    });
+    if oauth.config.enable_dcr {
+        body["registration_endpoint"] = Value::String(format!("{base}/oauth/register"));
+    }
+    no_store_json(StatusCode::OK, body)
+}
+
+#[derive(Debug, Deserialize)]
+struct RegisterRequest {
+    #[serde(default)]
+    redirect_uris: Vec<String>,
+    #[serde(default)]
+    client_name: Option<String>,
+    #[serde(default)]
+    token_endpoint_auth_method: Option<String>,
+    #[serde(default)]
+    grant_types: Option<Vec<String>>,
+    #[serde(default)]
+    response_types: Option<Vec<String>>,
+}
+
+async fn register_post(State(oauth): State<Arc<OAuthService>>, body: Bytes) -> Response {
+    if body.len() > MAX_FORM_BODY_BYTES {
+        return oauth_error_json(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "invalid_request",
+            "Request body too large.",
+        );
+    }
+    let req: RegisterRequest = match serde_json::from_slice(&body) {
+        Ok(parsed) => parsed,
+        Err(_) => {
+            return oauth_error_json(
+                StatusCode::BAD_REQUEST,
+                "invalid_client_metadata",
+                "Invalid JSON client registration payload.",
+            );
+        }
+    };
+
+    if req.redirect_uris.is_empty() || req.redirect_uris.len() > MAX_DCR_REQUEST_URIS {
+        return oauth_error_json(
+            StatusCode::BAD_REQUEST,
+            "invalid_redirect_uri",
+            "Provide between 1 and 16 redirect_uris.",
+        );
+    }
+    for uri in &req.redirect_uris {
+        if let Err(e) = validate_redirect_uri(uri) {
+            return oauth_error_json(
+                StatusCode::BAD_REQUEST,
+                "invalid_redirect_uri",
+                &e.to_string(),
+            );
+        }
+    }
+
+    let auth_method = req
+        .token_endpoint_auth_method
+        .as_deref()
+        .unwrap_or("client_secret_basic");
+    if !matches!(
+        auth_method,
+        "none" | "client_secret_post" | "client_secret_basic"
+    ) {
+        return oauth_error_json(
+            StatusCode::BAD_REQUEST,
+            "invalid_client_metadata",
+            "token_endpoint_auth_method must be 'none', 'client_secret_post', or 'client_secret_basic'.",
+        );
+    }
+
+    if let Some(ref grant_types) = req.grant_types {
+        if grant_types.is_empty()
+            || !grant_types.iter().any(|g| g == "authorization_code")
+            || grant_types
+                .iter()
+                .any(|g| !matches!(g.as_str(), "authorization_code" | "refresh_token"))
+        {
+            return oauth_error_json(
+                StatusCode::BAD_REQUEST,
+                "invalid_client_metadata",
+                "Only authorization_code and refresh_token grant_types are supported.",
+            );
+        }
+    }
+
+    if let Some(ref response_types) = req.response_types {
+        if response_types.is_empty() || response_types.iter().any(|r| r != "code") {
+            return oauth_error_json(
+                StatusCode::BAD_REQUEST,
+                "invalid_client_metadata",
+                "Only response_type 'code' is supported.",
+            );
+        }
+    }
+
+    let label = req.client_name.as_deref().unwrap_or("dcr-client");
+    let _guard = oauth.ephemeral.lock().await;
+    let created = match oauth
+        .oauth_mgr
+        .create_dcr_client(label, &req.redirect_uris, auth_method)
+    {
+        Ok(c) => c,
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.contains("DCR client limit") {
+                return oauth_error_json(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "temporarily_unavailable",
+                    &msg,
+                );
+            }
+            return oauth_error_json(StatusCode::BAD_REQUEST, "invalid_client_metadata", &msg);
+        }
+    };
+
+    let issued_at = chrono::Utc::now().timestamp();
+    let mut payload = json!({
+        "client_id": created.info.client_id,
+        "client_id_issued_at": issued_at,
+        "client_name": created.info.label,
+        "redirect_uris": created.info.redirect_uris,
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": created.info.token_endpoint_auth_method,
+        "scope": DEFAULT_SCOPE,
+    });
+    if let Some(secret) = created.client_secret {
+        payload["client_secret"] = Value::String(secret);
+        payload["client_secret_expires_at"] = json!(0);
+    }
+    no_store_json(StatusCode::CREATED, payload)
 }
 
 async fn authorize_get(
@@ -474,15 +645,20 @@ async fn authorize_get(
         }
     };
 
-    if !client.redirect_uris.iter().any(|u| u == &redirect_uri) {
+    if !client
+        .redirect_uris
+        .iter()
+        .any(|u| redirect_uri_matches(u, &redirect_uri))
+    {
         tracing::warn!(client_id = %client_id, redirect_uri = %redirect_uri, "OAuth authorize rejected: unregistered redirect_uri");
         return error_page(
             StatusCode::BAD_REQUEST,
             "Unregistered Redirect URI",
-            "The requested redirect_uri does not exactly match any registered URI for this client.",
+            "The requested redirect_uri does not match any registered URI for this client.",
         );
     }
 
+    let base = public_base_url(&headers, &oauth.config);
     let state = param_value(&params, "state");
 
     if param_value(&params, "response_type").as_deref() != Some("code") {
@@ -491,8 +667,26 @@ async fn authorize_get(
             "unsupported_response_type",
             "Only response_type=code is supported.",
             state.as_deref(),
+            &base,
         );
     }
+
+    let requested_resource = match param_value(&params, "resource") {
+        Some(raw) => match validate_resource_param(&raw, &base) {
+            Ok(norm) => Some(norm),
+            Err(e) => {
+                tracing::warn!(client_id = %client_id, resource = %raw, error = %e, "OAuth authorize rejected: invalid resource");
+                return redirect_with_error(
+                    &redirect_uri,
+                    "invalid_target",
+                    "The requested resource does not match this server.",
+                    state.as_deref(),
+                    &base,
+                );
+            }
+        },
+        None => None,
+    };
 
     let code_challenge = param_value(&params, "code_challenge");
     let code_challenge_method = param_value(&params, "code_challenge_method");
@@ -506,6 +700,7 @@ async fn authorize_get(
                     "invalid_request",
                     "Only code_challenge_method=S256 is supported.",
                     state.as_deref(),
+                    &base,
                 );
             }
             if !is_valid_pkce_challenge(&ch) {
@@ -514,17 +709,19 @@ async fn authorize_get(
                     "invalid_request",
                     "Malformed PKCE code_challenge.",
                     state.as_deref(),
+                    &base,
                 );
             }
             Some(ch)
         }
-        None if client.require_pkce => {
+        None if client.require_pkce || client.is_public() => {
             tracing::warn!(client_id = %client_id, "OAuth authorize rejected: missing PKCE code_challenge");
             return redirect_with_error(
                 &redirect_uri,
                 "invalid_request",
-                "Missing PKCE code_challenge (S256). Re-create client with --allow-no-pkce if your client cannot send PKCE.",
+                "Missing PKCE code_challenge (S256). Re-create client with --allow-no-pkce if your confidential client cannot send PKCE.",
                 state.as_deref(),
+                &base,
             );
         }
         None => None,
@@ -555,12 +752,13 @@ async fn authorize_get(
                 state,
                 code_challenge: validated_challenge,
                 scope: scope.clone(),
+                resource: requested_resource,
                 expires_at: now + Duration::from_secs(CSRF_TTL_SECS),
             },
         );
     }
 
-    let is_https = public_base_url(&headers, &oauth.config).starts_with("https://");
+    let is_https = base.starts_with("https://");
     let mut resp = consent_page(
         StatusCode::OK,
         &csrf_token,
@@ -625,7 +823,8 @@ async fn authorize_post(
         );
     };
 
-    let is_https = public_base_url(&headers, &oauth.config).starts_with("https://");
+    let base = public_base_url(&headers, &oauth.config);
+    let is_https = base.starts_with("https://");
     let decision = param_value(&params, "decision").unwrap_or_default();
 
     if decision == "deny" {
@@ -634,6 +833,7 @@ async fn authorize_post(
             "access_denied",
             "The user denied access.",
             record.state.as_deref(),
+            &base,
         );
         if let Some(cookie) = csrf_cookie_header("", 0, is_https) {
             resp.headers_mut().insert(header::SET_COOKIE, cookie);
@@ -695,7 +895,10 @@ async fn authorize_post(
 
     // Re-check client & redirect URI are still active before issuing an authorization code.
     match oauth.oauth_mgr.get_active_client(&record.client_id) {
-        Ok(Some(c)) if c.redirect_uris.iter().any(|u| u == &record.redirect_uri) => {}
+        Ok(Some(c))
+            if c.redirect_uris
+                .iter()
+                .any(|u| redirect_uri_matches(u, &record.redirect_uri)) => {}
         _ => {
             return error_page(
                 StatusCode::BAD_REQUEST,
@@ -725,12 +928,13 @@ async fn authorize_post(
                 redirect_uri: record.redirect_uri.clone(),
                 code_challenge: record.code_challenge,
                 scope: record.scope,
+                resource: record.resource,
                 expires_at: now + Duration::from_secs(AUTH_CODE_TTL_SECS),
             },
         );
     }
 
-    let mut q = vec![("code", auth_code.as_str())];
+    let mut q = vec![("code", auth_code.as_str()), ("iss", base.as_str())];
     if let Some(ref st) = record.state {
         q.push(("state", st.as_str()));
     }
@@ -754,10 +958,10 @@ enum ClientAuthError {
     Missing,
 }
 
-fn extract_client_credentials(
+fn extract_client_auth(
     headers: &HeaderMap,
     params: &[(String, String)],
-) -> Result<(String, String), ClientAuthError> {
+) -> Result<(String, Option<String>), ClientAuthError> {
     let basic_header = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -784,13 +988,68 @@ fn extract_client_credentials(
         if client_id.is_empty() || client_secret.is_empty() {
             return Err(ClientAuthError::Malformed);
         }
-        return Ok((client_id, client_secret));
+        return Ok((client_id, Some(client_secret)));
     }
 
     match (post_id, post_secret) {
-        (Some(id), Some(secret)) => Ok((id, secret)),
+        (Some(id), Some(secret)) => Ok((id, Some(secret))),
+        (Some(id), None) => Ok((id, None)),
         (None, None) => Err(ClientAuthError::Missing),
-        _ => Err(ClientAuthError::Malformed),
+        (None, Some(_)) => Err(ClientAuthError::Malformed),
+    }
+}
+
+fn authenticate_client(
+    oauth: &OAuthService,
+    headers: &HeaderMap,
+    params: &[(String, String)],
+) -> Result<OAuthClientInfo, Response> {
+    let (client_id, client_secret) = match extract_client_auth(headers, params) {
+        Ok(creds) => creds,
+        Err(ClientAuthError::MultipleMethods) => {
+            return Err(oauth_error_json(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "Use either Authorization: Basic or form body client credentials, not both.",
+            ));
+        }
+        Err(ClientAuthError::Malformed) | Err(ClientAuthError::Missing) => {
+            return Err(invalid_client_response(
+                "Missing or malformed client credentials.",
+            ));
+        }
+    };
+
+    match client_secret {
+        Some(secret) => match oauth.oauth_mgr.verify_client_secret(&client_id, &secret) {
+            Ok(Some(c)) if !c.is_public() => Ok(c),
+            Ok(_) => Err(invalid_client_response(
+                "Invalid or revoked client credentials.",
+            )),
+            Err(e) => {
+                tracing::error!(error = %e, "Failed to verify OAuth client secret");
+                Err(oauth_error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "server_error",
+                    "Unable to verify client credentials.",
+                ))
+            }
+        },
+        None => match oauth.oauth_mgr.get_active_client(&client_id) {
+            Ok(Some(c)) if c.is_public() => Ok(c),
+            Ok(Some(_)) => Err(invalid_client_response("Client authentication required.")),
+            Ok(None) => Err(invalid_client_response(
+                "Invalid or revoked client credentials.",
+            )),
+            Err(e) => {
+                tracing::error!(error = %e, "Failed to load OAuth client");
+                Err(oauth_error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "server_error",
+                    "Unable to verify client credentials.",
+                ))
+            }
+        },
     }
 }
 
@@ -808,32 +1067,11 @@ async fn token_post(
     }
 
     let params = parse_form_urlencoded(&body);
-    let (client_id, client_secret) = match extract_client_credentials(&headers, &params) {
-        Ok(creds) => creds,
-        Err(ClientAuthError::MultipleMethods) => {
-            return oauth_error_json(
-                StatusCode::BAD_REQUEST,
-                "invalid_request",
-                "Use either Authorization: Basic or form body client credentials, not both.",
-            );
-        }
-        Err(ClientAuthError::Malformed) | Err(ClientAuthError::Missing) => {
-            return invalid_client_response("Missing or malformed client credentials.");
-        }
+    let client = match authenticate_client(&oauth, &headers, &params) {
+        Ok(c) => c,
+        Err(resp) => return resp,
     };
-
-    let client = match oauth.oauth_mgr.verify_client_secret(&client_id, &client_secret) {
-        Ok(Some(c)) => c,
-        Ok(None) => return invalid_client_response("Invalid or revoked client credentials."),
-        Err(e) => {
-            tracing::error!(error = %e, "Failed to verify OAuth client secret");
-            return oauth_error_json(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "server_error",
-                "Unable to verify client credentials.",
-            );
-        }
-    };
+    let base = public_base_url(&headers, &oauth.config);
 
     let grant_type = param_value(&params, "grant_type").unwrap_or_default();
     match grant_type.as_str() {
@@ -880,6 +1118,14 @@ async fn token_post(
                 );
             }
 
+            if client.is_public() && record.code_challenge.is_none() {
+                return oauth_error_json(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_grant",
+                    "PKCE is required for public clients.",
+                );
+            }
+
             if let Some(ref expected_challenge) = record.code_challenge {
                 let Some(verifier) = param_value(&params, "code_verifier") else {
                     return oauth_error_json(
@@ -897,11 +1143,38 @@ async fn token_post(
                 }
             }
 
+            let req_resource = match param_value(&params, "resource") {
+                Some(raw) => match validate_resource_param(&raw, &base) {
+                    Ok(norm) => Some(norm),
+                    Err(_) => {
+                        return oauth_error_json(
+                            StatusCode::BAD_REQUEST,
+                            "invalid_target",
+                            "The requested resource does not match this server.",
+                        );
+                    }
+                },
+                None => None,
+            };
+            let bound_resource = match (record.resource.as_deref(), req_resource.as_deref()) {
+                (Some(expected), Some(actual)) if expected != actual => {
+                    return oauth_error_json(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_target",
+                        "Requested resource does not match the authorized resource.",
+                    );
+                }
+                (Some(expected), _) => Some(expected.to_string()),
+                (None, Some(actual)) => Some(actual.to_string()),
+                (None, None) => None,
+            };
+
             let _guard = oauth.ephemeral.lock().await;
-            let access = match oauth.token_mgr.create_oauth_access_token(
+            let access = match oauth.token_mgr.create_oauth_access_token_with_resource(
                 &client.client_id,
                 &client.label,
                 ACCESS_TOKEN_TTL_SECS,
+                bound_resource.as_deref(),
             ) {
                 Ok(tok) => tok,
                 Err(e) => {
@@ -913,10 +1186,11 @@ async fn token_post(
                     );
                 }
             };
-            let refresh = match oauth.oauth_mgr.issue_refresh_token(
+            let refresh = match oauth.oauth_mgr.issue_refresh_token_with_resource(
                 &client.client_id,
                 &record.scope,
                 REFRESH_TOKEN_TTL_SECS,
+                bound_resource.as_deref(),
             ) {
                 Ok(tok) => tok,
                 Err(e) => {
@@ -949,15 +1223,42 @@ async fn token_post(
                     "Missing refresh_token parameter.",
                 );
             };
+            let req_resource = match param_value(&params, "resource") {
+                Some(raw) => match validate_resource_param(&raw, &base) {
+                    Ok(norm) => Some(norm),
+                    Err(_) => {
+                        return oauth_error_json(
+                            StatusCode::BAD_REQUEST,
+                            "invalid_target",
+                            "The requested resource does not match this server.",
+                        );
+                    }
+                },
+                None => None,
+            };
 
             let _guard = oauth.ephemeral.lock().await;
-            let (new_refresh, scope) = match oauth.oauth_mgr.rotate_refresh_token(
-                &client.client_id,
-                &raw_refresh,
-                REFRESH_TOKEN_TTL_SECS,
-            ) {
-                Ok(Some(res)) => res,
-                Ok(None) => {
+            let (new_refresh, scope, bound_resource) = match oauth
+                .oauth_mgr
+                .rotate_refresh_token_with_resource(
+                    &client.client_id,
+                    &raw_refresh,
+                    REFRESH_TOKEN_TTL_SECS,
+                    req_resource.as_deref(),
+                ) {
+                Ok(RefreshRotation::Rotated {
+                    refresh_token,
+                    scope,
+                    resource,
+                }) => (refresh_token, scope, resource),
+                Ok(RefreshRotation::ResourceMismatch) => {
+                    return oauth_error_json(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_target",
+                        "Requested resource does not match the authorized resource.",
+                    );
+                }
+                Ok(RefreshRotation::InvalidGrant) => {
                     return oauth_error_json(
                         StatusCode::BAD_REQUEST,
                         "invalid_grant",
@@ -974,10 +1275,11 @@ async fn token_post(
                 }
             };
 
-            let access = match oauth.token_mgr.create_oauth_access_token(
+            let access = match oauth.token_mgr.create_oauth_access_token_with_resource(
                 &client.client_id,
                 &client.label,
                 ACCESS_TOKEN_TTL_SECS,
+                bound_resource.as_deref(),
             ) {
                 Ok(tok) => tok,
                 Err(e) => {
@@ -1026,31 +1328,9 @@ async fn revoke_post(
     }
 
     let params = parse_form_urlencoded(&body);
-    let (client_id, client_secret) = match extract_client_credentials(&headers, &params) {
-        Ok(creds) => creds,
-        Err(ClientAuthError::MultipleMethods) => {
-            return oauth_error_json(
-                StatusCode::BAD_REQUEST,
-                "invalid_request",
-                "Use either Authorization: Basic or form body client credentials, not both.",
-            );
-        }
-        Err(ClientAuthError::Malformed) | Err(ClientAuthError::Missing) => {
-            return invalid_client_response("Missing or malformed client credentials.");
-        }
-    };
-
-    let client = match oauth.oauth_mgr.verify_client_secret(&client_id, &client_secret) {
-        Ok(Some(c)) => c,
-        Ok(None) => return invalid_client_response("Invalid or revoked client credentials."),
-        Err(e) => {
-            tracing::error!(error = %e, "Failed to verify OAuth client for revocation");
-            return oauth_error_json(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "server_error",
-                "Unable to verify client credentials.",
-            );
-        }
+    let client = match authenticate_client(&oauth, &headers, &params) {
+        Ok(c) => c,
+        Err(resp) => return resp,
     };
 
     if let Some(tok) = param_value(&params, "token") {
@@ -1079,6 +1359,7 @@ mod tests {
             public_url: Some("https://pinned.example.com".to_string()),
             local_host: "127.0.0.1".to_string(),
             local_port: 8080,
+            enable_dcr: true,
         };
         let mut hdrs = HeaderMap::new();
         hdrs.insert(header::HOST, HeaderValue::from_static("127.0.0.1:8080"));
@@ -1093,6 +1374,7 @@ mod tests {
             public_url: None,
             local_host: "127.0.0.1".to_string(),
             local_port: 8080,
+            enable_dcr: true,
         };
         assert_eq!(public_base_url(&hdrs, &auto_cfg), "https://evil.ngrok.app");
 

@@ -119,6 +119,14 @@ pub struct ServeArgs {
     #[arg(long, env = "CODE_COMPANION_PUBLIC_URL")]
     pub public_url: Option<String>,
 
+    /// Disable OAuth 2.1 Dynamic Client Registration (`POST /oauth/register`, RFC 7591).
+    #[arg(long, default_value_t = false)]
+    pub no_dcr: bool,
+
+    /// Additional allowed HTTP Origin for CORS and DNS-rebinding checks on `/mcp` (repeatable).
+    #[arg(long = "allow-origin")]
+    pub allow_origins: Vec<String>,
+
     /// Workspace root path (overrides WORKSPACE_ROOT environment variable).
     #[arg(long, env = "WORKSPACE_ROOT")]
     pub root: Option<PathBuf>,

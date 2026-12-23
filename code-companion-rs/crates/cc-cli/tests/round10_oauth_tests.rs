@@ -38,6 +38,16 @@ async fn spawn_http_server(
     cfg_dir: &Path,
     public_url: Option<&str>,
 ) -> ServerGuard {
+    spawn_http_server_with_args(ws_root, extra_root, cfg_dir, public_url, &[]).await
+}
+
+async fn spawn_http_server_with_args(
+    ws_root: &Path,
+    extra_root: Option<&Path>,
+    cfg_dir: &Path,
+    public_url: Option<&str>,
+    extra_args: &[&str],
+) -> ServerGuard {
     let port = free_port();
     let mut cmd = Command::new(BIN);
     cmd.args([
@@ -56,6 +66,9 @@ async fn spawn_http_server(
     }
     if let Some(pub_url) = public_url {
         cmd.args(["--public-url", pub_url]);
+    }
+    if !extra_args.is_empty() {
+        cmd.args(extra_args);
     }
     cmd.env(CONFIG_DIR_ENV, cfg_dir)
         .stdout(Stdio::null())
@@ -316,6 +329,34 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
         www.contains("resource_metadata=\"https://demo.ngrok-free.dev/.well-known/oauth-protected-resource\""),
         "unexpected WWW-Authenticate: {www}"
     );
+    assert!(www.contains("scope=\"mcp\""), "missing scope in WWW-Authenticate: {www}");
+    assert!(
+        !www.contains("error=\"invalid_token\""),
+        "missing token should not emit error=invalid_token: {www}"
+    );
+
+    // Invalid supplied token emits error="invalid_token" + scope="mcp".
+    let bad_tok = client
+        .post(format!("{}/mcp", srv.base_url))
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "demo.ngrok-free.dev")
+        .header("Authorization", "Bearer cc_invalidtoken000000000")
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_tok.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let www_bad = bad_tok
+        .headers()
+        .get(reqwest::header::WWW_AUTHENTICATE)
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(www_bad.contains("scope=\"mcp\""), "unexpected WWW-Authenticate: {www_bad}");
+    assert!(
+        www_bad.contains("error=\"invalid_token\""),
+        "invalid token should emit error=invalid_token: {www_bad}"
+    );
 
     let prm: Value = client
         .get(format!("{}/.well-known/oauth-protected-resource", srv.base_url))
@@ -355,7 +396,37 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
         "https://demo.ngrok-free.dev/oauth/authorize"
     );
     assert_eq!(asm["token_endpoint"], "https://demo.ngrok-free.dev/oauth/token");
+    assert_eq!(
+        asm["registration_endpoint"],
+        "https://demo.ngrok-free.dev/oauth/register"
+    );
     assert_eq!(asm["code_challenge_methods_supported"][0], "S256");
+    assert_eq!(asm["authorization_response_iss_parameter_supported"], true);
+    let auth_methods = asm["token_endpoint_auth_methods_supported"]
+        .as_array()
+        .unwrap();
+    assert!(auth_methods.iter().any(|v| v == "client_secret_post"));
+    assert!(auth_methods.iter().any(|v| v == "client_secret_basic"));
+    assert!(auth_methods.iter().any(|v| v == "none"));
+
+    // OIDC discovery fallback routes return the same AS metadata.
+    for oidc_path in [
+        "/.well-known/openid-configuration",
+        "/.well-known/openid-configuration/mcp",
+    ] {
+        let oidc: Value = client
+            .get(format!("{}{oidc_path}", srv.base_url))
+            .header("x-forwarded-proto", "https")
+            .header("x-forwarded-host", "demo.ngrok-free.dev")
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(oidc["issuer"], "https://demo.ngrok-free.dev");
+        assert_eq!(oidc["authorization_response_iss_parameter_supported"], true);
+    }
 
     // 2. Reject unknown client_id and unregistered redirect_uri with 400 (NO redirect!).
     let bad_client = client
@@ -390,6 +461,10 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
     assert_eq!(no_pkce_resp.status(), reqwest::StatusCode::SEE_OTHER);
     let loc = no_pkce_resp.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap();
     assert_eq!(parse_location_query_param(loc, "error").as_deref(), Some("invalid_request"));
+    assert_eq!(
+        parse_location_query_param(loc, "iss").as_deref(),
+        Some(srv.base_url.as_str())
+    );
 
     let plain_resp = client
         .get(format!(
@@ -400,6 +475,11 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
         .await
         .unwrap();
     assert_eq!(plain_resp.status(), reqwest::StatusCode::SEE_OTHER);
+    let plain_loc = plain_resp.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap();
+    assert_eq!(
+        parse_location_query_param(plain_loc, "iss").as_deref(),
+        Some(srv.base_url.as_str())
+    );
 
     // 4. Full PKCE S256 consent + wrong token rejected + burned code on bad verifier.
     let (verifier, challenge) = pkce_pair("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
@@ -471,6 +551,10 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
         .unwrap();
     assert!(loc_ok.starts_with(GEMINI_REDIRECT));
     assert_eq!(parse_location_query_param(loc_ok, "state").as_deref(), Some("xyz123"));
+    assert_eq!(
+        parse_location_query_param(loc_ok, "iss").as_deref(),
+        Some(srv.base_url.as_str())
+    );
     let code_burn = parse_location_query_param(loc_ok, "code").unwrap();
 
     // Wrong client_secret rejected with 401
@@ -752,7 +836,15 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
 async fn oauth_explicit_public_url_overrides_forwarded_headers() {
     let ws = TempDir::new().unwrap();
     let cfg = TempDir::new().unwrap();
-    let srv = spawn_http_server(ws.path(), None, cfg.path(), Some("https://pinned.example.dev/")).await;
+    let tok_mgr = TokenManager::with_config_dir(cfg.path()).unwrap();
+    let owner = tok_mgr.create_token("owner").unwrap();
+    let srv = spawn_http_server(
+        ws.path(),
+        None,
+        cfg.path(),
+        Some("https://pinned.example.dev/"),
+    )
+    .await;
     let client = reqwest::Client::new();
 
     let asm: Value = client
@@ -767,4 +859,538 @@ async fn oauth_explicit_public_url_overrides_forwarded_headers() {
         .unwrap();
     assert_eq!(asm["issuer"], "https://pinned.example.dev");
     assert_eq!(asm["token_endpoint"], "https://pinned.example.dev/oauth/token");
+    assert_eq!(asm["authorization_response_iss_parameter_supported"], true);
+
+    // --public-url host is accepted in Host header (and Origin matching --public-url is allowed).
+    let resp = client
+        .post(format!("{}/mcp", srv.base_url))
+        .header("Host", "pinned.example.dev")
+        .header("Origin", "https://pinned.example.dev")
+        .header("Accept", "application/json")
+        .header("Authorization", format!("Bearer {}", owner.raw_token))
+        .json(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": { "name": "host-test", "version": "0.1.0" }
+            }
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), reqwest::StatusCode::OK);
+    assert_eq!(
+        resp.headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some("https://pinned.example.dev")
+    );
+}
+
+#[tokio::test]
+async fn dcr_loopback_rfc8707_cors_origin_accept_and_no_dcr() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let tok_mgr = TokenManager::with_config_dir(cfg.path()).unwrap();
+    let owner = tok_mgr.create_token("owner").unwrap();
+
+    let srv = spawn_http_server_with_args(
+        ws.path(),
+        None,
+        cfg.path(),
+        None,
+        &["--allow-origin", "https://allowed.example"],
+    )
+    .await;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+
+    // 1. DCR rejects invalid redirect_uri.
+    let bad_dcr = client
+        .post(format!("{}/oauth/register", srv.base_url))
+        .json(&json!({
+            "client_name": "bad",
+            "redirect_uris": ["http://evil.example/cb"],
+            "token_endpoint_auth_method": "none"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_dcr.status(), reqwest::StatusCode::BAD_REQUEST);
+    let bad_dcr_json: Value = bad_dcr.json().await.unwrap();
+    assert_eq!(bad_dcr_json["error"], "invalid_redirect_uri");
+
+    // 2. DCR public client ("none") + RFC 8252 loopback dynamic port + RFC 8707 resource + consent enforced.
+    let reg_pub = client
+        .post(format!("{}/oauth/register", srv.base_url))
+        .json(&json!({
+            "client_name": "inspector-public",
+            "redirect_uris": ["http://127.0.0.1/callback"],
+            "token_endpoint_auth_method": "none"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reg_pub.status(), reqwest::StatusCode::CREATED);
+    let pub_json: Value = reg_pub.json().await.unwrap();
+    let pub_id = pub_json["client_id"].as_str().unwrap().to_string();
+    assert!(pub_id.starts_with("cco_"));
+    assert!(pub_json.get("client_secret").is_none());
+    assert_eq!(pub_json["token_endpoint_auth_method"], "none");
+
+    let dynamic_cb = "http://127.0.0.1:54321/callback";
+    let (verifier, challenge) = pkce_pair("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
+
+    // Missing PKCE rejected for public DCR client (with RFC 9207 iss).
+    let no_pkce = client
+        .get(format!(
+            "{}/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&state=p1",
+            srv.base_url, pub_id, dynamic_cb
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(no_pkce.status(), reqwest::StatusCode::SEE_OTHER);
+    let no_pkce_loc = no_pkce.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap();
+    assert_eq!(parse_location_query_param(no_pkce_loc, "error").as_deref(), Some("invalid_request"));
+    assert_eq!(
+        parse_location_query_param(no_pkce_loc, "iss").as_deref(),
+        Some(srv.base_url.as_str())
+    );
+
+    // Different loopback path rejected.
+    let bad_path = client
+        .get(format!(
+            "{}/oauth/authorize?response_type=code&client_id={}&redirect_uri=http://127.0.0.1:54321/other&code_challenge={}&code_challenge_method=S256",
+            srv.base_url, pub_id, challenge
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_path.status(), reqwest::StatusCode::BAD_REQUEST);
+
+    // Invalid RFC 8707 resource redirects with error=invalid_target and iss.
+    let bad_res = client
+        .get(format!(
+            "{}/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&resource=https://evil.example/mcp&state=r1",
+            srv.base_url, pub_id, dynamic_cb, challenge
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_res.status(), reqwest::StatusCode::SEE_OTHER);
+    let bad_res_loc = bad_res.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap();
+    assert_eq!(parse_location_query_param(bad_res_loc, "error").as_deref(), Some("invalid_target"));
+    assert_eq!(
+        parse_location_query_param(bad_res_loc, "iss").as_deref(),
+        Some(srv.base_url.as_str())
+    );
+
+    // Valid authorize with trailing slash on resource (<base>/mcp/).
+    let valid_resource_slash = format!("{}/mcp/", srv.base_url);
+    let valid_resource = format!("{}/mcp", srv.base_url);
+    let get_pub = client
+        .get(format!(
+            "{}/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&state=pubok&code_challenge={}&code_challenge_method=S256&resource={}",
+            srv.base_url, pub_id, dynamic_cb, challenge, valid_resource_slash
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(get_pub.status(), reqwest::StatusCode::OK);
+    let ck_pub = extract_cookie_pair(&get_pub);
+    let cs_pub = extract_hidden_csrf(&get_pub.text().await.unwrap());
+
+    // Owner consent is still mandatory for DCR clients.
+    let bad_owner = post_form(
+        &client,
+        &format!("{}/oauth/authorize", srv.base_url),
+        Some(&ck_pub),
+        None,
+        &[
+            ("csrf", cs_pub.as_str()),
+            ("owner_token", "cc_wrongowner0000000000"),
+            ("decision", "approve"),
+        ],
+    )
+    .await;
+    assert_eq!(bad_owner.status(), reqwest::StatusCode::FORBIDDEN);
+    let ck_pub2 = extract_cookie_pair(&bad_owner);
+    let cs_pub2 = extract_hidden_csrf(&bad_owner.text().await.unwrap());
+
+    let app_pub = post_form(
+        &client,
+        &format!("{}/oauth/authorize", srv.base_url),
+        Some(&ck_pub2),
+        None,
+        &[
+            ("csrf", cs_pub2.as_str()),
+            ("owner_token", owner.raw_token.as_str()),
+            ("decision", "approve"),
+        ],
+    )
+    .await;
+    assert_eq!(app_pub.status(), reqwest::StatusCode::SEE_OTHER);
+    let app_pub_loc = app_pub.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap();
+    assert_eq!(
+        parse_location_query_param(app_pub_loc, "iss").as_deref(),
+        Some(srv.base_url.as_str())
+    );
+    let code_pub = parse_location_query_param(app_pub_loc, "code").unwrap();
+
+    // Token exchange with mismatched loopback port fails (exact match required on /oauth/token).
+    let wrong_port_tok = post_form(
+        &client,
+        &format!("{}/oauth/token", srv.base_url),
+        None,
+        None,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", code_pub.as_str()),
+            ("redirect_uri", "http://127.0.0.1:11111/callback"),
+            ("client_id", pub_id.as_str()),
+            ("code_verifier", verifier.as_str()),
+        ],
+    )
+    .await;
+    assert_eq!(wrong_port_tok.status(), reqwest::StatusCode::BAD_REQUEST);
+
+    // Re-authorize for mismatched resource check on /oauth/token.
+    let get_rm = client
+        .get(format!(
+            "{}/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&resource={}",
+            srv.base_url, pub_id, dynamic_cb, challenge, valid_resource
+        ))
+        .send()
+        .await
+        .unwrap();
+    let ck_rm = extract_cookie_pair(&get_rm);
+    let cs_rm = extract_hidden_csrf(&get_rm.text().await.unwrap());
+    let app_rm = post_form(
+        &client,
+        &format!("{}/oauth/authorize", srv.base_url),
+        Some(&ck_rm),
+        None,
+        &[
+            ("csrf", cs_rm.as_str()),
+            ("owner_token", owner.raw_token.as_str()),
+            ("decision", "approve"),
+        ],
+    )
+    .await;
+    let code_rm = parse_location_query_param(
+        app_rm.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap(),
+        "code",
+    )
+    .unwrap();
+    let mismatch_res_tok = post_form(
+        &client,
+        &format!("{}/oauth/token", srv.base_url),
+        None,
+        None,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", code_rm.as_str()),
+            ("redirect_uri", dynamic_cb),
+            ("client_id", pub_id.as_str()),
+            ("code_verifier", verifier.as_str()),
+            ("resource", srv.base_url.as_str()),
+        ],
+    )
+    .await;
+    assert_eq!(mismatch_res_tok.status(), reqwest::StatusCode::BAD_REQUEST);
+    let mismatch_json: Value = mismatch_res_tok.json().await.unwrap();
+    assert_eq!(mismatch_json["error"], "invalid_target");
+
+    // Re-authorize and succeed without secret, verifying access_token works on /mcp with normalized Accept.
+    let get_ok = client
+        .get(format!(
+            "{}/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&resource={}",
+            srv.base_url, pub_id, dynamic_cb, challenge, valid_resource
+        ))
+        .send()
+        .await
+        .unwrap();
+    let ck_ok = extract_cookie_pair(&get_ok);
+    let cs_ok = extract_hidden_csrf(&get_ok.text().await.unwrap());
+    let app_ok = post_form(
+        &client,
+        &format!("{}/oauth/authorize", srv.base_url),
+        Some(&ck_ok),
+        None,
+        &[
+            ("csrf", cs_ok.as_str()),
+            ("owner_token", owner.raw_token.as_str()),
+            ("decision", "approve"),
+        ],
+    )
+    .await;
+    let code_ok = parse_location_query_param(
+        app_ok.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap(),
+        "code",
+    )
+    .unwrap();
+    let pub_tok_resp = post_form(
+        &client,
+        &format!("{}/oauth/token", srv.base_url),
+        None,
+        None,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", code_ok.as_str()),
+            ("redirect_uri", dynamic_cb),
+            ("client_id", pub_id.as_str()),
+            ("code_verifier", verifier.as_str()),
+            ("resource", valid_resource.as_str()),
+        ],
+    )
+    .await;
+    assert_eq!(pub_tok_resp.status(), reqwest::StatusCode::OK);
+    let pub_tok_json: Value = pub_tok_resp.json().await.unwrap();
+    let pub_access = pub_tok_json["access_token"].as_str().unwrap().to_string();
+    let pub_refresh = pub_tok_json["refresh_token"].as_str().unwrap().to_string();
+
+    // Refresh works for public DCR client without secret.
+    let pub_ref = post_form(
+        &client,
+        &format!("{}/oauth/token", srv.base_url),
+        None,
+        None,
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", pub_id.as_str()),
+            ("refresh_token", pub_refresh.as_str()),
+        ],
+    )
+    .await;
+    assert_eq!(pub_ref.status(), reqwest::StatusCode::OK);
+
+    // Public client sending a fake secret is rejected with 401.
+    let fake_secret_ref = post_form(
+        &client,
+        &format!("{}/oauth/token", srv.base_url),
+        None,
+        None,
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", pub_id.as_str()),
+            ("client_secret", "ccs_fake0000000000000000"),
+            ("refresh_token", pub_refresh.as_str()),
+        ],
+    )
+    .await;
+    assert_eq!(fake_secret_ref.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    // Bound token rejected when forwarded host doesn't match bound resource.
+    let wrong_host_res = client
+        .post(format!("{}/mcp", srv.base_url))
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "other.example.dev")
+        .header("Authorization", format!("Bearer {pub_access}"))
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong_host_res.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    // 3. DCR confidential client ("client_secret_post") requires secret.
+    let reg_conf = client
+        .post(format!("{}/oauth/register", srv.base_url))
+        .json(&json!({
+            "client_name": "conf-dcr",
+            "redirect_uris": [GEMINI_REDIRECT],
+            "token_endpoint_auth_method": "client_secret_post"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reg_conf.status(), reqwest::StatusCode::CREATED);
+    let conf_json: Value = reg_conf.json().await.unwrap();
+    let conf_id = conf_json["client_id"].as_str().unwrap().to_string();
+    assert!(conf_json["client_secret"].as_str().unwrap().starts_with("ccs_"));
+
+    // Confidential DCR client omitting secret on /oauth/token is rejected with 401.
+    let conf_no_secret = post_form(
+        &client,
+        &format!("{}/oauth/token", srv.base_url),
+        None,
+        None,
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", conf_id.as_str()),
+            ("refresh_token", "ccr_doesnotmatter"),
+        ],
+    )
+    .await;
+    assert_eq!(conf_no_secret.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    // 4. OPTIONS preflight + CORS headers.
+    let preflight_mcp = client
+        .request(reqwest::Method::OPTIONS, format!("{}/mcp", srv.base_url))
+        .header("Origin", "http://localhost:6274")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight_mcp.status(), reqwest::StatusCode::NO_CONTENT);
+    assert_eq!(
+        preflight_mcp
+            .headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some("http://localhost:6274")
+    );
+    let expose = preflight_mcp
+        .headers()
+        .get(reqwest::header::ACCESS_CONTROL_EXPOSE_HEADERS)
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(expose.contains("Mcp-Session-Id"));
+    assert!(expose.contains("WWW-Authenticate"));
+    assert!(expose.contains("MCP-Protocol-Version"));
+    assert_eq!(
+        preflight_mcp
+            .headers()
+            .get(reqwest::header::VARY)
+            .and_then(|v| v.to_str().ok()),
+        Some("Origin")
+    );
+
+    let preflight_wk = client
+        .request(
+            reqwest::Method::OPTIONS,
+            format!("{}/.well-known/oauth-authorization-server", srv.base_url),
+        )
+        .header("Origin", "https://any.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight_wk.status(), reqwest::StatusCode::NO_CONTENT);
+    assert_eq!(
+        preflight_wk
+            .headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some("*")
+    );
+
+    let preflight_oauth = client
+        .request(
+            reqwest::Method::OPTIONS,
+            format!("{}/oauth/token", srv.base_url),
+        )
+        .header("Origin", "https://evil.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight_oauth.status(), reqwest::StatusCode::NO_CONTENT);
+    assert!(
+        preflight_oauth
+            .headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
+
+    // 5. Origin DNS-rebinding protection (403 on unrecognized Origin) + --allow-origin works.
+    let evil_origin = client
+        .post(format!("{}/mcp", srv.base_url))
+        .header("Origin", "https://evil.example")
+        .header("Authorization", format!("Bearer {pub_access}"))
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(evil_origin.status(), reqwest::StatusCode::FORBIDDEN);
+
+    let allowed_origin = client
+        .post(format!("{}/mcp", srv.base_url))
+        .header("Origin", "https://allowed.example")
+        .header("Accept", "application/json")
+        .header("Authorization", format!("Bearer {pub_access}"))
+        .json(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": { "name": "accept-norm", "version": "0.1.0" }
+            }
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(allowed_origin.status(), reqwest::StatusCode::OK);
+    assert_eq!(
+        allowed_origin
+            .headers()
+            .get(reqwest::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some("https://allowed.example")
+    );
+
+    // 6. Accept: */* and missing Accept normalize cleanly on POST /mcp.
+    for accept_val in [Some("*/*"), None] {
+        let mut req = client
+            .post(format!("{}/mcp", srv.base_url))
+            .header("Authorization", format!("Bearer {pub_access}"))
+            .json(&json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": { "name": "accept-norm", "version": "0.1.0" }
+                }
+            }));
+        if let Some(a) = accept_val {
+            req = req.header("Accept", a);
+        } else {
+            req = req.header("Accept", "");
+        }
+        let r = req.send().await.unwrap();
+        assert_eq!(r.status(), reqwest::StatusCode::OK, "failed for Accept={accept_val:?}");
+    }
+
+    // 7. --unsafe-no-auth STILL rejects unrecognized Origin with 403.
+    let srv_noauth =
+        spawn_http_server_with_args(ws.path(), None, cfg.path(), None, &["--unsafe-no-auth"]).await;
+    let evil_noauth = client
+        .post(format!("{}/mcp", srv_noauth.base_url))
+        .header("Origin", "https://evil.example")
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(evil_noauth.status(), reqwest::StatusCode::FORBIDDEN);
+
+    // 8. --no-dcr omits registration_endpoint and returns 404 on POST /oauth/register.
+    let srv_nodcr =
+        spawn_http_server_with_args(ws.path(), None, cfg.path(), None, &["--no-dcr"]).await;
+    let asm_nodcr: Value = client
+        .get(format!("{}/.well-known/oauth-authorization-server", srv_nodcr.base_url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(asm_nodcr.get("registration_endpoint").is_none());
+    let reg_nodcr = client
+        .post(format!("{}/oauth/register", srv_nodcr.base_url))
+        .json(&json!({
+            "client_name": "blocked",
+            "redirect_uris": [GEMINI_REDIRECT],
+            "token_endpoint_auth_method": "none"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reg_nodcr.status(), reqwest::StatusCode::NOT_FOUND);
 }

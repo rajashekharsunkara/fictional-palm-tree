@@ -567,6 +567,36 @@ fn walk_for_changed_canary_hits(
     }
 }
 
+/// Returns `true` if `path` resides under a base directory already mounted read-only
+/// by the clean-room sandbox (`/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, and `/nix/store`
+/// when present on NixOS).
+pub fn is_system_ro_path(path: &Path) -> bool {
+    ["/usr", "/bin", "/sbin", "/lib", "/lib64"]
+        .iter()
+        .any(|sys| path.starts_with(sys))
+        || (Path::new("/nix/store").is_dir() && path.starts_with("/nix/store"))
+}
+
+/// Appends `bin` and its resolved canonical target (when different) to `extra_ro_roots`
+/// if either lies outside the sandbox's base system read-only mounts (fixing NixOS,
+/// Homebrew, nvm, pyenv, and dangling symlink cases).
+pub fn push_binary_ro_roots(extra_ro_roots: &mut Vec<PathBuf>, bin: &Path) {
+    if !bin.is_absolute() {
+        return;
+    }
+    if !is_system_ro_path(bin) {
+        let path = bin.to_path_buf();
+        if !extra_ro_roots.contains(&path) {
+            extra_ro_roots.push(path);
+        }
+    }
+    if let Ok(canon) = fs::canonicalize(bin) {
+        if canon.is_absolute() && !is_system_ro_path(&canon) && !extra_ro_roots.contains(&canon) {
+            extra_ro_roots.push(canon);
+        }
+    }
+}
+
 /// Captures SHA-256 digests of non-protected regular files inside `workspace_root`
 /// (skipping symlinks, `.git`, `.code-companion`, and common build/cache directories).
 ///
@@ -688,7 +718,16 @@ mod linux {
     fn build_system_and_namespace_args(allow_network: bool) -> (Vec<String>, Vec<String>) {
         let mut sys_args = Vec::with_capacity(32);
 
-        push_ro_bind(&mut sys_args, Path::new("/usr"), Path::new("/usr"));
+        if Path::new("/usr").is_dir() {
+            push_ro_bind(&mut sys_args, Path::new("/usr"), Path::new("/usr"));
+        }
+        if Path::new("/nix/store").is_dir() {
+            push_ro_bind(
+                &mut sys_args,
+                Path::new("/nix/store"),
+                Path::new("/nix/store"),
+            );
+        }
         for sys_entry in ["/bin", "/lib", "/lib64", "/sbin"] {
             let path = Path::new(sys_entry);
             let Ok(meta) = fs::symlink_metadata(path) else {
@@ -730,15 +769,45 @@ mod linux {
         (sys_args, ns_args)
     }
 
-    fn probe_bwrap(bwrap_path: &Path, sys_args: &[String], ns_args: &[String]) -> io::Result<()> {
-        let probe_bin = if Path::new("/usr/bin/true").is_file() {
-            "/usr/bin/true"
-        } else if Path::new("/bin/true").is_file() {
-            "/bin/true"
-        } else {
+    fn probe_bwrap(
+        bwrap_path: &Path,
+        canon_workspace: &Path,
+        sys_args: &[String],
+        ns_args: &[String],
+    ) -> io::Result<()> {
+        let mut candidates = vec![PathBuf::from("/usr/bin/true"), PathBuf::from("/bin/true")];
+        if let Some(found) = find_binary("true") {
+            if !candidates.contains(&found) {
+                candidates.push(found);
+            }
+        }
+        let mut probe_bin: Option<PathBuf> = None;
+        for candidate in candidates {
+            if !candidate.is_absolute() || !is_executable_file(&candidate) {
+                continue;
+            }
+            let Ok(canon) = canonicalize_with_existing_ancestor(&candidate, 0) else {
+                continue;
+            };
+            if canon.starts_with(canon_workspace) {
+                continue;
+            }
+            // Keep paths already inside mounted system dirs verbatim so multi-call symlinks
+            // (e.g. Alpine `/bin/true -> /bin/busybox`) preserve `argv[0]`, while resolving
+            // unmounted symlink parents (e.g. NixOS `/run/current-system/sw/bin/true -> /nix/store/...`).
+            probe_bin = Some(
+                if !is_system_ro_path(&candidate) && canon.is_file() && is_executable_file(&canon) {
+                    canon
+                } else {
+                    candidate
+                },
+            );
+            break;
+        }
+        let Some(probe_bin) = probe_bin else {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                "cannot locate /usr/bin/true or /bin/true for bwrap probe",
+                "cannot locate /usr/bin/true, /bin/true, or PATH `true` for bwrap probe",
             ));
         };
 
@@ -746,7 +815,7 @@ mod linux {
             .args(sys_args)
             .args(ns_args)
             .arg("--")
-            .arg(probe_bin)
+            .arg(&probe_bin)
             .env_clear()
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -895,7 +964,7 @@ mod linux {
         let bwrap_path = find_trusted_bwrap(&canon_workspace)?;
         let (mut mount_args, namespace_args) =
             build_system_and_namespace_args(opts.allow_network);
-        probe_bwrap(&bwrap_path, &mount_args, &namespace_args)?;
+        probe_bwrap(&bwrap_path, &canon_workspace, &mount_args, &namespace_args)?;
 
         // Ensure primary sandbox_tmp and sandbox_home exist (only if `.code-companion` is absent
         // or a real directory — never follow a symlink).
@@ -929,7 +998,24 @@ mod linux {
                 Path::new(&venv),
             );
         }
+        if let Some(conda) = std::env::var_os("CONDA_PREFIX").filter(|v| !v.is_empty()) {
+            push_toolchain_ro_dir(
+                &mut mount_args,
+                &mut seen_ro,
+                &canon_workspace,
+                Path::new(&conda),
+            );
+        }
+        for sys_toolchain in ["/home/linuxbrew/.linuxbrew", "/opt/homebrew"] {
+            push_toolchain_ro_dir(
+                &mut mount_args,
+                &mut seen_ro,
+                &canon_workspace,
+                Path::new(sys_toolchain),
+            );
+        }
         if let Some(home) = home_dir() {
+            // Keep ONLY narrow toolchain/cache subdirs (never `~/.local/share` wholesale).
             for rel in [
                 ".rustup",
                 ".cargo/bin",
@@ -938,6 +1024,9 @@ mod linux {
                 ".local/bin",
                 ".local/lib",
                 ".local/share/uv",
+                ".local/share/mise",
+                ".nvm",
+                ".pyenv",
                 ".cache/uv",
                 ".cache/ms-playwright",
             ] {
@@ -959,11 +1048,13 @@ mod linux {
 
         // Mount explicit extra RW roots.
         let mut extra_dirs_to_mask = Vec::new();
+        let mut mounted_rw_dirs = BTreeSet::new();
         for rw in &opts.extra_rw_roots {
             if let Ok(canon) = fs::canonicalize(rw) {
                 if canon.exists() && !is_forbidden_host_secret_path(&canon) {
                     if canon.is_dir() {
                         extra_dirs_to_mask.push(canon.clone());
+                        mounted_rw_dirs.insert(canon.clone());
                     }
                     push_rw_bind(&mut mount_args, &canon, &canon);
                 }
@@ -972,13 +1063,47 @@ mod linux {
 
         // Mount explicit extra RO roots AFTER workspace/RW roots so RO overrides even nested paths
         // such as `<workspace>/.venv`.
+        let mut seen_extra_ro_dirs = BTreeSet::new();
+        let mut seen_ro_files = BTreeSet::new();
+        let mut seen_symlinks = BTreeSet::new();
         for ro in &opts.extra_ro_roots {
             if let Ok(canon) = fs::canonicalize(ro) {
                 if canon.exists() && !is_forbidden_host_secret_path(&canon) {
-                    if canon.is_dir() {
+                    let is_dir = canon.is_dir();
+                    if is_dir {
                         extra_dirs_to_mask.push(canon.clone());
+                        // Always re-bind after workspace/extra_rw_roots so RO overrides nested
+                        // writable paths such as `<workspace>/.venv` even if already in `seen_ro`.
+                        if seen_extra_ro_dirs.insert(canon.clone()) {
+                            push_ro_bind(&mut mount_args, &canon, &canon);
+                        }
+                    } else {
+                        let canon_already_ro = is_system_ro_path(&canon)
+                            || (!canon.starts_with(&canon_workspace)
+                                && (seen_ro.iter().any(|d| canon.starts_with(d))
+                                    || seen_extra_ro_dirs.iter().any(|d| canon.starts_with(d))));
+                        if !canon_already_ro && seen_ro_files.insert(canon.clone()) {
+                            push_ro_bind(&mut mount_args, &canon, &canon);
+                        }
                     }
-                    push_ro_bind(&mut mount_args, &canon, &canon);
+                    // Preserve non-system file symlink invocation paths (e.g. Homebrew/nvm/pyenv)
+                    // whose parent directory is NOT already mounted — never mount onto an already
+                    // mounted symlink such as `~/.cargo/bin/cargo -> rustup`.
+                    if ro.is_absolute()
+                        && ro != &canon
+                        && !is_dir
+                        && !is_system_ro_path(ro)
+                        && !ro.starts_with(&canon_workspace)
+                        && !is_forbidden_host_secret_path(ro)
+                        && !seen_ro.iter().any(|d| ro.starts_with(d))
+                        && !seen_extra_ro_dirs.iter().any(|d| ro.starts_with(d))
+                        && !mounted_rw_dirs.iter().any(|d| ro.starts_with(d))
+                        && seen_symlinks.insert(ro.to_path_buf())
+                    {
+                        mount_args.push("--symlink".to_string());
+                        mount_args.push(canon.to_string_lossy().into_owned());
+                        mount_args.push(ro.to_string_lossy().into_owned());
+                    }
                 }
             }
         }
@@ -1597,6 +1722,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn masks_protected_files_inside_extra_roots() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = TempDir::new().unwrap();
         let extra = TempDir::new().unwrap();
         fs::write(extra.path().join(".env"), "EXTRA_SECRET=NEVER_EXPOSED_42\n").unwrap();
@@ -1641,5 +1767,60 @@ mod tests {
         assert!(stdout.contains("CC_CANARY_"), "{stdout}");
         assert!(!stdout.contains("REAL_GIT_TOK"), "{stdout}");
         assert!(stdout.contains("CC_EXISTS=False"), "{stdout}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn push_binary_ro_roots_includes_resolved_non_system_symlink_target() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("cellar_bin");
+        let link = dir.path().join("link_bin");
+        fs::write(&target, "#!/bin/sh\n").unwrap();
+        symlink(&target, &link).unwrap();
+
+        let mut roots = Vec::new();
+        push_binary_ro_roots(&mut roots, &link);
+        assert!(roots.contains(&link), "{roots:?}");
+        assert!(roots.contains(&fs::canonicalize(&target).unwrap()), "{roots:?}");
+
+        let mut sys_roots = Vec::new();
+        push_binary_ro_roots(&mut sys_roots, Path::new("/usr/bin/env"));
+        assert!(sys_roots.is_empty(), "{sys_roots:?}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn extra_ro_roots_preserves_multicall_symlink_in_mounted_toolchain_dir() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let fake_home = TempDir::new().unwrap();
+        let cargo_bin = fake_home.path().join(".cargo/bin");
+        fs::create_dir_all(&cargo_bin).unwrap();
+        let real_bin = cargo_bin.join("rustup");
+        let link_bin = cargo_bin.join("cargo");
+        fs::write(&real_bin, "#!/bin/sh\necho argv0=$0\n").unwrap();
+        std::os::unix::fs::symlink("rustup", &link_bin).unwrap();
+
+        let _home_guard = EnvRestore::set("HOME", fake_home.path().to_str().unwrap());
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_rw_roots: Vec::new(),
+            extra_ro_roots: vec![link_bin.clone(), real_bin],
+            allow_writes: false,
+            allow_network: false,
+        })
+        .expect("prepare clean room must not mount onto already-mounted symlink");
+
+        let joined = session.mount_args.join(" ");
+        assert!(
+            !joined.contains(&format!("--ro-bind {} {}", cargo_bin.join("rustup").display(), link_bin.display())),
+            "unexpected bind over multi-call symlink: {joined}"
+        );
+        assert!(
+            !joined.contains(&format!("--symlink {} {}", cargo_bin.join("rustup").display(), link_bin.display())),
+            "unexpected symlink over already-mounted dir: {joined}"
+        );
     }
 }

@@ -21,7 +21,7 @@ pub const ALLOWED_ENV_TEMPLATES: &[&str] = &[
     ".env.dist",
 ];
 
-/// Tool names exposed under the `minimal` tool profile (10 tools).
+/// Tool names exposed under the `minimal` tool profile (11 tools).
 pub const MINIMAL_TOOLS: &[&str] = &[
     "get_current_workspace",
     "list_project_files",
@@ -33,6 +33,7 @@ pub const MINIMAL_TOOLS: &[&str] = &[
     "get_workspace_summary",
     "get_diagnostics",
     "replace_content",
+    "undo_last_edit",
 ];
 
 /// Tool names exposed under the `coding` tool profile (19 tools).
@@ -164,7 +165,7 @@ impl FromStr for PermissionProfile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum ToolProfile {
-    /// Core exploration, diagnostics, and `replace_content` (10 tools).
+    /// Core exploration, diagnostics, `replace_content`, and `undo_last_edit` (11 tools).
     Minimal,
     /// Local coding, editing, verification, and command execution (19 tools).
     Coding,

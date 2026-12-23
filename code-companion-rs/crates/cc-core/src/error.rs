@@ -36,7 +36,7 @@ pub enum SecurityError {
     CommandNotAllowed { command: String, reason: String },
 
     /// An interpreter or mutating git command requires explicit escalation or the `full` profile.
-    #[error("command '{command}' requires escalation (allow_interpreters=true or profile=full): {reason}")]
+    #[error("command '{command}' requires escalation (--allow-interpreters or --profile full): {reason}")]
     CommandRequiresEscalation { command: String, reason: String },
 
     /// The active permission profile does not permit the requested action.

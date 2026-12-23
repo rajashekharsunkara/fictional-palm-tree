@@ -33,6 +33,9 @@ pub struct TokenInfo {
     /// Owning OAuth client ID when this token was minted via `/oauth/token`.
     #[serde(default)]
     pub oauth_client_id: Option<String>,
+    /// Optional RFC 8707 resource URI this token is bound to.
+    #[serde(default)]
+    pub resource: Option<String>,
     /// Whether the token is currently active (not revoked).
     pub active: bool,
 }
@@ -70,6 +73,8 @@ struct StoredToken {
     expires_at: Option<String>,
     #[serde(default)]
     oauth_client_id: Option<String>,
+    #[serde(default)]
+    resource: Option<String>,
     active: bool,
 }
 
@@ -83,6 +88,7 @@ impl StoredToken {
             revoked_at: self.revoked_at.clone(),
             expires_at: self.expires_at.clone(),
             oauth_client_id: self.oauth_client_id.clone(),
+            resource: self.resource.clone(),
             active: self.active,
         }
     }
@@ -235,7 +241,7 @@ impl TokenManager {
     /// Creates a new revocable token (`cc_<random>`), stores only its SHA-256 hash in
     /// `tokens.json` with `0o600` Unix permissions, and returns the raw token once.
     pub fn create_token(&self, label: &str) -> Result<CreatedToken, SecurityError> {
-        self.create_token_internal(label, None, None)
+        self.create_token_internal(label, None, None, None)
     }
 
     /// Creates a short-lived revocable Bearer access token linked to an OAuth client ID.
@@ -244,6 +250,18 @@ impl TokenManager {
         oauth_client_id: &str,
         client_label: &str,
         ttl_secs: i64,
+    ) -> Result<CreatedToken, SecurityError> {
+        self.create_oauth_access_token_with_resource(oauth_client_id, client_label, ttl_secs, None)
+    }
+
+    /// Creates a short-lived revocable Bearer access token linked to an OAuth client ID
+    /// and optionally bound to a normalized RFC 8707 `resource` URI.
+    pub fn create_oauth_access_token_with_resource(
+        &self,
+        oauth_client_id: &str,
+        client_label: &str,
+        ttl_secs: i64,
+        resource: Option<&str>,
     ) -> Result<CreatedToken, SecurityError> {
         if oauth_client_id.trim().is_empty() {
             return Err(SecurityError::TokenError(
@@ -256,6 +274,7 @@ impl TokenManager {
             &label,
             Some(expires_at),
             Some(oauth_client_id.trim().to_string()),
+            resource.map(str::to_string),
         )
     }
 
@@ -264,6 +283,7 @@ impl TokenManager {
         label: &str,
         expires_at: Option<String>,
         oauth_client_id: Option<String>,
+        resource: Option<String>,
     ) -> Result<CreatedToken, SecurityError> {
         let trimmed_label = label.trim();
         if trimmed_label.is_empty() {
@@ -288,6 +308,7 @@ impl TokenManager {
             revoked_at: None,
             expires_at,
             oauth_client_id,
+            resource,
             active: true,
         };
         let info = stored.to_info();

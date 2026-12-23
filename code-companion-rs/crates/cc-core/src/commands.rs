@@ -1,12 +1,19 @@
 //! Shell-free command validation, governance tiers, hardened git argv, and scrubbed subprocess env.
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crate::binary::{home_dir, is_executable_file};
+use crate::binary::{find_binary, home_dir, is_executable_file};
 use crate::error::SecurityError;
 use crate::policy::{canonicalize_with_existing_ancestor, PermissionProfile, WorkspacePolicy};
+use crate::secrets::contains_secret;
+
+/// Maximum bytes read in-process from `.git/config` when extracting `[user]` identity only.
+const MAX_GIT_CONFIG_BYTES: u64 = 64 * 1024;
+/// Maximum byte length accepted for extracted `user.name` / `user.email`.
+const MAX_GIT_IDENTITY_LEN: usize = 256;
 
 /// Bounded commands allowed without interpreter escalation (subject to `PermissionProfile`).
 ///
@@ -962,6 +969,130 @@ fn ensure_symlink(src: &Path, dst: &Path) {
 #[cfg(not(unix))]
 fn ensure_symlink(_src: &Path, _dst: &Path) {}
 
+/// Unquotes a single `.git/config` value (handling `"..."` and inline `#`/`;` comments outside
+/// quotes) and rejects control characters, empty strings, oversized values, or secret-like text.
+fn parse_safe_git_identity_value(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let val = if let Some(after_open) = trimmed.strip_prefix('"') {
+        let mut out = String::with_capacity(after_open.len());
+        let mut chars = after_open.chars();
+        let mut closed = false;
+        while let Some(ch) = chars.next() {
+            match ch {
+                '"' => {
+                    // Only comments or whitespace may follow a closing quote.
+                    let rest = chars.as_str().trim();
+                    if !rest.is_empty() && !rest.starts_with('#') && !rest.starts_with(';') {
+                        return None;
+                    }
+                    closed = true;
+                    break;
+                }
+                '\\' => match chars.next() {
+                    Some('"') => out.push('"'),
+                    Some('\\') => out.push('\\'),
+                    _ => return None,
+                },
+                c => out.push(c),
+            }
+        }
+        if !closed {
+            return None;
+        }
+        out
+    } else {
+        let mut end = trimmed.len();
+        for (idx, ch) in trimmed.char_indices() {
+            if ch == '#' || ch == ';' {
+                end = idx;
+                break;
+            }
+        }
+        trimmed[..end].trim().to_string()
+    };
+
+    if val.is_empty()
+        || val.len() > MAX_GIT_IDENTITY_LEN
+        || val.chars().any(|c| c.is_control())
+        || !contains_secret(&val).is_empty()
+    {
+        return None;
+    }
+    Some(val)
+}
+
+/// Safely reads ONLY `[user]` `name` and `email` from `<workspace_root>/.git/config` in-process
+/// without exposing URLs, credentials, hooks, `fsmonitor`, includes, or any other config keys.
+///
+/// Refuses symlinks on `.git` and `.git/config`, caps file reads to [`MAX_GIT_CONFIG_BYTES`],
+/// and rejects any value containing control characters or matching [`contains_secret`].
+fn read_git_user_identity(workspace_root: &Path) -> (Option<String>, Option<String>) {
+    let git_dir = workspace_root.join(".git");
+    let Ok(git_dir_meta) = fs::symlink_metadata(&git_dir) else {
+        return (None, None);
+    };
+    if !git_dir_meta.file_type().is_dir() {
+        return (None, None);
+    }
+
+    let git_config = git_dir.join("config");
+    let Ok(cfg_meta) = fs::symlink_metadata(&git_config) else {
+        return (None, None);
+    };
+    if !cfg_meta.file_type().is_file() {
+        return (None, None);
+    }
+
+    let Ok(file) = File::open(&git_config) else {
+        return (None, None);
+    };
+    let mut buf = Vec::new();
+    if file
+        .take(MAX_GIT_CONFIG_BYTES)
+        .read_to_end(&mut buf)
+        .is_err()
+    {
+        return (None, None);
+    }
+    let text = String::from_utf8_lossy(&buf);
+
+    let mut in_user_section = false;
+    let mut name = None;
+    let mut email = None;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        if let Some(after_open) = trimmed.strip_prefix('[') {
+            if let Some(header) = after_open.split_once(']').map(|(h, _)| h.trim()) {
+                in_user_section = header.eq_ignore_ascii_case("user");
+            } else {
+                in_user_section = false;
+            }
+            continue;
+        }
+        if !in_user_section {
+            continue;
+        }
+        let Some((raw_key, raw_val)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let key = raw_key.trim();
+        if key.eq_ignore_ascii_case("name") {
+            name = parse_safe_git_identity_value(raw_val);
+        } else if key.eq_ignore_ascii_case("email") {
+            email = parse_safe_git_identity_value(raw_val);
+        }
+    }
+
+    (name, email)
+}
+
 /// Builds a scrubbed environment map for subprocess execution.
 ///
 /// - Retains only safe baseline variables (never ambient API keys, tokens, secrets, passwords,
@@ -969,11 +1100,17 @@ fn ensure_symlink(_src: &Path, _dst: &Path) {}
 /// - Builds a clean `PATH` containing existing non-empty absolute entries plus standard bin dirs.
 /// - Isolates `HOME` (and XDG dirs) at `<workspace_root>/.code-companion/sandbox_home`.
 /// - Isolates `TMPDIR` at `<workspace_root>/.code-companion/sandbox_tmp`.
+/// - Sets `PYTHONUSERBASE=<real_home>/.local` when `<real_home>/.local/lib` exists outside the
+///   workspace so user-installed Python packages (e.g. `pytest`) remain importable when `HOME` is
+///   redirected.
 /// - Forwards `RUSTUP_HOME` and prepares a credential-free `CARGO_HOME` symlinked to
 ///   `bin`/`registry`/`git` from the real Cargo directory so `cargo` works cleanly.
-/// - Sets `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`.
+/// - Sets `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, and
+///   populates `GIT_{AUTHOR,COMMITTER}_{NAME,EMAIL}` solely from sanitized `[user]` entries in
+///   `<workspace_root>/.git/config` so `git commit` works without unmasking `.git/config`.
 /// - Preserves `UV_CACHE_DIR` and `PLAYWRIGHT_BROWSERS_PATH` caches when present.
-/// - Sets `CC=/usr/bin/gcc` and `CXX=/usr/bin/g++` when installed so C deps build cleanly.
+/// - Detects `gcc`/`clang` (and `g++`/`clang++`) via system paths or [`find_binary`] and sets
+///   `CC`/`CXX` plus Linux GNU/MUSL Cargo linker variables so C deps build cleanly.
 pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
     let real_home = home_dir();
@@ -1044,10 +1181,42 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
         sandbox_tmp.to_string_lossy().to_string(),
     );
 
-    // Git config isolation.
+    // Git config isolation (preserve only sanitized `[user]` name/email for `git commit`
+    // without ever unmasking `.git/config` inside the clean room).
     env.insert("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string());
     env.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
     env.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
+    let (git_name, git_email) = read_git_user_identity(workspace_root);
+    if let Some(name) = git_name {
+        env.entry("GIT_AUTHOR_NAME".to_string())
+            .or_insert_with(|| name.clone());
+        env.entry("GIT_COMMITTER_NAME".to_string())
+            .or_insert(name);
+    }
+    if let Some(email) = git_email {
+        env.entry("GIT_AUTHOR_EMAIL".to_string())
+            .or_insert_with(|| email.clone());
+        env.entry("GIT_COMMITTER_EMAIL".to_string())
+            .or_insert(email);
+    }
+
+    // Preserve user-site Python packages when HOME is redirected to `sandbox_home`
+    // (only `~/.local/{bin,lib,share/uv}` are mounted read-only in the clean room).
+    if let Some(home) = &real_home {
+        let local_base = home.join(".local");
+        if local_base.join("lib").is_dir() {
+            let inside_ws = fs::canonicalize(&local_base)
+                .ok()
+                .zip(fs::canonicalize(workspace_root).ok())
+                .is_some_and(|(base, ws)| base.starts_with(&ws));
+            if !inside_ws {
+                env.insert(
+                    "PYTHONUSERBASE".to_string(),
+                    local_base.to_string_lossy().to_string(),
+                );
+            }
+        }
+    }
 
     // Forward RUSTUP_HOME so `rustup`/`cargo` locate installed toolchains.
     if let Some(rustup_home) = std::env::var_os("RUSTUP_HOME").filter(|v| !v.is_empty()) {
@@ -1118,24 +1287,132 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
         }
     }
 
-    // Prefer system GCC/G++ so Cargo builds C dependencies and links build scripts, binaries,
-    // and tests cleanly inside the scrubbed env even if `~/.local/bin/cc` is a HOME-dependent wrapper.
-    if Path::new("/usr/bin/gcc").is_file() {
-        env.insert("CC".to_string(), "/usr/bin/gcc".to_string());
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    // Prefer system GCC/Clang so Cargo builds C dependencies and links build scripts, binaries,
+    // and tests cleanly across GNU, musl, NixOS, and Homebrew environments.
+    let cc_bin = ["/usr/bin/gcc", "/usr/bin/clang"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|p| is_executable_file(p))
+        .or_else(|| find_binary("gcc"))
+        .or_else(|| find_binary("clang"));
+    if let Some(cc) = cc_bin {
+        let cc_str = cc.to_string_lossy().into_owned();
+        #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
         env.insert(
             "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER".to_string(),
-            "/usr/bin/gcc".to_string(),
+            cc_str.clone(),
         );
-        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        #[cfg(all(target_os = "linux", target_arch = "aarch64", target_env = "gnu"))]
         env.insert(
             "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER".to_string(),
-            "/usr/bin/gcc".to_string(),
+            cc_str.clone(),
         );
+        #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "musl"))]
+        env.insert(
+            "CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER".to_string(),
+            cc_str.clone(),
+        );
+        #[cfg(all(target_os = "linux", target_arch = "aarch64", target_env = "musl"))]
+        env.insert(
+            "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER".to_string(),
+            cc_str.clone(),
+        );
+        env.insert("CC".to_string(), cc_str);
     }
-    if Path::new("/usr/bin/g++").is_file() {
-        env.insert("CXX".to_string(), "/usr/bin/g++".to_string());
+    let cxx_bin = ["/usr/bin/g++", "/usr/bin/clang++"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|p| is_executable_file(p))
+        .or_else(|| find_binary("g++"))
+        .or_else(|| find_binary("clang++"));
+    if let Some(cxx) = cxx_bin {
+        env.insert("CXX".to_string(), cxx.to_string_lossy().into_owned());
     }
 
     env
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn scrubbed_env_extracts_safe_git_user_identity_only() {
+        let ws = TempDir::new().unwrap();
+        let git_dir = ws.path().join(".git");
+        fs::create_dir_all(&git_dir).unwrap();
+        fs::write(
+            git_dir.join("config"),
+            concat!(
+                "[core]\n",
+                "\thooksPath = /evil/hooks\n",
+                "[remote \"origin\"]\n",
+                "\turl = https://user:ghp_123456789012345678901234@github.com/org/repo.git\n",
+                "[user]\n",
+                "\tname = \"Alice Dev\" # inline comment\n",
+                "\temail = alice@example.com\n",
+                "[user \"work\"]\n",
+                "\tname = Should Not Override\n",
+            ),
+        )
+        .unwrap();
+
+        let env = build_scrubbed_env(ws.path());
+        assert_eq!(env.get("GIT_AUTHOR_NAME").map(String::as_str), Some("Alice Dev"));
+        assert_eq!(env.get("GIT_COMMITTER_NAME").map(String::as_str), Some("Alice Dev"));
+        assert_eq!(env.get("GIT_AUTHOR_EMAIL").map(String::as_str), Some("alice@example.com"));
+        assert_eq!(
+            env.get("GIT_COMMITTER_EMAIL").map(String::as_str),
+            Some("alice@example.com")
+        );
+        assert!(
+            !env.values().any(|v| v.contains("ghp_") || v.contains("/evil/hooks")),
+            "unexpected secret or hook leaked into scrubbed env: {env:?}"
+        );
+    }
+
+    #[test]
+    fn scrubbed_env_rejects_secret_and_control_chars_in_git_user() {
+        let ws = TempDir::new().unwrap();
+        let git_dir = ws.path().join(".git");
+        fs::create_dir_all(&git_dir).unwrap();
+        fs::write(
+            git_dir.join("config"),
+            concat!(
+                "[user]\n",
+                "\tname = ghp_123456789012345678901234\n",
+                "\temail = \"bad\\nvalue@example.com\"\n",
+            ),
+        )
+        .unwrap();
+
+        let env = build_scrubbed_env(ws.path());
+        assert!(!env.contains_key("GIT_AUTHOR_NAME"));
+        assert!(!env.contains_key("GIT_AUTHOR_EMAIL"));
+        assert!(!env.contains_key("GIT_COMMITTER_NAME"));
+        assert!(!env.contains_key("GIT_COMMITTER_EMAIL"));
+    }
+
+    #[test]
+    fn scrubbed_env_sets_pythonuserbase_when_local_lib_exists() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let fake_home = TempDir::new().unwrap();
+        fs::create_dir_all(fake_home.path().join(".local/lib/python3.12/site-packages")).unwrap();
+
+        let prev_home = std::env::var_os("HOME");
+        std::env::set_var("HOME", fake_home.path());
+        let env = build_scrubbed_env(ws.path());
+        match prev_home {
+            Some(v) => std::env::set_var("HOME", v),
+            None => std::env::remove_var("HOME"),
+        }
+
+        let expected = fake_home.path().join(".local").to_string_lossy().into_owned();
+        assert_eq!(
+            env.get("PYTHONUSERBASE").map(String::as_str),
+            Some(expected.as_str())
+        );
+    }
 }

@@ -2,7 +2,6 @@
 //! optional Ruff feedback, and an in-memory 20-snapshot per-file undo cache.
 
 use std::collections::{HashMap, VecDeque};
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -229,37 +228,9 @@ impl UndoHistory {
     }
 }
 
-/// Locate an executable in `PATH`, `~/.local/bin`, or `~/.cargo/bin` (no hardcoded usernames).
+/// Locate an executable in `PATH`, `~/.local/bin`, or `~/.cargo/bin` (delegates to `cc-core`).
 pub fn find_binary_in_path(name: &str) -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> = env::var_os("PATH")
-        .map(|p| env::split_paths(&p).collect())
-        .unwrap_or_default();
-
-    if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
-        dirs.push(home.join(".local").join("bin"));
-        dirs.push(home.join(".cargo").join("bin"));
-    }
-
-    for dir in dirs {
-        let candidate = dir.join(name);
-        if candidate.is_file() && is_executable(&candidate) {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-#[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    fs::metadata(path)
-        .map(|m| m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
-
-#[cfg(not(unix))]
-fn is_executable(path: &Path) -> bool {
-    path.is_file()
+    cc_core::binary::find_binary(name)
 }
 
 pub(crate) fn display_path(workspace_root: &Path, target: &Path) -> String {
@@ -292,13 +263,7 @@ pub fn get_linter_feedback(workspace_root: &Path, target_path: &Path) -> String 
     };
 
     let mut extra_ro_roots = Vec::new();
-    if ruff_bin.is_absolute()
-        && !["/usr", "/bin", "/sbin", "/lib", "/lib64"]
-            .iter()
-            .any(|sys| ruff_bin.starts_with(sys))
-    {
-        extra_ro_roots.push(ruff_bin.clone());
-    }
+    cc_core::cleanroom::push_binary_ro_roots(&mut extra_ro_roots, &ruff_bin);
 
     let env = cc_core::build_scrubbed_env(workspace_root);
     let session = match cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
@@ -321,6 +286,7 @@ pub fn get_linter_feedback(workspace_root: &Path, target_path: &Path) -> String 
         "check".to_string(),
         "--isolated".to_string(),
         "--no-fix".to_string(),
+        "--no-cache".to_string(),
         "--output-format=concise".to_string(),
         target_path.to_string_lossy().into_owned(),
     ];

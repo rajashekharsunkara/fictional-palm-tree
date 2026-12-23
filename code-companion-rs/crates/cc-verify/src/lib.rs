@@ -56,26 +56,10 @@ pub(crate) fn ensure_state_dir(workspace_root: &std::path::Path) -> std::io::Res
     Ok(dir)
 }
 
-/// Resolve the config directory (`CODE_COMPANION_CONFIG_DIR` override or `$XDG_CONFIG_HOME/code-companion` / `$HOME/.config/code-companion`).
+/// Resolve the config directory (`CODE_COMPANION_CONFIG_DIR` override or `$XDG_CONFIG_HOME/code-companion` / `$HOME/.config/code-companion` / `%USERPROFILE%\.config\code-companion`).
 pub(crate) fn resolve_config_dir() -> std::path::PathBuf {
-    if let Some(override_dir) = std::env::var_os("CODE_COMPANION_CONFIG_DIR") {
-        if !override_dir.is_empty() {
-            return std::path::PathBuf::from(override_dir);
-        }
-    }
-    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-        if !xdg.is_empty() {
-            return std::path::PathBuf::from(xdg).join("code-companion");
-        }
-    }
-    if let Some(home) = std::env::var_os("HOME") {
-        if !home.is_empty() {
-            return std::path::PathBuf::from(home)
-                .join(".config")
-                .join("code-companion");
-        }
-    }
-    std::env::temp_dir().join("code-companion-config")
+    cc_core::tokens::default_config_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("code-companion-config"))
 }
 
 #[cfg(test)]

@@ -21,6 +21,13 @@ pub fn read_only_web() -> ToolAnnotations {
         .open_world(true)
 }
 
+pub fn browser_inspect_annotations() -> ToolAnnotations {
+    ToolAnnotations::new()
+        .read_only(false)
+        .destructive(false)
+        .open_world(true)
+}
+
 pub fn non_destructive_action() -> ToolAnnotations {
     ToolAnnotations::new()
         .read_only(false)
@@ -365,14 +372,177 @@ fn default_true() -> bool {
     true
 }
 
+fn is_non_standard_int_format(fmt: &str) -> bool {
+    matches!(
+        fmt,
+        "uint"
+            | "uint8"
+            | "uint16"
+            | "uint32"
+            | "uint64"
+            | "usize"
+            | "int8"
+            | "int16"
+            | "int32"
+            | "int64"
+            | "isize"
+    )
+}
+
+fn is_null_schema(val: &serde_json::Value) -> bool {
+    matches!(
+        val.as_object()
+            .and_then(|obj| obj.get("type"))
+            .and_then(|t| t.as_str()),
+        Some("null")
+    )
+}
+
+/// Recursively normalizes a tool JSON Schema for strict compatibility with
+/// Gemini, OpenAI, and draft-07/2020-12 validators:
+/// - strips `"$schema"`
+/// - collapses nullable union types (`["T", "null"]` -> `"T"`)
+/// - collapses nullable `anyOf` / `oneOf` branches while keeping sibling metadata
+/// - strips non-standard integer format hints emitted by `schemars` (`"uint"`, `"uint64"`, etc.)
+pub fn normalize_tool_schema(val: &mut serde_json::Value) {
+    let Some(map) = val.as_object_mut() else {
+        if let Some(arr) = val.as_array_mut() {
+            for item in arr {
+                normalize_tool_schema(item);
+            }
+        }
+        return;
+    };
+
+    map.remove("$schema");
+
+    if let Some(serde_json::Value::String(fmt)) = map.get("format") {
+        if is_non_standard_int_format(fmt) {
+            map.remove("format");
+        }
+    }
+
+    if let Some(serde_json::Value::Array(types)) = map.get("type") {
+        let non_null: Vec<serde_json::Value> = types
+            .iter()
+            .filter(|t| t.as_str() != Some("null"))
+            .cloned()
+            .collect();
+        if non_null.len() == 1 && non_null.len() < types.len() {
+            map.insert("type".to_string(), non_null[0].clone());
+        } else if !non_null.is_empty() && non_null.len() < types.len() {
+            map.insert("type".to_string(), serde_json::Value::Array(non_null));
+        }
+    }
+
+    for key in ["anyOf", "oneOf"] {
+        let replacement = match map.get(key) {
+            Some(serde_json::Value::Array(branches)) => {
+                let non_null: Vec<serde_json::Value> = branches
+                    .iter()
+                    .filter(|b| !is_null_schema(b))
+                    .cloned()
+                    .collect();
+                if non_null.len() == 1 && non_null.len() < branches.len() {
+                    Some(non_null.into_iter().next().unwrap())
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        if let Some(mut inner) = replacement {
+            map.remove(key);
+            normalize_tool_schema(&mut inner);
+            if let serde_json::Value::Object(inner_map) = inner {
+                for (k, v) in inner_map {
+                    map.entry(k).or_insert(v);
+                }
+            }
+        }
+    }
+
+    for v in map.values_mut() {
+        normalize_tool_schema(v);
+    }
+}
+
+fn set_prop_enum(schema: &mut serde_json::Map<String, serde_json::Value>, prop: &str, values: &[&str]) {
+    if let Some(prop_obj) = schema
+        .get_mut("properties")
+        .and_then(|p| p.as_object_mut())
+        .and_then(|p| p.get_mut(prop))
+        .and_then(|p| p.as_object_mut())
+    {
+        prop_obj.insert(
+            "enum".to_string(),
+            serde_json::Value::Array(
+                values
+                    .iter()
+                    .map(|s| serde_json::Value::String((*s).to_string()))
+                    .collect(),
+            ),
+        );
+    }
+}
+
+fn set_prop_min(schema: &mut serde_json::Map<String, serde_json::Value>, prop: &str, min: u64) {
+    if let Some(prop_obj) = schema
+        .get_mut("properties")
+        .and_then(|p| p.as_object_mut())
+        .and_then(|p| p.get_mut(prop))
+        .and_then(|p| p.as_object_mut())
+    {
+        prop_obj.insert("minimum".to_string(), serde_json::json!(min));
+    }
+}
+
+fn patch_tool_schema(name: &str, schema: &mut serde_json::Map<String, serde_json::Value>) {
+    match name {
+        "view_file" | "replace_lines" | "replace_content" => {
+            set_prop_min(schema, "start_line", 1);
+            set_prop_min(schema, "end_line", 1);
+        }
+        "search_code" => {
+            set_prop_min(schema, "max_results", 1);
+        }
+        "web_search" => {
+            set_prop_enum(schema, "search_type", &["text", "news"]);
+            set_prop_min(schema, "max_results", 1);
+        }
+        "fetch_web_page" => {
+            set_prop_min(schema, "max_chars", 1);
+        }
+        "deep_research" => {
+            set_prop_min(schema, "max_sources", 1);
+        }
+        "custom_fetch_page" => {
+            set_prop_enum(schema, "output_format", &["markdown", "text", "raw", "json"]);
+            set_prop_min(schema, "timeout", 1);
+            set_prop_min(schema, "max_chars", 1);
+        }
+        "inspect_browser_page" => {
+            set_prop_min(schema, "timeout", 1);
+        }
+        _ => {}
+    }
+}
+
 fn make_tool<T: JsonSchema + 'static>(
     name: &'static str,
     description: &'static str,
     annotations: ToolAnnotations,
 ) -> Tool {
-    let schema = schema_for_input::<T>()
+    let raw_schema = schema_for_input::<T>()
         .unwrap_or_else(|e| panic!("Invalid schema for tool '{name}': {e}"));
-    Tool::new(name, description, schema).with_annotations(annotations)
+    let mut val = serde_json::Value::Object((*raw_schema).clone());
+    normalize_tool_schema(&mut val);
+    let mut map = match val {
+        serde_json::Value::Object(m) => m,
+        _ => unreachable!("normalized tool schema must remain an object"),
+    };
+    patch_tool_schema(name, &mut map);
+    Tool::new(name, description, std::sync::Arc::new(map)).with_annotations(annotations)
 }
 
 /// Returns all 24 MCP tool definitions with semantic annotations.
@@ -496,7 +666,7 @@ pub fn all_tools() -> Vec<Tool> {
         make_tool::<InspectBrowserPageParams>(
             "inspect_browser_page",
             "Inspect a live URL or workspace HTML file in headless Chromium with optional ephemeral local server.",
-            read_only_web(),
+            browser_inspect_annotations(),
         ),
     ]
 }
@@ -515,9 +685,86 @@ mod tests {
 
     #[test]
     fn tool_profile_counts_match_spec() {
-        assert_eq!(tools_for_profile(ToolProfileArg::Minimal).len(), 10);
+        assert_eq!(tools_for_profile(ToolProfileArg::Minimal).len(), 11);
+        assert!(tools_for_profile(ToolProfileArg::Minimal)
+            .iter()
+            .any(|t| t.name.as_ref() == "undo_last_edit"));
         assert_eq!(tools_for_profile(ToolProfileArg::Coding).len(), 19);
         assert_eq!(tools_for_profile(ToolProfileArg::Full).len(), 24);
+    }
+
+    fn assert_schema_portable(val: &serde_json::Value, path: &str) {
+        match val {
+            serde_json::Value::Object(map) => {
+                assert!(!map.contains_key("$schema"), "{path}: found $schema");
+                if let Some(t) = map.get("type") {
+                    assert!(!t.is_array(), "{path}: found union type array {t}");
+                }
+                if let Some(fmt) = map.get("format").and_then(|v| v.as_str()) {
+                    assert!(
+                        !is_non_standard_int_format(fmt),
+                        "{path}: found non-standard format {fmt}"
+                    );
+                }
+                for key in ["anyOf", "oneOf"] {
+                    if let Some(serde_json::Value::Array(branches)) = map.get(key) {
+                        assert!(
+                            !branches.iter().any(is_null_schema),
+                            "{path}: found nullable {key}"
+                        );
+                    }
+                }
+                for (k, v) in map {
+                    assert_schema_portable(v, &format!("{path}.{k}"));
+                }
+            }
+            serde_json::Value::Array(arr) => {
+                for (idx, item) in arr.iter().enumerate() {
+                    assert_schema_portable(item, &format!("{path}[{idx}]"));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn all_tool_schemas_are_normalized_and_strict() {
+        let tools = all_tools();
+        for tool in &tools {
+            let schema_val = serde_json::Value::Object((*tool.input_schema).clone());
+            assert_schema_portable(&schema_val, tool.name.as_ref());
+            if tool.name.as_ref() == "inspect_browser_page" {
+                assert_eq!(
+                    tool.annotations.as_ref().and_then(|a| a.read_only_hint),
+                    Some(false)
+                );
+            }
+            if tool.name.as_ref() == "web_search" {
+                assert_eq!(
+                    schema_val.pointer("/properties/search_type/enum"),
+                    Some(&serde_json::json!(["text", "news"]))
+                );
+            }
+            if tool.name.as_ref() == "custom_fetch_page" {
+                assert_eq!(
+                    schema_val.pointer("/properties/output_format/enum"),
+                    Some(&serde_json::json!(["markdown", "text", "raw", "json"]))
+                );
+            }
+            if matches!(
+                tool.name.as_ref(),
+                "view_file" | "replace_lines" | "replace_content"
+            ) {
+                assert_eq!(
+                    schema_val.pointer("/properties/start_line/minimum"),
+                    Some(&serde_json::json!(1))
+                );
+                assert_eq!(
+                    schema_val.pointer("/properties/end_line/minimum"),
+                    Some(&serde_json::json!(1))
+                );
+            }
+        }
     }
 
     #[test]

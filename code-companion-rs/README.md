@@ -13,7 +13,7 @@ Hardened, local-first AI governance, verification, and MCP server workspace writ
 | `crates/cc-storage` | `.code-companion/` bootstrap (with `*` `.gitignore`), append-only SHA-256 hash-chained `ActivityLedger` + `was_file_written_by_ai` + HTML report, persistent shadow-git `CheckpointManager` (`pre_restore_backup`, single-file restore, nested git repo preservation) |
 | `crates/cc-tools` | Polyglot `tree-sitter` AST engine & micro-editor (Python, JS/TS/TSX, Rust, Go) with new-file undo tracking and clean-room-confined linter feedback, context exploration, read-only-safe & fail-closed clean-room-confined diagnostics (`ruff`, `cargo check`, `pytest`, `cargo test`) with decoy tripwire, DNS-pinned DuckDuckGo web search / extraction / `custom_fetch_page(render_js=true)` / deep research, headless Chromium CDP browser inspector with ephemeral loopback server & `Fetch.enable` confinement |
 | `crates/cc-verify` | Modular verification checks (`fake_green` with 1-for-1 weakening & isolated clean-room original-baseline-test execution using decoy templates, fail-closed `bwrap` clean-room `independent_rerun` with `RunTestsMode::{Auto, Always, Never}`, decoy tripwire alerts, structured `pytest`/`cargo test` failure details & diff-aware new-lint-only `ruff`, `phantom_imports`, `new_dependencies`, `scope_creep`, `leftovers`), local hit counters, Text/JSON/Markdown PR report card with prominent deep-check banners, HMAC-SHA256-signed Claude/Codex `SessionStart` + `Stop` hooks with pre-agent commit baselines, capped retries, human approval manifest (`approved_test_changes.json`), agent-config integrity scanner |
-| `crates/cc-cli` | `code-companion` binary exposing the `rmcp 3.16.0` MCP server (stdio & stateful Streamable HTTP with Bearer auth, OAuth 2.1 + PKCE `S256` + RFC 8414/9728 discovery, per-token/per-OAuth-client isolation, fail-closed `bwrap` clean room + decoy tripwire, `--allow-network`, `--public-url`, `ZED_WORKSPACE_ROOT` fallback) and CLI subcommands (`serve`, `doctor`, `token`, `oauth`, `checkpoint`, `verify`, `hook`, `report`) |
+| `crates/cc-cli` | `code-companion` binary exposing the `rmcp 3.16.0` MCP server (stdio & stateful Streamable HTTP with Bearer auth, OAuth 2.1 + PKCE `S256` + DCR/`--no-dcr` + RFC 8414/9728/OIDC discovery + RFC 9207 `iss` + RFC 8707 `resource` + RFC 8252 loopback matching, CORS/`OPTIONS` & `Origin` validation via `--allow-origin`, per-token/per-OAuth-client isolation, fail-closed `bwrap` clean room + decoy tripwire, `--allow-network`, `--public-url`, `SIGTERM` shutdown, `ZED_WORKSPACE_ROOT` fallback) and CLI subcommands (`serve`, `doctor`, `token`, `oauth`, `checkpoint`, `verify`, `hook`, `report`) |
 
 ## Build, Lint & Test
 
@@ -26,7 +26,7 @@ CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --bin code-companion
 CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --release --bin code-companion
 ```
 
-Verified baseline: **0 clippy warnings** (`-D warnings`) and **148/148 workspace tests passing**.
+Verified baseline: **0 clippy warnings** (`-D warnings`) and **168/168 workspace tests passing** (plus **61/61** live agent-user QA checks).
 
 ### Promoting the Release Binary (`~/.local/bin/code-companion`)
 
@@ -36,16 +36,44 @@ Verified baseline: **0 clippy warnings** (`-D warnings`) and **148/148 workspace
 install -m 755 target/release/code-companion ~/.local/bin/code-companion
 ```
 
-### Ubuntu 24.04 AppArmor Setup (`bwrap` Clean Room)
+### Linux Distro & OS Setup (`bwrap` Clean Room)
 
-The clean-room sandbox uses unprivileged Linux user namespaces via `bubblewrap` (`bwrap`). On Ubuntu 24.04+, AppArmor restricts unprivileged user namespaces by default (`kernel.apparmor_restrict_unprivileged_userns=1`). Install `bubblewrap` and allow unprivileged userns (or add an AppArmor profile for `/usr/bin/bwrap`):
+The clean-room sandbox uses unprivileged Linux user namespaces via `bubblewrap` (`bwrap`). Install `bubblewrap` for your distro:
 
 ```bash
+# Ubuntu 22.04/24.04, Debian 12/13, Kali
 sudo apt-get install -y bubblewrap
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+# Fedora 40–42, RHEL / Rocky / AlmaLinux 8/9/10
+sudo dnf install -y bubblewrap
+
+# Arch Linux
+sudo pacman -S bubblewrap
+
+# openSUSE Leap / Tumbleweed
+sudo zypper install -y bubblewrap
+
+# Alpine Linux (musl — prefer static *-linux-musl release binary)
+apk add bubblewrap
 ```
 
-`action.yml` runs this step conditionally on Linux whenever `run-tests` is not `false`/`never`.
+Check/relax unprivileged user-namespace sysctls when restricted by host policy:
+
+```bash
+# Ubuntu 24.04+ (AppArmor; or install a local AppArmor profile for /usr/bin/bwrap)
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+# Debian / Kali (hardened configs where clone=0)
+sudo sysctl -w kernel.unprivileged_userns_clone=1
+
+# Fedora / RHEL / Rocky / Alma / Arch / openSUSE (if max_user_namespaces is 0)
+sudo sysctl -w user.max_user_namespaces=15000
+```
+
+- **RHEL / Rocky / AlmaLinux 8:** Kernel `4.18` predates Landlock (`<5.13`), so only `bwrap` clean room applies; prefer the static `*-linux-musl` binary because of glibc `2.28`.
+- **NixOS:** Install `pkgs.bubblewrap`. Round 11 adds `/nix/store` read-only binds and a `PATH`-based `true` probe; full Nix flake / `nix-ld` packaging is planned for v0.3.
+- **macOS & Windows:** Non-Linux clean-room execution **fails closed** today (`sandbox_unavailable`) unless `--unsafe-no-sandbox` is explicitly passed. A macOS Seatbelt (`sandbox-exec` SBPL) backend is planned for v0.2; on Windows, **WSL2** is recommended for full `bwrap` clean-room isolation (native Job Objects planned for v0.2/v0.3).
+- **CI & Daemons:** `action.yml` runs multi-distro `bubblewrap` setup and sysctl diagnostics conditionally on Linux whenever `run-tests` is not `false`/`never`, emitting warnings if host policy blocks. On Unix, `code-companion serve --transport http` handles `SIGTERM` alongside `SIGINT` for clean `systemd --user` / `launchd` / container shutdown.
 
 ## CLI Commands
 
@@ -61,10 +89,13 @@ code-companion serve --transport http --host 127.0.0.1 --port 8080 --root /path/
 code-companion oauth create gemini --redirect-uri https://vertexaisearch.cloud.google.com/oauth-redirect
 code-companion oauth list
 code-companion oauth revoke <client_id>
-# Optional: pin explicit public URL (otherwise derived safely from X-Forwarded-Proto/Host headers)
+# Optional: pin explicit public URL (adds host to allowed_hosts; root-origin URLs only)
 code-companion serve --transport http --public-url https://your-domain.example --root /path/to/repo
+# Optional: disable Dynamic Client Registration (POST /oauth/register) or allow browser CORS Origins
+code-companion serve --transport http --no-dcr --root /path/to/repo
+code-companion serve --transport http --allow-origin https://inspector.example --root /path/to/repo
 
-# Slim tool profiles, permission profiles, localhost controls, and sandbox opt-out
+# Slim tool profiles (minimal=11 incl. undo_last_edit, coding=19, full=24), permission profiles, localhost & sandbox controls
 code-companion --tool-profile minimal --profile read-only --root /path/to/repo
 code-companion --allow-localhost --root /path/to/repo           # opt-in localhost on web fetch tools
 code-companion --no-browser-localhost --root /path/to/repo      # disable localhost on inspect_browser_page
@@ -106,6 +137,32 @@ code-companion hook approve-tests --root /path/to/repo
 code-companion report --root /path/to/repo --strict
 ```
 
+## Chatbot Connector Compatibility
+
+Remote OAuth 2.1 / Streamable HTTP interoperability added in Round 11 *(verify on live external accounts before production claims)*:
+
+| Platform | Transport | DCR / Static / Auth | Exact `redirect_uri`(s) | `iss` / `resource` / Notes |
+|---|---|---|---|---|
+| **ChatGPT** (Web / Dev Mode / Apps SDK) | Public HTTPS Streamable HTTP | DCR or static + PKCE `S256` | Stable `https://chatgpt.com/connector_platform_oauth_redirect` (with RFC 9207 `iss`); else `.../connector/oauth/{callback_id}` | Needs `iss` (RFC 9207); sends `resource` (RFC 8707). Free `ngrok` interstitial breaks web connector |
+| **Claude Web / Desktop / Mobile** | Public HTTPS Streamable HTTP | DCR or static + PKCE `S256` | `https://claude.ai/api/mcp/auth_callback` | Triggers OAuth only on HTTP `401`. Free `ngrok` breaks web connector |
+| **Claude Code (CLI)** | Streamable HTTP / stdio | DCR, static, or Bearer/headers | `http://localhost:<port>/callback`, `http://127.0.0.1:<port>/callback` | RFC 8252 port-agnostic loopback matching on `/oauth/authorize` |
+| **Gemini Enterprise** | Streamable HTTP only | Static client ID/secret (IdP) | `https://vertexaisearch.cloud.google.com/oauth-redirect` | No legacy SSE; checks `oauth-authorization-server` then `openid-configuration` |
+| **Gemini Connected Apps / Spark** | Streamable HTTP only | DCR + PKCE `S256` | Google relay (`vertexaisearch.cloud.google.com/oauth-redirect` / `oauth-redirect.googleusercontent.com/r/...`) | Requires RFC 9207 `iss` and OIDC discovery fallback |
+| **Gemini CLI** | Streamable HTTP / stdio | DCR or static headers | `http://localhost:<random-port>/oauth/callback` | RFC 8252 port-agnostic loopback matching |
+| **Grok** (`grok.com/connectors` & xAI API) | Public HTTPS Streamable HTTP | Web: DCR or static + PKCE `S256` + refresh; API: Bearer/headers | `https://grok.com/connectors-oauth-exchange-code/` *(community-verified; prefer DCR)* | Free `ngrok` interstitial breaks web connector; API supports custom headers |
+| **Perplexity** | Remote HTTPS MCP | DCR, static, or Bearer/API key | `https://www.perplexity.ai/rest/connections/oauth_callback` (`enterprise.perplexity.ai` for Enterprise) | PKCE supported |
+| **Microsoft Copilot Studio / M365 Copilot** | Public HTTPS Streamable HTTP | DCR (Dynamic Discovery) or static | Power Platform generated callback URI per connector | PKCE `S256`; may omit RFC 8707 `resource` (accepted when omitted) |
+| **Mistral Le Chat / Vibe** | Remote HTTP/HTTPS MCP | DCR, static, or Bearer/Basic | Debugger: `https://console.mistral.ai/build/connectors/debugger/oauth-callback`; prod dynamic | PKCE `S256` |
+| **Cursor / Windsurf / Zed / VS Code** | Streamable HTTP / stdio | DCR or static headers | Cursor: `http://localhost:8787/callback` & `https://www.cursor.com/agents/mcp/oauth/callback`; VS Code: `http://127.0.0.1:<port>/` & `https://vscode.dev/redirect`; Windsurf/Zed: `127.0.0.1:<port>` | RFC 8252 loopback matching; custom schemes (`cursor://`, `vscode://`) intentionally rejected |
+
+**Honest connector limits & tunnel guidance:**
+- **Free `ngrok` warning (`ERR_NGROK_6024`):** Web connectors (ChatGPT, Claude Web, Grok, Gemini) cannot send `ngrok-skip-browser-warning`, so the free ngrok interstitial page breaks them. Use **Cloudflare Tunnel (`cloudflared`)**, **paid ngrok**, **Tailscale Funnel**, or a real HTTPS reverse proxy with `--public-url` instead.
+- **CIMD not yet implemented:** `client_id_metadata_document_supported` is not advertised; clients use DCR (`POST /oauth/register`) or static pre-registration (`code-companion oauth create`).
+- **ChatGPT Deep Research `search` / `fetch` not implemented:** Code Companion is an interactive coding and verification MCP server, not a Deep Research document corpus connector (no `search`/`fetch` alias tools or `structuredContent`/`outputSchema`).
+- **Concurrent refresh race:** Strict single-use rotating refresh tokens have no grace window, so simultaneous refreshes from multi-worker cloud connectors can invalidate a token.
+- **Root-origin `--public-url` required:** Always pass `--public-url https://your-domain.example` (no path prefix) behind real reverse proxies so forwarded headers cannot spoof issuer/redirect URLs. Path-prefixed AS metadata is not yet supported.
+- **Loopback only for local clients:** Custom URI schemes (`cursor://`, `vscode://`) are rejected by `validate_redirect_uri`.
+
 ## Zed Editor Integration (`settings.json`)
 
 `code-companion` automatically resolves its workspace root in priority order: `--root`, `WORKSPACE_ROOT`, `ZED_WORKSPACE_ROOT`, then current working directory. Point Zed's `context_servers` directly at the compiled release binary:
@@ -142,4 +199,7 @@ code-companion report --root /path/to/repo --strict
 - **DNS-rebinding IP pinning, egress/SSRF protection & headless JS rendering**: every outbound HTTP hop validates and pins resolved IPs via `reqwest::ClientBuilder::resolve_to_addrs` (and `--host-resolver-rules` in Chromium), blocking private/LAN/link-local IPs, IPv4-mapped/compatible IPv6, metadata hosts, exfil sinks, sensitive outbound headers, and secrets in URLs/headers. Web fetch tools (`fetch_web_page`, `custom_fetch_page` — including real headless Chromium `render_js=true` with CDP `Fetch.enable` blocking all `file://` and disallowed subresources) block `localhost` by default (`--allow-localhost` to opt in); `inspect_browser_page` allows local dev servers by default (`--no-browser-localhost` to disable) while blocking the MCP server's own bound HTTP port and enforcing CDP `Fetch.enable` confinement.
 - **Safe undo & persistent checkpoints**: `undo_last_edit` tracks newly created files, refuses to revert unedited human files, uses single-file restore when falling back to shadow-git checkpoints, automatically takes a `pre_restore_backup` before full restores, and preserves nested git repositories.
 - **Universal secret scrubbing & hash-chained ledger**: every tool response is scrubbed before leaving the server and logged to `<workspace>/.code-companion/logs/activity.jsonl` with per-session workspace isolation and `<token_id>:<label>` `client_id` attribution.
-- **HTTP auth by default (+ OAuth 2.1 + PKCE)**: binds to `127.0.0.1`, serves `/health` unauthenticated, redirects `/` to `/mcp`, and requires `Authorization: Bearer <token>` or `X-Code-Companion-Token` on `/mcp` unless `--unsafe-no-auth` is explicitly passed. Unauthenticated `401` responses advertise RFC 9728 `resource_metadata`, backed by `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/authorize` (consent page requiring an active static `cc_...` token plus double-submit CSRF cookie — never auto-approved, never accepts OAuth tokens), `/oauth/token` (`client_secret_post` and `client_secret_basic`, single-use 60s auth codes, PKCE `S256` required by default, 1h access tokens, rotating 30d refresh tokens), and `/oauth/revoke`. Public metadata URLs respect `--public-url` or validated `X-Forwarded-Proto`/`X-Forwarded-Host` headers (compatible with `ngrok --host-header=rewrite`). OAuth identities persist `switch_workspace` cleanly across token refreshes under `oauth:<client_id>:<label>`, isolated from static tokens and other clients.
+- **HTTP auth by default (+ OAuth 2.1, PKCE, DCR & CORS/Origin validation)**: binds to `127.0.0.1`, serves `/health` unauthenticated, redirects `/` to `/mcp`, and requires `Authorization: Bearer <token>` or `X-Code-Companion-Token` on `/mcp` unless `--unsafe-no-auth` is explicitly passed. Unauthenticated `401` responses advertise RFC 9728 `resource_metadata` (plus `scope="mcp"`, and `error="invalid_token"` when a supplied token fails validation), backed by `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, and OIDC fallback `/.well-known/openid-configuration` (plus `/mcp` suffix variant).
+  - **Dynamic Client Registration (`POST /oauth/register`, RFC 7591):** enabled by default (`--no-dcr` disables the endpoint and omits `registration_endpoint`), supporting `token_endpoint_auth_method` of `"none"` (mandatory PKCE `S256`), `"client_secret_post"`, and `"client_secret_basic"` with a `16 KiB` body cap and a 64-client DCR cap (pruning oldest unused DCR clients so static CLI clients are never evicted). Owner static `cc_...` token consent + double-submit CSRF cookie on `/oauth/authorize` remain mandatory for every client.
+  - **OAuth 2.1 endpoints & RFCs:** `/oauth/authorize` advertises and returns RFC 9207 `iss=<public_base_url>` on all redirects (success & error), applies RFC 8252 §7.3 port-agnostic loopback matching for `http://127.0.0.1`/`localhost`/`[::1]` (exact match preserved on `/oauth/token` and all `https://` URIs), and validates/binds RFC 8707 `resource` (`<base>` or `<base>/mcp`) when present (still permitting omission for Copilot Studio). `/oauth/token` supports `client_secret_post`, `client_secret_basic`, and public PKCE `none`, single-use 60s auth codes, 1h access tokens, and rotating 30d refresh tokens; `/oauth/revoke` revokes issued tokens.
+  - **Proxy host, CORS & DNS-rebinding `Origin` checks:** `--public-url` is added to `rmcp` `allowed_hosts` (supporting Cloudflare Tunnel, Tailscale Funnel, and reverse proxies without `--host-header=rewrite`). Unauthenticated `OPTIONS` preflights return `204` with CORS headers exposing `Mcp-Session-Id`, `WWW-Authenticate`, and `MCP-Protocol-Version`. On `/mcp`, any present `Origin` header must match loopback, `--public-url`, forwarded `public_base_url`, or repeatable `--allow-origin <ORIGIN>` entries — unrecognized `Origin` values return `403 Forbidden` even under `--unsafe-no-auth` (server-to-server connectors omitting `Origin` continue working). `POST /mcp` normalizes missing/`*/*` or partial `Accept` headers to `application/json, text/event-stream`. OAuth identities persist `switch_workspace` cleanly across token refreshes under `oauth:<client_id>:<label>`, isolated from static tokens and other clients.

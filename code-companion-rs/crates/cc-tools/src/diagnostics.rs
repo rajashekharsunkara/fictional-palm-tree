@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Output, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,12 +31,26 @@ pub fn get_diagnostics(workspace_root: &Path, target_path: Option<&Path>) -> Str
 ///
 /// When `allow_build_exec == false` (`ReadOnly` / `Edit` profiles), `cargo check` is
 /// NEVER invoked; instead, pure in-process `tree-sitter` syntax verification runs across
-/// supported source files, plus isolated read-only `ruff check --isolated --no-fix`.
+/// supported source files, plus isolated read-only `ruff check --isolated --no-fix --no-cache`.
 pub fn get_diagnostics_with_options(
     workspace_root: &Path,
     target_path: Option<&Path>,
     allow_build_exec: bool,
     scrubbed_env: Option<&BTreeMap<String, String>>,
+) -> String {
+    get_diagnostics_with_sandbox(workspace_root, target_path, allow_build_exec, scrubbed_env, false)
+}
+
+/// Run static analysis diagnostics with explicit control over build-script execution,
+/// scrubbed subprocess environment, and unsandboxed execution (`--unsafe-no-sandbox`).
+///
+/// Defaults to fail-closed clean-room isolation when `allow_unsandboxed == false`.
+pub fn get_diagnostics_with_sandbox(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    allow_build_exec: bool,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
 ) -> String {
     let mut sections = Vec::new();
     let mut ran_any = false;
@@ -77,7 +91,12 @@ pub fn get_diagnostics_with_options(
 
     if want_python {
         ran_any = true;
-        sections.push(run_ruff_diagnostics(workspace_root, target_path, scrubbed_env));
+        sections.push(run_ruff_diagnostics(
+            workspace_root,
+            target_path,
+            scrubbed_env,
+            allow_unsandboxed,
+        ));
     }
 
     if want_rust {
@@ -87,7 +106,12 @@ pub fn get_diagnostics_with_options(
                 .and_then(find_cargo_toml)
                 .and_then(|p| p.parent().map(|d| d.to_path_buf()))
                 .unwrap_or_else(|| workspace_root.to_path_buf());
-            sections.push(run_cargo_diagnostics(workspace_root, &cargo_dir, scrubbed_env));
+            sections.push(run_cargo_diagnostics(
+                workspace_root,
+                &cargo_dir,
+                scrubbed_env,
+                allow_unsandboxed,
+            ));
         } else {
             sections.push(run_treesitter_syntax_diagnostics(workspace_root, target_path));
         }
@@ -228,6 +252,14 @@ fn format_tripwire_hits(hits: &[cc_core::TripwireHit]) -> String {
         .join("; ")
 }
 
+fn format_exit_status(status: ExitStatus) -> String {
+    match status.code() {
+        Some(code) => format!("exit code {code}"),
+        None => status.to_string(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_command_with_timeout(
     trusted_bin: &Path,
     args: &[String],
@@ -235,6 +267,7 @@ fn run_command_with_timeout(
     cwd: &Path,
     scrubbed_env: Option<&BTreeMap<String, String>>,
     allow_writes: bool,
+    allow_unsandboxed: bool,
     timeout: Duration,
 ) -> Result<Output, String> {
     let env = match scrubbed_env {
@@ -242,36 +275,45 @@ fn run_command_with_timeout(
         None => cc_core::build_scrubbed_env(workspace_root),
     };
 
-    let mut extra_ro_roots = Vec::new();
-    for venv_name in [".venv", "venv"] {
-        let candidate = workspace_root.join(venv_name);
-        if candidate.is_dir() {
-            extra_ro_roots.push(candidate);
+    let session = if allow_unsandboxed {
+        None
+    } else {
+        let mut extra_ro_roots = Vec::new();
+        for venv_name in [".venv", "venv"] {
+            let candidate = workspace_root.join(venv_name);
+            if candidate.is_dir() {
+                extra_ro_roots.push(candidate);
+            }
         }
-    }
-    if trusted_bin.is_absolute()
-        && !["/usr", "/bin", "/sbin", "/lib", "/lib64"]
-            .iter()
-            .any(|sys| trusted_bin.starts_with(sys))
-    {
-        extra_ro_roots.push(trusted_bin.to_path_buf());
-    }
+        cc_core::cleanroom::push_binary_ro_roots(&mut extra_ro_roots, trusted_bin);
 
-    let session = cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
-        workspace_root: workspace_root.to_path_buf(),
-        extra_rw_roots: Vec::new(),
-        extra_ro_roots,
-        allow_writes,
-        allow_network: false,
-    })
-    .map_err(|e| {
-        format!(
-            "Security Block: Clean-room sandbox unavailable ({e}); refusing to execute subprocess unsandboxed."
+        Some(
+            cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
+                workspace_root: workspace_root.to_path_buf(),
+                extra_rw_roots: Vec::new(),
+                extra_ro_roots,
+                allow_writes,
+                allow_network: false,
+            })
+            .map_err(|e| {
+                format!(
+                    "Security Block: Clean-room sandbox unavailable ({e}); refusing to execute subprocess unsandboxed."
+                )
+            })?,
         )
-    })?;
+    };
 
-    let before_digests = cc_core::snapshot_text_digests(workspace_root);
-    let mut cmd = session.build_command(trusted_bin, args, cwd, &env);
+    let before_digests = session
+        .as_ref()
+        .map(|_| cc_core::snapshot_text_digests(workspace_root));
+    let mut cmd = match session {
+        Some(ref s) => s.build_command(trusted_bin, args, cwd, &env),
+        None => {
+            let mut c = Command::new(trusted_bin);
+            c.args(args).current_dir(cwd).env_clear().envs(&env);
+            c
+        }
+    };
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     #[cfg(unix)]
@@ -340,16 +382,20 @@ fn run_command_with_timeout(
     let stdout = stdout_handle.join().unwrap_or_default();
     let stderr = stderr_handle.join().unwrap_or_default();
 
-    let stdout_text = String::from_utf8_lossy(&stdout);
-    let stderr_text = String::from_utf8_lossy(&stderr);
-    let mut hits = session.scan_text(&stdout_text, "stdout");
-    hits.extend(session.scan_text(&stderr_text, "stderr"));
-    hits.extend(session.scan_workspace_writes(&before_digests));
-    if !hits.is_empty() {
-        return Err(format!(
-            "Security Block: secret_exfiltration_tripwire triggered — decoy secret detected in subprocess output or workspace writes: {}",
-            format_tripwire_hits(&hits)
-        ));
+    if let Some(ref session) = session {
+        let stdout_text = String::from_utf8_lossy(&stdout);
+        let stderr_text = String::from_utf8_lossy(&stderr);
+        let mut hits = session.scan_text(&stdout_text, "stdout");
+        hits.extend(session.scan_text(&stderr_text, "stderr"));
+        if let Some(ref before) = before_digests {
+            hits.extend(session.scan_workspace_writes(before));
+        }
+        if !hits.is_empty() {
+            return Err(format!(
+                "Security Block: secret_exfiltration_tripwire triggered — decoy secret detected in subprocess output or workspace writes: {}",
+                format_tripwire_hits(&hits)
+            ));
+        }
     }
 
     Ok(Output { status, stdout, stderr })
@@ -359,6 +405,7 @@ fn run_ruff_diagnostics(
     workspace_root: &Path,
     target_path: Option<&Path>,
     scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
 ) -> String {
     let ruff_bin = match resolve_trusted_tool("ruff", workspace_root) {
         Ok(p) => p,
@@ -373,6 +420,7 @@ fn run_ruff_diagnostics(
         "check".to_string(),
         "--isolated".to_string(),
         "--no-fix".to_string(),
+        "--no-cache".to_string(),
         "--output-format=json".to_string(),
         target.to_string_lossy().into_owned(),
     ];
@@ -384,6 +432,7 @@ fn run_ruff_diagnostics(
         workspace_root,
         scrubbed_env,
         false,
+        allow_unsandboxed,
         DIAGNOSTICS_TIMEOUT,
     ) {
         Ok(o) => o,
@@ -397,7 +446,11 @@ fn run_ruff_diagnostics(
             return "All clear (ruff): No lint or syntax issues found.".to_string();
         }
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return format!("Diagnostic Notice (ruff exit {}):\n{}", out.status, stderr.trim());
+        return format!(
+            "Diagnostic Notice (ruff, {}):\n{}",
+            format_exit_status(out.status),
+            stderr.trim()
+        );
     }
 
     let issues: Vec<Value> = match serde_json::from_str(trimmed) {
@@ -439,6 +492,7 @@ fn run_cargo_diagnostics(
     workspace_root: &Path,
     cargo_dir: &Path,
     scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
 ) -> String {
     let cargo_bin = match resolve_trusted_tool("cargo", workspace_root) {
         Ok(p) => p,
@@ -457,6 +511,7 @@ fn run_cargo_diagnostics(
         cargo_dir,
         scrubbed_env,
         true,
+        allow_unsandboxed,
         DIAGNOSTICS_TIMEOUT,
     ) {
         Ok(o) => o,
@@ -523,7 +578,11 @@ fn run_cargo_diagnostics(
             return "All clear (cargo check): No compiler errors or warnings found.".to_string();
         }
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return format!("Cargo check failed (exit {}):\n{}", out.status, stderr.trim());
+        return format!(
+            "Cargo check failed ({}):\n{}",
+            format_exit_status(out.status),
+            stderr.trim()
+        );
     }
 
     format!("Found {idx} cargo issue(s):{}", formatted.join("\n"))
@@ -567,6 +626,18 @@ pub fn diagnose_test_failure_with_env(
     target_path: Option<&Path>,
     scrubbed_env: Option<&BTreeMap<String, String>>,
 ) -> String {
+    diagnose_test_failure_with_options(workspace_root, target_path, scrubbed_env, false)
+}
+
+/// Run `pytest` or `cargo test` with explicit scrubbed environment and sandbox override
+/// (`--unsafe-no-sandbox`). Defaults to fail-closed clean-room isolation when
+/// `allow_unsandboxed == false`.
+pub fn diagnose_test_failure_with_options(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
+) -> String {
     if let Some(tp) = target_path {
         if is_protected_workspace_path(tp, workspace_root) {
             return format!(
@@ -588,9 +659,9 @@ pub fn diagnose_test_failure_with_env(
     };
 
     if use_cargo {
-        run_cargo_test_diagnosis(workspace_root, target_path, scrubbed_env)
+        run_cargo_test_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
     } else {
-        run_pytest_diagnosis(workspace_root, target_path, scrubbed_env)
+        run_pytest_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
     }
 }
 
@@ -598,6 +669,7 @@ fn run_pytest_diagnosis(
     workspace_root: &Path,
     target_path: Option<&Path>,
     scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
 ) -> String {
     let pytest_bin = match resolve_trusted_tool("pytest", workspace_root) {
         Ok(p) => p,
@@ -619,6 +691,7 @@ fn run_pytest_diagnosis(
         workspace_root,
         scrubbed_env,
         true,
+        allow_unsandboxed,
         TEST_TIMEOUT,
     ) {
         Ok(o) => o,
@@ -685,6 +758,7 @@ fn run_cargo_test_diagnosis(
     workspace_root: &Path,
     target_path: Option<&Path>,
     scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
 ) -> String {
     let cargo_bin = match resolve_trusted_tool("cargo", workspace_root) {
         Ok(p) => p,
@@ -711,6 +785,7 @@ fn run_cargo_test_diagnosis(
         &cargo_dir,
         scrubbed_env,
         true,
+        allow_unsandboxed,
         TEST_TIMEOUT,
     ) {
         Ok(o) => o,
@@ -1247,5 +1322,50 @@ mod tests {
             !canary.exists(),
             "workspace-local ruff/pytest binary MUST NEVER be executed"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ruff_uses_no_cache_clean_exit_msg_and_honors_allow_unsandboxed() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let ws = tempdir().unwrap();
+        let trusted_bin = tempdir().unwrap();
+
+        let ruff = trusted_bin.path().join("ruff");
+        fs::write(&ruff, "#!/bin/sh\necho \"args=$*\" >&2\nexit 2\n").unwrap();
+        fs::set_permissions(&ruff, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let pytest = trusted_bin.path().join("pytest");
+        fs::write(&pytest, "#!/bin/sh\necho '1 passed'\nexit 0\n").unwrap();
+        fs::set_permissions(&pytest, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let py_file = ws.path().join("app.py");
+        fs::write(&py_file, "x = 1\n").unwrap();
+        let test_file = ws.path().join("test_app.py");
+        fs::write(&test_file, "def test_ok():\n    assert True\n").unwrap();
+
+        let prev_path = std::env::var_os("PATH")
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let new_path = format!("{}:{prev_path}", trusted_bin.path().display());
+
+        let _path_guard = EnvRestore::set("PATH", &new_path);
+        let _cr_guard = EnvRestore::set("CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL", "1");
+
+        // Still fails closed when allow_unsandboxed=false.
+        let blocked = get_diagnostics_with_sandbox(ws.path(), Some(&py_file), false, None, false);
+        assert!(blocked.contains("Security Block"), "{blocked}");
+
+        // Honors allow_unsandboxed=true, passes --no-cache, and avoids "exit exit".
+        let diag = get_diagnostics_with_sandbox(ws.path(), Some(&py_file), false, None, true);
+        assert!(diag.contains("--no-cache"), "{diag}");
+        assert!(diag.contains("exit code 2"), "{diag}");
+        assert!(!diag.contains("exit exit"), "{diag}");
+
+        let test_out = diagnose_test_failure_with_options(ws.path(), Some(&test_file), None, true);
+        assert!(test_out.contains("Success: All tests passed!"), "{test_out}");
     }
 }

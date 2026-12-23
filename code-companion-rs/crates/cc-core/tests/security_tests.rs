@@ -437,12 +437,13 @@ fn detects_and_scrubs_all_secret_categories() {
 fn profiles_and_command_tiers_match_hardened_spec() {
     assert_eq!(PermissionProfile::default(), PermissionProfile::EditTest);
     assert_eq!(ToolProfile::default(), ToolProfile::Full);
-    assert_eq!(MINIMAL_TOOLS.len(), 10);
+    assert_eq!(MINIMAL_TOOLS.len(), 11);
     assert_eq!(CODING_TOOLS.len(), 19);
     assert_eq!(FULL_TOOLS.len(), 24);
     assert!(!BOUNDED_COMMANDS.contains(&"pytest"));
     assert!(TEST_RUNNER_COMMANDS.contains(&"pytest"));
     assert!(ToolProfile::Minimal.allows_tool("view_file"));
+    assert!(ToolProfile::Minimal.allows_tool("undo_last_edit"));
     assert!(!ToolProfile::Minimal.allows_tool("web_search"));
     assert!(ToolProfile::Coding.allows_tool("run_command"));
     assert!(!ToolProfile::Coding.allows_tool("inspect_browser_page"));

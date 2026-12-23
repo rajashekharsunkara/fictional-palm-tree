@@ -78,17 +78,94 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+
+        run_priv() {
+          if [[ "$(id -u)" -eq 0 ]]; then
+            "$@"
+          elif command -v sudo >/dev/null 2>&1; then
+            sudo "$@"
+          else
+            return 127
+          fi
+        }
+
         if ! command -v bwrap >/dev/null 2>&1; then
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq bubblewrap
+            if ! run_priv apt-get update -qq || ! run_priv apt-get install -y -qq bubblewrap; then
+              echo "::warning::Failed to install bubblewrap via apt-get (missing root/sudo or network access)."
+            fi
+          elif command -v dnf >/dev/null 2>&1; then
+            if ! run_priv dnf install -y -q bubblewrap; then
+              echo "::warning::Failed to install bubblewrap via dnf (missing root/sudo or network access)."
+            fi
+          elif command -v pacman >/dev/null 2>&1; then
+            if ! run_priv pacman -Sy --noconfirm --needed bubblewrap; then
+              echo "::warning::Failed to install bubblewrap via pacman (missing root/sudo or network access)."
+            fi
+          elif command -v zypper >/dev/null 2>&1; then
+            if ! run_priv zypper --non-interactive install -y bubblewrap; then
+              echo "::warning::Failed to install bubblewrap via zypper (missing root/sudo or network access)."
+            fi
+          elif command -v apk >/dev/null 2>&1; then
+            if ! run_priv apk add --no-cache bubblewrap; then
+              echo "::warning::Failed to install bubblewrap via apk (missing root/sudo or network access)."
+            fi
+          else
+            echo "::warning::bubblewrap (bwrap) not found and no supported package manager (apt-get/dnf/pacman/zypper/apk) detected. On NixOS, provide pkgs.bubblewrap; otherwise install bubblewrap manually."
           fi
         fi
-        if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
-          if [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" == "1" ]]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          fi
+
+        if ! command -v bwrap >/dev/null 2>&1; then
+          echo "::warning::bubblewrap (bwrap) is still unavailable. Clean-room verification will fail closed unless bwrap is installed or sandbox execution is disabled."
         fi
+
+        relax_sysctl() {
+          local proc_path="$1"
+          local key="$2"
+          local target="$3"
+          local mode="$4"
+          local current=""
+
+          if [[ ! -r "$proc_path" ]]; then
+            return 0
+          fi
+          current="$(tr -d '[:space:]' < "$proc_path")"
+          case "$mode" in
+            eq1)
+              [[ "$current" == "1" ]] || return 0
+              ;;
+            eq0)
+              [[ "$current" == "0" ]] || return 0
+              ;;
+            le0)
+              [[ "$current" =~ ^-?[0-9]+$ && "$current" -le 0 ]] || return 0
+              ;;
+          esac
+
+          if command -v sysctl >/dev/null 2>&1; then
+            run_priv sysctl -w "${key}=${target}" >/dev/null 2>&1 || true
+          else
+            echo "::warning::${key}=${current} restricts unprivileged user namespaces, and sysctl is not installed to adjust it automatically."
+            return 0
+          fi
+
+          local after=""
+          after="$(tr -d '[:space:]' < "$proc_path" 2>/dev/null || true)"
+          if [[ "$after" != "$target" ]]; then
+            case "$mode" in
+              eq1)
+                echo "::warning::Host policy keeps ${key}=${after:-$current}; unprivileged user namespaces (bwrap) may be blocked. Relax with 'sudo sysctl -w ${key}=${target}' or install a local AppArmor profile for bwrap."
+                ;;
+              eq0|le0)
+                echo "::warning::Host policy keeps ${key}=${after:-$current}; unprivileged user namespaces (bwrap) may be blocked. Relax with 'sudo sysctl -w ${key}=${target}' on the runner host."
+                ;;
+            esac
+          fi
+        }
+
+        relax_sysctl /proc/sys/kernel/apparmor_restrict_unprivileged_userns kernel.apparmor_restrict_unprivileged_userns 0 eq1
+        relax_sysctl /proc/sys/kernel/unprivileged_userns_clone kernel.unprivileged_userns_clone 1 eq0
+        relax_sysctl /proc/sys/user/max_user_namespaces user.max_user_namespaces 15000 le0
 
     - name: Run code-companion verify
       id: verify

@@ -38,8 +38,10 @@ pub use egress::{
 };
 pub use error::SecurityError;
 pub use oauth::{
-    append_query_params, parse_form_urlencoded, percent_decode_strict, validate_public_url,
-    validate_redirect_uri, CreatedOAuthClient, OAuthClientInfo, OAuthClientManager,
+    append_query_params, is_loopback_origin, normalize_origin, parse_form_urlencoded,
+    percent_decode_strict, redirect_uri_matches, url_host_entries, validate_public_url,
+    validate_redirect_uri, validate_resource_param, CreatedDcrClient, CreatedOAuthClient,
+    OAuthClientInfo, OAuthClientManager, RefreshRotation, MAX_DCR_CLIENTS,
 };
 pub use policy::{
     canonicalize_with_existing_ancestor, is_protected_path, is_protected_secret_filename,

@@ -200,12 +200,12 @@ fn stdio_tool_profiles_and_readonly_profile() {
     let cfg = TempDir::new().unwrap();
     std::fs::write(ws.path().join("note.txt"), "hello").unwrap();
 
-    // Minimal profile = 10 tools
+    // Minimal profile = 11 tools (includes undo_last_edit)
     {
         let mut client =
             StdioMcpClient::spawn(ws.path(), cfg.path(), &["--tool-profile", "minimal"], &[]);
         let tools = client.list_tools();
-        assert_eq!(tools.len(), 10);
+        assert_eq!(tools.len(), 11);
         let (msg, is_err) = client.call_tool(
             "write_file",
             json!({ "file_path": "blocked.txt", "content": "nope" }),

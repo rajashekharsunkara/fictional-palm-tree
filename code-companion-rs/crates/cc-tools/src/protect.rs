@@ -1,9 +1,7 @@
 //! Shared protected-path filtering and minimal safe subprocess environment helpers.
 
 use std::collections::BTreeMap;
-use std::env;
-use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 use std::process::Command;
 
 /// Directory names blocked as any path component at any depth inside a workspace.
@@ -69,82 +67,28 @@ pub fn is_protected_filename(name: &str) -> bool {
 }
 
 /// Build a minimal, secret-free environment for internal helper subprocesses
-/// (`git`, `ruff`, `pytest`, `cargo`) when the caller did not supply a `cc-core`
-/// scrubbed env map.
-pub fn build_minimal_safe_env(workspace_root: &Path, include_toolchain: bool) -> BTreeMap<String, String> {
-    let mut env_map = BTreeMap::new();
-    let sandbox_home = workspace_root.join(".code-companion").join("sandbox_home");
-    let sandbox_tmp = workspace_root.join(".code-companion").join("sandbox_tmp");
-    let _ = fs::create_dir_all(&sandbox_home);
-    let _ = fs::create_dir_all(&sandbox_tmp);
-
-    // Clean absolute PATH from existing env (or safe fallback).
-    let path_val = env::var("PATH")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".to_string());
-    env_map.insert("PATH".to_string(), path_val);
-    env_map.insert("HOME".to_string(), sandbox_home.to_string_lossy().to_string());
-    env_map.insert("TMPDIR".to_string(), sandbox_tmp.to_string_lossy().to_string());
-    env_map.insert("LANG".to_string(), "C.UTF-8".to_string());
-    env_map.insert("LC_ALL".to_string(), "C.UTF-8".to_string());
-    env_map.insert("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string());
-    env_map.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
-    env_map.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
-
-    if include_toolchain {
-        let real_home = env::var_os("HOME").map(PathBuf::from);
-        if let Some(rustup_home) = env::var_os("RUSTUP_HOME")
-            .map(PathBuf::from)
-            .or_else(|| real_home.as_ref().map(|h| h.join(".rustup")))
-        {
-            if rustup_home.is_dir() {
-                env_map.insert(
-                    "RUSTUP_HOME".to_string(),
-                    rustup_home.to_string_lossy().to_string(),
-                );
-            }
+/// (`git`, `ruff`, `pytest`, `cargo`) by delegating to [`cc_core::commands::build_scrubbed_env`]
+/// so `PATH`, `HOME`/`USERPROFILE`, `XDG_*`, `CC`/`CXX`, linkers, `PYTHONUSERBASE`, and
+/// sanitized Git `[user]` identity never drift across crates.
+pub fn build_minimal_safe_env(
+    workspace_root: &Path,
+    include_toolchain: bool,
+) -> BTreeMap<String, String> {
+    let mut env_map = cc_core::commands::build_scrubbed_env(workspace_root);
+    if !include_toolchain {
+        for key in [
+            "RUSTUP_HOME",
+            "CARGO_HOME",
+            "CC",
+            "CXX",
+            "UV_CACHE_DIR",
+            "PLAYWRIGHT_BROWSERS_PATH",
+            "PYTHONUSERBASE",
+        ] {
+            env_map.remove(key);
         }
-
-        // Create isolated CARGO_HOME symlinking only bin/registry/git (never credentials*).
-        let real_cargo = env::var_os("CARGO_HOME")
-            .map(PathBuf::from)
-            .or_else(|| real_home.as_ref().map(|h| h.join(".cargo")));
-        if let Some(real_cargo_dir) = real_cargo {
-            let safe_cargo = sandbox_home.join(".cargo");
-            if fs::create_dir_all(&safe_cargo).is_ok() {
-                #[cfg(unix)]
-                for sub in ["bin", "registry", "git"] {
-                    let src = real_cargo_dir.join(sub);
-                    let dst = safe_cargo.join(sub);
-                    if src.exists() && !dst.exists() {
-                        let _ = std::os::unix::fs::symlink(&src, &dst);
-                    }
-                }
-                env_map.insert(
-                    "CARGO_HOME".to_string(),
-                    safe_cargo.to_string_lossy().to_string(),
-                );
-            }
-        }
-
-        if Path::new("/usr/bin/gcc").is_file() {
-            env_map.insert("CC".to_string(), "/usr/bin/gcc".to_string());
-            if Path::new("/usr/bin/g++").is_file() {
-                env_map.insert("CXX".to_string(), "/usr/bin/g++".to_string());
-            }
-        }
-
-        if let Some(uv_cache) = env::var_os("UV_CACHE_DIR")
-            .map(PathBuf::from)
-            .or_else(|| real_home.as_ref().map(|h| h.join(".cache").join("uv")))
-        {
-            if uv_cache.exists() {
-                env_map.insert("UV_CACHE_DIR".to_string(), uv_cache.to_string_lossy().to_string());
-            }
-        }
+        env_map.retain(|k, _| !(k.starts_with("CARGO_TARGET_") && k.ends_with("_LINKER")));
     }
-
     env_map
 }
 
@@ -177,6 +121,7 @@ pub fn safe_git_command(git_bin: &Path, workspace_root: &Path) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use tempfile::tempdir;
 
     #[test]
