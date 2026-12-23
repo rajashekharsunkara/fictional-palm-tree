@@ -3,7 +3,7 @@ use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 
 use anyhow::{anyhow, Context};
-use cc_core::{build_scrubbed_env, find_binary, TokenManager};
+use cc_core::{build_scrubbed_env, find_binary, OAuthClientManager, TokenManager};
 use cc_storage::{ensure_state_dir, ActivityLedger, CheckpointManager};
 use cc_tools::browser::find_chromium_binary;
 use cc_verify::{
@@ -14,7 +14,8 @@ use cc_verify::{
 };
 
 use crate::cli::{
-    CheckpointAction, HookAction, HookAgentArg, OutputFormatArg, RunTestsModeArg, TokenAction,
+    CheckpointAction, HookAction, HookAgentArg, OauthAction, OutputFormatArg, RunTestsModeArg,
+    TokenAction,
 };
 
 pub fn resolve_workspace_root(opt: Option<PathBuf>) -> anyhow::Result<PathBuf> {
@@ -98,7 +99,7 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
         Ok(mgr) => {
             let active = mgr
                 .list_tokens()
-                .map(|ts| ts.iter().filter(|t| t.active).count())
+                .map(|ts| ts.iter().filter(|t| t.active && !t.is_expired()).count())
                 .unwrap_or(0);
             println!(
                 "  [OK]   tokens     {} active (store: {})",
@@ -107,6 +108,21 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
             );
         }
         Err(e) => println!("  [WARN] tokens     {e}"),
+    }
+
+    match OAuthClientManager::new() {
+        Ok(mgr) => {
+            let active = mgr
+                .list_clients()
+                .map(|cs| cs.iter().filter(|c| c.active).count())
+                .unwrap_or(0);
+            println!(
+                "  [OK]   oauth      {} active client(s) (store: {})",
+                active,
+                mgr.store_path().display()
+            );
+        }
+        Err(e) => println!("  [WARN] oauth      {e}"),
     }
 
     match ActivityLedger::new(&workspace) {
@@ -173,7 +189,13 @@ pub fn run_token(action: TokenAction) -> anyhow::Result<()> {
                     "ID", "LABEL", "PREFIX", "STATUS"
                 );
                 for t in tokens {
-                    let status = if t.active { "active" } else { "revoked" };
+                    let status = if !t.active {
+                        "revoked"
+                    } else if t.is_expired() {
+                        "expired"
+                    } else {
+                        "active"
+                    };
                     println!(
                         "{:<18} {:<16} {:<14} {:<10} {}",
                         t.id, t.label, t.prefix, status, t.created_at
@@ -186,6 +208,77 @@ pub fn run_token(action: TokenAction) -> anyhow::Result<()> {
                 println!("Revoked token '{id}'.");
             } else {
                 println!("Token '{id}' was not found or already revoked.");
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn run_oauth(action: OauthAction) -> anyhow::Result<()> {
+    let oauth_mgr = OAuthClientManager::new()?;
+    let token_mgr = TokenManager::new()?;
+    match action {
+        OauthAction::Create {
+            label,
+            redirect_uris,
+            allow_no_pkce,
+        } => {
+            let created = oauth_mgr.create_client(&label, &redirect_uris, !allow_no_pkce)?;
+            println!("Created OAuth 2.1 client (save client_secret now; plaintext is never stored on disk):");
+            println!("  Label:         {}", created.info.label);
+            println!("  Client ID:     {}", created.info.client_id);
+            println!("  Client Secret: {}", created.client_secret);
+            println!(
+                "  PKCE (S256):   {}",
+                if created.info.require_pkce {
+                    "required"
+                } else {
+                    "optional (--allow-no-pkce)"
+                }
+            );
+            println!("  Redirect URIs:");
+            for uri in &created.info.redirect_uris {
+                println!("    - {uri}");
+            }
+            if allow_no_pkce {
+                println!(
+                    "  Note: --allow-no-pkce is enabled. client_secret and owner consent are still required."
+                );
+            }
+        }
+        OauthAction::List => {
+            let clients = oauth_mgr.list_clients()?;
+            if clients.is_empty() {
+                println!("No OAuth clients stored in {}.", oauth_mgr.store_path().display());
+            } else {
+                println!(
+                    "{:<22} {:<14} {:<9} {:<6} {:<8} REDIRECT URIS",
+                    "CLIENT ID", "LABEL", "STATUS", "PKCE", "REFRESH"
+                );
+                for c in clients {
+                    let status = if c.active { "active" } else { "revoked" };
+                    let pkce = if c.require_pkce { "S256" } else { "opt" };
+                    println!(
+                        "{:<22} {:<14} {:<9} {:<6} {:<8} {}",
+                        c.client_id,
+                        c.label,
+                        status,
+                        pkce,
+                        c.active_refresh_tokens,
+                        c.redirect_uris.join(", ")
+                    );
+                }
+            }
+        }
+        OauthAction::Revoke { client_id } => {
+            let client_revoked = oauth_mgr.revoke_client(&client_id)?;
+            let tokens_revoked = token_mgr.revoke_tokens_for_oauth_client(&client_id)?;
+            if client_revoked || tokens_revoked > 0 {
+                println!(
+                    "Revoked OAuth client '{client_id}' (client_revoked={client_revoked}, access_tokens_revoked={tokens_revoked})."
+                );
+            } else {
+                println!("OAuth client '{client_id}' was not found or already revoked.");
             }
         }
     }

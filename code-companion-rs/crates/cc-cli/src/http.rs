@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
@@ -13,6 +13,7 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
+use crate::oauth::{www_authenticate_header, OAuthConfig, OAuthService};
 use crate::server::{CodeCompanionServer, ServerRuntimeConfig, SharedServerState};
 
 tokio::task_local! {
@@ -47,7 +48,10 @@ impl TokenVerifier for ManagedTokenVerifier {
             .verify_token(raw_token)
             .ok()
             .flatten()
-            .map(|info| format!("{}:{}", info.id, info.label))
+            .map(|info| match info.oauth_client_id {
+                Some(client_id) => format!("oauth:{client_id}:{}", info.label),
+                None => format!("{}:{}", info.id, info.label),
+            })
     }
 }
 
@@ -55,6 +59,7 @@ impl TokenVerifier for ManagedTokenVerifier {
 struct AuthState {
     verifier: Arc<dyn TokenVerifier>,
     unsafe_no_auth: bool,
+    oauth_config: OAuthConfig,
 }
 
 /// Request extension inserted by `auth_middleware` and forwarded by `rmcp` into
@@ -131,7 +136,7 @@ async fn auth_middleware(
                 .into_response();
             resp.headers_mut().insert(
                 header::WWW_AUTHENTICATE,
-                HeaderValue::from_static("Bearer realm=\"code-companion\""),
+                www_authenticate_header(req.headers(), &state.oauth_config),
             );
             resp
         }
@@ -144,6 +149,8 @@ pub fn build_http_router(
     unsafe_no_auth: bool,
     host: &str,
     ct: CancellationToken,
+    oauth_service: Option<Arc<OAuthService>>,
+    oauth_config: OAuthConfig,
 ) -> Router {
     let mut allowed_hosts = vec![
         "localhost".to_string(),
@@ -171,16 +178,23 @@ pub fn build_http_router(
     let auth_state = AuthState {
         verifier,
         unsafe_no_auth,
+        oauth_config,
     };
 
     let protected_mcp = Router::new()
         .nest_service("/mcp", service)
         .route_layer(middleware::from_fn_with_state(auth_state, auth_middleware));
 
-    Router::new()
+    let mut router = Router::new()
         .route("/", get(root_redirect).head(root_redirect))
         .route("/health", get(health_handler).head(health_handler))
-        .merge(protected_mcp)
+        .merge(protected_mcp);
+
+    if let Some(oauth) = oauth_service {
+        router = router.merge(oauth.router());
+    }
+
+    router
 }
 
 pub async fn run_http_server(
@@ -189,15 +203,30 @@ pub async fn run_http_server(
     host: &str,
     port: u16,
     unsafe_no_auth: bool,
+    oauth_service: Option<Arc<OAuthService>>,
+    public_url: Option<String>,
 ) -> anyhow::Result<()> {
     let addr: SocketAddr = format!("{host}:{port}").parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let bound_addr = listener.local_addr()?;
     server_config.bound_http_port = Some(bound_addr.port());
 
+    let oauth_config = OAuthConfig {
+        public_url,
+        local_host: host.to_string(),
+        local_port: bound_addr.port(),
+    };
     let shared_state = Arc::new(SharedServerState::new(server_config)?);
     let ct = CancellationToken::new();
-    let app = build_http_router(shared_state, verifier, unsafe_no_auth, host, ct.clone());
+    let app = build_http_router(
+        shared_state,
+        verifier,
+        unsafe_no_auth,
+        host,
+        ct.clone(),
+        oauth_service,
+        oauth_config,
+    );
 
     tracing::info!(
         bind = %bound_addr,

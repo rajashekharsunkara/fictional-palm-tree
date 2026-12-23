@@ -1,20 +1,23 @@
 mod cli;
 mod commands;
 mod http;
+mod oauth;
 mod server;
 mod tools;
 
 use std::sync::Arc;
 
-use cc_core::TokenManager;
+use cc_core::{validate_public_url, OAuthClientManager, TokenManager};
 use clap::Parser;
 use rmcp::ServiceExt;
 
 use crate::cli::{Cli, Commands, ServeArgs, TransportArg};
 use crate::commands::{
-    resolve_workspace_root, run_checkpoint, run_doctor, run_hook, run_report, run_token, run_verify,
+    resolve_workspace_root, run_checkpoint, run_doctor, run_hook, run_oauth, run_report, run_token,
+    run_verify,
 };
 use crate::http::{run_http_server, ManagedTokenVerifier};
+use crate::oauth::{OAuthConfig, OAuthService};
 use crate::server::{CodeCompanionServer, ServerRuntimeConfig};
 
 async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
@@ -50,21 +53,37 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
         }
         TransportArg::Http => {
             let token_mgr = TokenManager::new()?;
+            let oauth_mgr = OAuthClientManager::new()?;
+            let public_url = match args.public_url {
+                Some(ref raw) => Some(validate_public_url(raw)?),
+                None => None,
+            };
             if args.unsafe_no_auth {
                 tracing::warn!(
                     "--unsafe-no-auth is enabled; HTTP MCP endpoints accept unauthenticated requests!"
                 );
             } else if !token_mgr.has_active_tokens()? {
                 tracing::warn!(
-                    "No active HTTP tokens found. Run `code-companion token create <label>` to authorize clients."
+                    "No active HTTP tokens found. Run `code-companion token create <label>` to authorize clients (and OAuth consent)."
                 );
             }
+            let oauth_service = Arc::new(OAuthService::new(
+                token_mgr.clone(),
+                oauth_mgr,
+                OAuthConfig {
+                    public_url: public_url.clone(),
+                    local_host: args.host.clone(),
+                    local_port: args.port,
+                },
+            ));
             run_http_server(
                 cfg,
                 Arc::new(ManagedTokenVerifier::new(token_mgr)),
                 &args.host,
                 args.port,
                 args.unsafe_no_auth,
+                Some(oauth_service),
+                public_url,
             )
             .await?;
         }
@@ -101,6 +120,10 @@ async fn main() -> anyhow::Result<()> {
         }
         Some(Commands::Token { action }) => {
             run_token(action)?;
+            0
+        }
+        Some(Commands::Oauth { action }) => {
+            run_oauth(action)?;
             0
         }
         Some(Commands::Checkpoint { root, action }) => {

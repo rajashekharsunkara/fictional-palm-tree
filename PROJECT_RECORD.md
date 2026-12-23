@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–8)
+# Code Companion — Living Project Record (Rounds 0–10)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -19,6 +19,8 @@
 | **Round 6** | 2026-12-22 | Docs (`PRODUCT_PLAN.md`, `PROJECT_RECORD.md`, `code-companion-rs/README.md`) | `94/94` unchanged | Zero stale doc links; superseded `PROJECT_DETAILS.md` & `PRODUCT_PLAN_REVISION.md` removed | Consolidated 3 drifting planning docs into 1 Plan of Record + 1 Living Record; closed migration swarm |
 | **Round 7** | 2026-12-22 | Rust `./code-companion-rs/` + root `.git` + docs | **`119/119`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Initialized root git repo; closed all 6 adversarial review findings (5 reproduced stop-gate bypasses + fail-open Landlock) via failing-tests-first workflow |
 | **Round 8** | 2026-12-22 | Rust `./code-companion-rs/` + `action.yml` + docs | **`139/139`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; debug + release binaries built | Closed Round 2 security review's 2 new gaps: fail-closed `bwrap` clean room (private network + decoy secret masking + exfiltration tripwire) and `run-tests: auto` Action default with prominent PR banners |
+| **Round 9** | 2026-12-23 | Rust `./code-companion-rs/` | **`140/140`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted | Persisted `switch_workspace`/undo per HTTP token `client_id` for stateless `claude.ai` reconnects, validated `cwd.is_dir()`, masked protected files inside `--allow-root` |
+| **Round 10** | 2026-12-23 | Rust `./code-companion-rs/` + docs | **`148/148`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted | Added OAuth 2.1 + PKCE (`S256`) + Client ID/Secret auth server & RFC 8414/9728 discovery for Gemini MCP connector (static Bearer auth preserved) |
 
 ---
 
@@ -374,6 +376,41 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - None — plan unchanged (implementation bug fixes only).
+
+---
+
+## Round 10 (`2026-12-23`) — OAuth 2.1 + PKCE (`S256`) + Client ID/Secret for Gemini Custom MCP
+
+### Trigger / Goal
+- Connecting Gemini's custom MCP connector to `https://gangway-nacho-vineyard.ngrok-free.dev/mcp` required OAuth **Client ID + Client Secret** with no API-key option, and the server previously returned `404` on `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
+- Goal: Add minimal, hardened OAuth 2.1 (`authorization_code` + `PKCE S256` + rotating `refresh_token`) alongside existing static Bearer auth (`claude.ai` unaffected).
+
+### Options & Decisions
+- **Owner-token consent page (never auto-approve):** On a public `ngrok` URL, `/oauth/authorize` renders an HTML consent form requiring an active **static** `cc_...` token (`verify_static_token` blocks OAuth access tokens from minting new clients), a double-submit `HttpOnly; SameSite=Lax` CSRF cookie (`Secure` on HTTPS), and server-side bound request parameters (`CsrfRecord`).
+- **Confidential clients with strict redirect URIs:** Clients (`cco_...` / SHA-256 hashed `ccs_...` in `0o600` `~/.config/code-companion/oauth_clients.json`) enforce exact-match allowlisted `redirect_uri`s (`https://` or loopback `http://`, no fragments/userinfo), PKCE `S256` by default (`--allow-no-pkce` opt-in for clients that omit PKCE), single-use 60s auth codes (burned even on failed verifier checks), 1h expiring access tokens (`expires_at`), and rotating 30d refresh tokens (`ccr_...`).
+- **Both token auth methods supported:** `/oauth/token` and `/oauth/revoke` accept both `client_secret_post` and `client_secret_basic` (rejecting both simultaneously), with `Cache-Control: no-store`.
+- **Proxy-safe discovery URLs:** Resolves public base URL via explicit `--public-url` > validated `X-Forwarded-Proto` + `X-Forwarded-Host` (works automatically across rotating `ngrok --host-header=rewrite` URLs) > `Host` > local bind address.
+- **Stable per-client workspace identity:** `ManagedTokenVerifier` returns `oauth:<client_id>:<label>` for OAuth access tokens so `switch_workspace` persists across hourly token refreshes while staying isolated from static tokens and other clients.
+
+### Code / Doc Changes
+- `code-companion-rs/crates/cc-core/src/tokens.rs`: exported `sha256_bytes`, `sha256_hex`, `constant_time_eq`, `random_hex`, and `write_secure_json`; added `expires_at`, `oauth_client_id`, `is_expired()`, `create_oauth_access_token()`, `revoke_tokens_for_oauth_client()`, and `verify_static_token()`.
+- `code-companion-rs/crates/cc-core/src/oauth.rs` (new) & `src/lib.rs`: added `OAuthClientManager`, `OAuthClientInfo`, `CreatedOAuthClient`, `validate_redirect_uri`, `validate_public_url`, `append_query_params`, `parse_form_urlencoded`, and `percent_decode_strict` (`+3` unit tests).
+- `code-companion-rs/crates/cc-cli/src/oauth.rs` (new): added RFC 9728 (`/.well-known/oauth-protected-resource`, `/mcp`), RFC 8414 (`/.well-known/oauth-authorization-server`), `GET/POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/revoke`, and `www_authenticate_header()` (`+2` unit tests).
+- `code-companion-rs/crates/cc-cli/src/{http.rs,cli.rs,commands.rs,main.rs}`: wired OAuth router & `WWW-Authenticate: ... resource_metadata=...`, added `--public-url` on `serve`, added `oauth {create,list,revoke}` CLI subcommands, showed `expired` status in `token list`, and added `oauth` check to `doctor`.
+- `code-companion-rs/crates/cc-cli/tests/round10_oauth_tests.rs` (new): added 3 E2E tests covering CLI lifecycle, `X-Forwarded-*` & `--public-url` discovery, strict `redirect_uri`/PKCE enforcement, CSRF/owner-token consent, burned code replay, `client_secret_post` + `client_secret_basic`, refresh rotation + `switch_workspace` persistence, `/oauth/revoke`, `--allow-no-pkce`, and client revocation killing active access tokens.
+- `code-companion-rs/README.md`: documented `oauth` subcommands, `--public-url`, OAuth 2.1 security defaults, and `148/148` test count.
+
+### Bugs Found & Fixed
+- None in existing code; verified zero `clippy` issues (cleaned unused `HeaderValue` import in `http.rs`, unused `OAuthService::config`, and ensured `ServerGuard` owns `Child` in `round10_oauth_tests.rs` for `clippy::zombie_processes`).
+
+### Verification Evidence
+- `CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+- `CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo test --workspace`: **148 passed, 0 failed, 0 ignored** (`cc-core` 32/32, `cc-storage` 17/17, `cc-tools` 29/29, `cc-verify` 38/38, `cc-cli` 32/32)
+- `CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --release --bin code-companion`: **PASS**, promoted to `/home/rajashekharsunkara/.local/bin/code-companion` (SHA-256 `d6e5f2057456329a5d35e38ada2176224c8e8a7011ce354866138df6dc30f679`)
+- Live services (`code-companion.service`, `code-companion-ngrok.service`): both `active`; `GET /health` `200`; unauth `POST /mcp` `401` with `resource_metadata="https://gangway-nacho-vineyard.ngrok-free.dev/.well-known/oauth-protected-resource"`; `/.well-known/oauth-protected-resource`, `/mcp`, and `/.well-known/oauth-authorization-server` all `200` returning exact `https://gangway-nacho-vineyard.ngrok-free.dev` URLs; `GET /oauth/authorize` without params `400`; `doctor` reports `tokens 3 active`, `oauth 0 active client(s)`.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- None — plan unchanged (connector authentication enhancement).
 
 ---
 

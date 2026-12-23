@@ -9,12 +9,14 @@
 //! - Bubblewrap (`bwrap`) clean-room isolation with private network & decoy-secret tripwires (`cleanroom`)
 //! - Outbound egress and SSRF validation (`validate_outbound_request`, `validate_outbound_request_with_blocked_ports`)
 //! - SHA-256 hashed revocable bearer tokens (`TokenManager`)
+//! - SHA-256 hashed OAuth 2.1 confidential clients and refresh tokens (`OAuthClientManager`)
 
 pub mod binary;
 pub mod cleanroom;
 pub mod commands;
 pub mod egress;
 pub mod error;
+pub mod oauth;
 pub mod policy;
 pub mod sandbox;
 pub mod secrets;
@@ -35,6 +37,10 @@ pub use egress::{
     BLOCKED_METADATA_HOSTS, SENSITIVE_OUTBOUND_HEADERS,
 };
 pub use error::SecurityError;
+pub use oauth::{
+    append_query_params, parse_form_urlencoded, percent_decode_strict, validate_public_url,
+    validate_redirect_uri, CreatedOAuthClient, OAuthClientInfo, OAuthClientManager,
+};
 pub use policy::{
     canonicalize_with_existing_ancestor, is_protected_path, is_protected_secret_filename,
     normalize_lexical, protected_secret_filename_reason, PermissionProfile, ToolProfile,
@@ -43,7 +49,10 @@ pub use policy::{
 };
 pub use sandbox::{apply_landlock_sandbox, landlock_abi_version, PreparedLandlockSandbox};
 pub use secrets::{contains_secret, scrub_secrets};
-pub use tokens::{default_config_dir, CreatedToken, TokenInfo, TokenManager, CONFIG_DIR_ENV};
+pub use tokens::{
+    constant_time_eq, default_config_dir, random_hex, sha256_bytes, sha256_hex, CreatedToken,
+    TokenInfo, TokenManager, CONFIG_DIR_ENV,
+};
 
 #[cfg(test)]
 pub(crate) static TEST_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

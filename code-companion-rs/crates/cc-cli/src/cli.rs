@@ -115,6 +115,10 @@ pub struct ServeArgs {
     #[arg(long, default_value_t = 8080)]
     pub port: u16,
 
+    /// Explicit public base URL for OAuth discovery metadata (defaults to X-Forwarded-Proto/Host headers).
+    #[arg(long, env = "CODE_COMPANION_PUBLIC_URL")]
+    pub public_url: Option<String>,
+
     /// Workspace root path (overrides WORKSPACE_ROOT environment variable).
     #[arg(long, env = "WORKSPACE_ROOT")]
     pub root: Option<PathBuf>,
@@ -194,6 +198,12 @@ pub enum Commands {
     Token {
         #[command(subcommand)]
         action: TokenAction,
+    },
+
+    /// Manage OAuth 2.1 clients (Client ID / Client Secret + PKCE) for MCP clients like Gemini.
+    Oauth {
+        #[command(subcommand)]
+        action: OauthAction,
     },
 
     /// Manage persistent shadow-git checkpoints.
@@ -285,6 +295,28 @@ pub enum TokenAction {
     Revoke {
         /// Token ID to revoke.
         id: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum OauthAction {
+    /// Register a new confidential OAuth 2.1 client (prints client_secret once).
+    Create {
+        /// Human-readable label for the OAuth client (e.g. gemini).
+        label: String,
+        /// Exact allowed callback redirect URI (repeatable; https:// or loopback http://).
+        #[arg(long = "redirect-uri", required = true)]
+        redirect_uris: Vec<String>,
+        /// Allow clients that omit PKCE code_challenge (not recommended; confidential client_secret still required).
+        #[arg(long, default_value_t = false)]
+        allow_no_pkce: bool,
+    },
+    /// List registered OAuth 2.1 clients (metadata only; secrets are never stored).
+    List,
+    /// Revoke an OAuth 2.1 client and all access/refresh tokens issued to it.
+    Revoke {
+        /// OAuth client_id (`cco_...`) to revoke.
+        client_id: String,
     },
 }
 

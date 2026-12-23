@@ -27,8 +27,26 @@ pub struct TokenInfo {
     pub created_at: String,
     /// RFC 3339 UTC revocation timestamp, if revoked.
     pub revoked_at: Option<String>,
-    /// Whether the token is currently active.
+    /// RFC 3339 UTC expiration timestamp, if this token expires (e.g. OAuth access tokens).
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    /// Owning OAuth client ID when this token was minted via `/oauth/token`.
+    #[serde(default)]
+    pub oauth_client_id: Option<String>,
+    /// Whether the token is currently active (not revoked).
     pub active: bool,
+}
+
+impl TokenInfo {
+    /// Returns `true` if the token has an expiration timestamp that has passed (or is malformed).
+    pub fn is_expired(&self) -> bool {
+        let Some(ref raw) = self.expires_at else {
+            return false;
+        };
+        chrono::DateTime::parse_from_rfc3339(raw)
+            .map(|dt| dt.with_timezone(&Utc) <= Utc::now())
+            .unwrap_or(true)
+    }
 }
 
 /// Newly created token including its one-time raw secret value (`cc_<random>`).
@@ -48,6 +66,10 @@ struct StoredToken {
     token_hash: String,
     created_at: String,
     revoked_at: Option<String>,
+    #[serde(default)]
+    expires_at: Option<String>,
+    #[serde(default)]
+    oauth_client_id: Option<String>,
     active: bool,
 }
 
@@ -59,8 +81,19 @@ impl StoredToken {
             prefix: self.prefix.clone(),
             created_at: self.created_at.clone(),
             revoked_at: self.revoked_at.clone(),
+            expires_at: self.expires_at.clone(),
+            oauth_client_id: self.oauth_client_id.clone(),
             active: self.active,
         }
+    }
+
+    fn is_expired(&self) -> bool {
+        let Some(ref raw) = self.expires_at else {
+            return false;
+        };
+        chrono::DateTime::parse_from_rfc3339(raw)
+            .map(|dt| dt.with_timezone(&Utc) <= Utc::now())
+            .unwrap_or(true)
     }
 }
 
@@ -86,15 +119,23 @@ pub fn default_config_dir() -> Result<PathBuf, SecurityError> {
     Ok(home.join(".config").join("code-companion"))
 }
 
-/// SHA-256 hex digest helper.
-fn sha256_hex(input: &str) -> String {
+/// Raw SHA-256 digest bytes helper (reused by OAuth PKCE verification).
+pub fn sha256_bytes(input: &str) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(input.as_bytes());
-    hex::encode(hasher.finalize())
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+/// SHA-256 hex digest helper.
+pub fn sha256_hex(input: &str) -> String {
+    hex::encode(sha256_bytes(input))
 }
 
 /// Constant-time byte slice equality check.
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
@@ -106,11 +147,54 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// Generates `n` cryptographically random bytes encoded as lowercase hex.
-fn random_hex(num_bytes: usize) -> Result<String, SecurityError> {
+pub fn random_hex(num_bytes: usize) -> Result<String, SecurityError> {
     let mut buf = vec![0u8; num_bytes];
     getrandom::fill(&mut buf)
         .map_err(|e| SecurityError::TokenError(format!("random generation failed: {e}")))?;
     Ok(hex::encode(buf))
+}
+
+/// Atomically writes JSON inside `config_dir/<filename>` with `0o700` dir and `0o600` file perms.
+pub(crate) fn write_secure_json<T: Serialize>(
+    config_dir: &Path,
+    filename: &str,
+    value: &T,
+) -> Result<(), SecurityError> {
+    fs::create_dir_all(config_dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(config_dir, fs::Permissions::from_mode(0o700));
+    }
+
+    let json = serde_json::to_string_pretty(value)
+        .map_err(|e| SecurityError::TokenError(format!("failed to serialize {filename}: {e}")))?;
+
+    let tmp_name = format!(".{filename}.tmp.{}", random_hex(6)?);
+    let tmp_path = config_dir.join(tmp_name);
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+
+    let mut file = opts.open(&tmp_path)?;
+    file.write_all(json.as_bytes())?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    drop(file);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600))?;
+    }
+
+    fs::rename(&tmp_path, config_dir.join(filename))?;
+    Ok(())
 }
 
 /// Manages SHA-256 hashed revocable bearer tokens stored in `<config_dir>/tokens.json`.
@@ -151,6 +235,36 @@ impl TokenManager {
     /// Creates a new revocable token (`cc_<random>`), stores only its SHA-256 hash in
     /// `tokens.json` with `0o600` Unix permissions, and returns the raw token once.
     pub fn create_token(&self, label: &str) -> Result<CreatedToken, SecurityError> {
+        self.create_token_internal(label, None, None)
+    }
+
+    /// Creates a short-lived revocable Bearer access token linked to an OAuth client ID.
+    pub fn create_oauth_access_token(
+        &self,
+        oauth_client_id: &str,
+        client_label: &str,
+        ttl_secs: i64,
+    ) -> Result<CreatedToken, SecurityError> {
+        if oauth_client_id.trim().is_empty() {
+            return Err(SecurityError::TokenError(
+                "oauth_client_id must not be empty".to_string(),
+            ));
+        }
+        let expires_at = (Utc::now() + chrono::Duration::seconds(ttl_secs.max(1))).to_rfc3339();
+        let label = format!("oauth:{}", client_label.trim());
+        self.create_token_internal(
+            &label,
+            Some(expires_at),
+            Some(oauth_client_id.trim().to_string()),
+        )
+    }
+
+    fn create_token_internal(
+        &self,
+        label: &str,
+        expires_at: Option<String>,
+        oauth_client_id: Option<String>,
+    ) -> Result<CreatedToken, SecurityError> {
         let trimmed_label = label.trim();
         if trimmed_label.is_empty() {
             return Err(SecurityError::TokenError(
@@ -172,6 +286,8 @@ impl TokenManager {
             token_hash,
             created_at,
             revoked_at: None,
+            expires_at,
+            oauth_client_id,
             active: true,
         };
         let info = stored.to_info();
@@ -208,8 +324,30 @@ impl TokenManager {
         Ok(changed)
     }
 
+    /// Revokes all active access tokens issued for the given OAuth `client_id`.
+    /// Returns the number of tokens newly revoked.
+    pub fn revoke_tokens_for_oauth_client(
+        &self,
+        oauth_client_id: &str,
+    ) -> Result<usize, SecurityError> {
+        let mut store = self.load_store()?;
+        let mut revoked_count = 0usize;
+        let now = Utc::now().to_rfc3339();
+        for token in &mut store.tokens {
+            if token.active && token.oauth_client_id.as_deref() == Some(oauth_client_id) {
+                token.active = false;
+                token.revoked_at = Some(now.clone());
+                revoked_count += 1;
+            }
+        }
+        if revoked_count > 0 {
+            self.save_store(&store)?;
+        }
+        Ok(revoked_count)
+    }
+
     /// Verifies a raw bearer token against stored SHA-256 hashes in constant time.
-    /// Returns `Ok(Some(info))` if valid and active, `Ok(None)` otherwise.
+    /// Returns `Ok(Some(info))` if valid, active, and unexpired; `Ok(None)` otherwise.
     pub fn verify_token(&self, raw: &str) -> Result<Option<TokenInfo>, SecurityError> {
         let trimmed = raw.trim();
         if !trimmed.starts_with("cc_") || trimmed.len() < 16 {
@@ -221,17 +359,25 @@ impl TokenManager {
         let mut matched: Option<TokenInfo> = None;
         for token in &store.tokens {
             let eq = constant_time_eq(candidate_hash.as_bytes(), token.token_hash.as_bytes());
-            if eq && token.active {
+            if eq && token.active && !token.is_expired() {
                 matched = Some(token.to_info());
             }
         }
         Ok(matched)
     }
 
-    /// Returns `true` if at least one active (non-revoked) token exists.
+    /// Verifies a raw bearer token and requires it to be a static (non-OAuth) owner token.
+    /// Used on `/oauth/authorize` so a leaked OAuth access token cannot approve new clients.
+    pub fn verify_static_token(&self, raw: &str) -> Result<Option<TokenInfo>, SecurityError> {
+        Ok(self
+            .verify_token(raw)?
+            .filter(|info| info.oauth_client_id.is_none()))
+    }
+
+    /// Returns `true` if at least one active (non-revoked, unexpired) token exists.
     pub fn has_active_tokens(&self) -> Result<bool, SecurityError> {
         let store = self.load_store()?;
-        Ok(store.tokens.iter().any(|t| t.active))
+        Ok(store.tokens.iter().any(|t| t.active && !t.is_expired()))
     }
 
     fn load_store(&self) -> Result<TokenStore, SecurityError> {
@@ -247,40 +393,6 @@ impl TokenManager {
     }
 
     fn save_store(&self, store: &TokenStore) -> Result<(), SecurityError> {
-        fs::create_dir_all(&self.config_dir)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&self.config_dir, fs::Permissions::from_mode(0o700));
-        }
-
-        let json = serde_json::to_string_pretty(store)
-            .map_err(|e| SecurityError::TokenError(format!("failed to serialize tokens: {e}")))?;
-
-        let tmp_name = format!(".tokens.json.tmp.{}", random_hex(6)?);
-        let tmp_path = self.config_dir.join(tmp_name);
-
-        let mut opts = OpenOptions::new();
-        opts.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-
-        let mut file = opts.open(&tmp_path)?;
-        file.write_all(json.as_bytes())?;
-        file.write_all(b"\n")?;
-        file.sync_all()?;
-        drop(file);
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600))?;
-        }
-
-        fs::rename(&tmp_path, &self.store_path)?;
-        Ok(())
+        write_secure_json(&self.config_dir, "tokens.json", store)
     }
 }

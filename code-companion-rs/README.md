@@ -9,11 +9,11 @@ Hardened, local-first AI governance, verification, and MCP server workspace writ
 
 | Crate | Purpose |
 |---|---|
-| `crates/cc-core` | Workspace containment & symlink canonicalization, deep protected paths (`is_protected_secret_filename`), secret detection/scrubbing, 3-tier command governance (`shlex`, no `shell=true`, trusted binary resolution, hardened `git`), scrubbed subprocess env, fail-closed Linux `bwrap` `CleanRoomSession` (private network by default, decoy secret masking with `CC_CANARY_<24-hex>` tokens, `stdout`/`stderr`/workspace-write tripwire scanning) + Landlock primitive, DNS-pinning SSRF/egress validator (`resolve_and_validate_outbound_request`), SHA-256 revocable Bearer token manager |
+| `crates/cc-core` | Workspace containment & symlink canonicalization, deep protected paths (`is_protected_secret_filename`), secret detection/scrubbing, 3-tier command governance (`shlex`, no `shell=true`, trusted binary resolution, hardened `git`), scrubbed subprocess env, fail-closed Linux `bwrap` `CleanRoomSession` (private network by default, decoy secret masking with `CC_CANARY_<24-hex>` tokens, `stdout`/`stderr`/workspace-write tripwire scanning) + Landlock primitive, DNS-pinning SSRF/egress validator (`resolve_and_validate_outbound_request`), SHA-256 revocable bearer token manager (with optional expiry & OAuth client linkage), SHA-256 OAuth 2.1 confidential client & rotating refresh-token manager |
 | `crates/cc-storage` | `.code-companion/` bootstrap (with `*` `.gitignore`), append-only SHA-256 hash-chained `ActivityLedger` + `was_file_written_by_ai` + HTML report, persistent shadow-git `CheckpointManager` (`pre_restore_backup`, single-file restore, nested git repo preservation) |
 | `crates/cc-tools` | Polyglot `tree-sitter` AST engine & micro-editor (Python, JS/TS/TSX, Rust, Go) with new-file undo tracking and clean-room-confined linter feedback, context exploration, read-only-safe & fail-closed clean-room-confined diagnostics (`ruff`, `cargo check`, `pytest`, `cargo test`) with decoy tripwire, DNS-pinned DuckDuckGo web search / extraction / `custom_fetch_page(render_js=true)` / deep research, headless Chromium CDP browser inspector with ephemeral loopback server & `Fetch.enable` confinement |
 | `crates/cc-verify` | Modular verification checks (`fake_green` with 1-for-1 weakening & isolated clean-room original-baseline-test execution using decoy templates, fail-closed `bwrap` clean-room `independent_rerun` with `RunTestsMode::{Auto, Always, Never}`, decoy tripwire alerts, structured `pytest`/`cargo test` failure details & diff-aware new-lint-only `ruff`, `phantom_imports`, `new_dependencies`, `scope_creep`, `leftovers`), local hit counters, Text/JSON/Markdown PR report card with prominent deep-check banners, HMAC-SHA256-signed Claude/Codex `SessionStart` + `Stop` hooks with pre-agent commit baselines, capped retries, human approval manifest (`approved_test_changes.json`), agent-config integrity scanner |
-| `crates/cc-cli` | `code-companion` binary exposing the `rmcp 3.16.0` MCP server (stdio & stateful Streamable HTTP with Bearer auth, per-session isolation, fail-closed `bwrap` clean room + decoy tripwire, `--allow-network`, `ZED_WORKSPACE_ROOT` fallback) and CLI subcommands (`serve`, `doctor`, `token`, `checkpoint`, `verify`, `hook`, `report`) |
+| `crates/cc-cli` | `code-companion` binary exposing the `rmcp 3.16.0` MCP server (stdio & stateful Streamable HTTP with Bearer auth, OAuth 2.1 + PKCE `S256` + RFC 8414/9728 discovery, per-token/per-OAuth-client isolation, fail-closed `bwrap` clean room + decoy tripwire, `--allow-network`, `--public-url`, `ZED_WORKSPACE_ROOT` fallback) and CLI subcommands (`serve`, `doctor`, `token`, `oauth`, `checkpoint`, `verify`, `hook`, `report`) |
 
 ## Build, Lint & Test
 
@@ -26,7 +26,7 @@ CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --bin code-companion
 CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --release --bin code-companion
 ```
 
-Verified baseline: **0 clippy warnings** (`-D warnings`) and **139/139 workspace tests passing**.
+Verified baseline: **0 clippy warnings** (`-D warnings`) and **148/148 workspace tests passing**.
 
 ### Promoting the Release Binary (`~/.local/bin/code-companion`)
 
@@ -56,6 +56,13 @@ code-companion --root /path/to/repo
 # Streamable HTTP MCP server (bound to 127.0.0.1 by default, Bearer token auth required)
 code-companion token create my-client
 code-companion serve --transport http --host 127.0.0.1 --port 8080 --root /path/to/repo
+
+# OAuth 2.1 confidential clients (Client ID / Client Secret + PKCE S256) for MCP clients like Gemini
+code-companion oauth create gemini --redirect-uri https://vertexaisearch.cloud.google.com/oauth-redirect
+code-companion oauth list
+code-companion oauth revoke <client_id>
+# Optional: pin explicit public URL (otherwise derived safely from X-Forwarded-Proto/Host headers)
+code-companion serve --transport http --public-url https://your-domain.example --root /path/to/repo
 
 # Slim tool profiles, permission profiles, localhost controls, and sandbox opt-out
 code-companion --tool-profile minimal --profile read-only --root /path/to/repo
@@ -135,4 +142,4 @@ code-companion report --root /path/to/repo --strict
 - **DNS-rebinding IP pinning, egress/SSRF protection & headless JS rendering**: every outbound HTTP hop validates and pins resolved IPs via `reqwest::ClientBuilder::resolve_to_addrs` (and `--host-resolver-rules` in Chromium), blocking private/LAN/link-local IPs, IPv4-mapped/compatible IPv6, metadata hosts, exfil sinks, sensitive outbound headers, and secrets in URLs/headers. Web fetch tools (`fetch_web_page`, `custom_fetch_page` — including real headless Chromium `render_js=true` with CDP `Fetch.enable` blocking all `file://` and disallowed subresources) block `localhost` by default (`--allow-localhost` to opt in); `inspect_browser_page` allows local dev servers by default (`--no-browser-localhost` to disable) while blocking the MCP server's own bound HTTP port and enforcing CDP `Fetch.enable` confinement.
 - **Safe undo & persistent checkpoints**: `undo_last_edit` tracks newly created files, refuses to revert unedited human files, uses single-file restore when falling back to shadow-git checkpoints, automatically takes a `pre_restore_backup` before full restores, and preserves nested git repositories.
 - **Universal secret scrubbing & hash-chained ledger**: every tool response is scrubbed before leaving the server and logged to `<workspace>/.code-companion/logs/activity.jsonl` with per-session workspace isolation and `<token_id>:<label>` `client_id` attribution.
-- **HTTP auth by default**: binds to `127.0.0.1`, serves `/health` unauthenticated, redirects `/` to `/mcp`, and requires `Authorization: Bearer <token>` or `X-Code-Companion-Token` on `/mcp` unless `--unsafe-no-auth` is explicitly passed.
+- **HTTP auth by default (+ OAuth 2.1 + PKCE)**: binds to `127.0.0.1`, serves `/health` unauthenticated, redirects `/` to `/mcp`, and requires `Authorization: Bearer <token>` or `X-Code-Companion-Token` on `/mcp` unless `--unsafe-no-auth` is explicitly passed. Unauthenticated `401` responses advertise RFC 9728 `resource_metadata`, backed by `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/authorize` (consent page requiring an active static `cc_...` token plus double-submit CSRF cookie — never auto-approved, never accepts OAuth tokens), `/oauth/token` (`client_secret_post` and `client_secret_basic`, single-use 60s auth codes, PKCE `S256` required by default, 1h access tokens, rotating 30d refresh tokens), and `/oauth/revoke`. Public metadata URLs respect `--public-url` or validated `X-Forwarded-Proto`/`X-Forwarded-Host` headers (compatible with `ngrok --host-header=rewrite`). OAuth identities persist `switch_workspace` cleanly across token refreshes under `oauth:<client_id>:<label>`, isolated from static tokens and other clients.
