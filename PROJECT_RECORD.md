@@ -345,6 +345,38 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ---
 
+## Round 9 (`2026-12-23`) — Live `claude.ai` Dogfooding Fixes (Stateless `switch_workspace`, Missing `cwd`, Extra-Root Decoy Masking)
+
+### Trigger / Goal
+- First live `claude.ai` custom-connector session over `ngrok` (with `API key` Bearer auth and `--host-header=rewrite`) successfully connected (`200`), called `switch_workspace`, and immediately fell back to the default empty workspace on the very next tool call, plus hit misleading `git` `ENOENT` errors.
+
+### Options & Decisions
+- Persisted `active_root` and `UndoHistory` in `SharedServerState` keyed by authenticated HTTP token `client_id` (excluding `"default"` and `"unsafe-no-auth"`), keeping distinct tokens 100% isolated while surviving stateless per-call `initialize` reconnects from `claude.ai`.
+- Added explicit `cwd.is_dir()` validation before spawning `bwrap` so missing subdirectories return a clear error naming the missing path and active workspace root.
+- Extended `CleanRoomSession` decoy/tmpfs masking to mounted `extra_rw_roots` and `extra_ro_roots` directories (with `rebind_primary_sandbox = false`) so `--allow-root` sibling repos never expose `.env`, `.git/config`, `.git/hooks`, `.code-companion`, or agent-config directories inside `bwrap`.
+
+### Code / Doc Changes
+- `code-companion-rs/crates/cc-cli/src/server.rs`: added `client_roots` and `client_undos` maps and `active_root_for`/`set_active_root_for`/`undo_for` helpers; threaded `client_id` into `dispatch_tool`, `record_checkpoint_for`, `current_handle_for`, and `log_entry_for`; added `cwd.is_dir()` guard in `exec_governed_command`.
+- `code-companion-rs/crates/cc-core/src/cleanroom.rs`: added `rebind_primary_sandbox` flag on `mask_workspace_tree`, masked every mounted extra directory not nested inside an already-masked root, and added `masks_protected_files_inside_extra_roots`.
+- `code-companion-rs/crates/cc-cli/tests/remediation_tests.rs`: updated `remediation_static_16_http_session_isolation_and_client_id` to verify two-token isolation (`alice-laptop` vs `bob-laptop`), same-token stateless reconnect persistence across a new `initialize` session, and clear missing-`cwd` error reporting.
+- Promoted rebuilt release binary (`c5957da3...afc2`) to `~/.local/bin/code-companion` and restarted `code-companion.service`.
+
+### Bugs Found & Fixed
+1. **`switch_workspace` lost on next `claude.ai` call:** `Anthropic/ClaudeAI` opens a fresh MCP session (`session_id`) per tool call (19 distinct `session_id`s across 19 calls in `activity.jsonl`); `active_root` lived only on the ephemeral `CodeCompanionServer`. Fixed by persisting `active_root` and `UndoHistory` per authenticated token `client_id`.
+2. **Misleading `Execution error launching '/usr/bin/git': No such file or directory`:** Missing `cwd` passed to `Command::spawn()` surfaced raw OS `ENOENT` blaming `/usr/bin/git`. Fixed by validating `cwd.is_dir()` before spawning.
+3. **Unmasked protected files inside `--allow-root` directories:** `mask_workspace_tree` ran only on the primary `workspace_root`, leaving `.env`/`.git/config`/`.code-companion` inside `extra_rw_roots`/`extra_ro_roots` readable to sandboxed commands. Fixed by masking all non-nested extra directory roots.
+
+### Verification Evidence
+- `cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+- `cargo test --workspace`: **140 passed, 0 failed, 0 ignored** (`cc-core` 29/29, `cc-storage` 17/17, `cc-tools` 29/29, `cc-verify` 38/38, `cc-cli` 27/27)
+- `cargo build --release --bin code-companion`: **PASS** (promoted to `~/.local/bin/code-companion`, SHA-256 `c5957da3c0b01accabb94d886bdee442cffeb27b6b36b8648f9e38153f46afc2`)
+- Live services: `code-companion.service` and `code-companion-ngrok.service` `active`, `GET /health` `200`, unauth `POST /mcp` `401`, tunnel `https://gangway-nacho-vineyard.ngrok-free.dev` -> `http://127.0.0.1:8080`.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- None — plan unchanged (implementation bug fixes only).
+
+---
+
 ## Appendix — Standard Template for Round 7+
 
 Copy and append this template at the bottom of `PROJECT_RECORD.md` at the end of every future working round:

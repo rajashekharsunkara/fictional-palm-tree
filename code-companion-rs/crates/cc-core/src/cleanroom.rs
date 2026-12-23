@@ -772,6 +772,7 @@ mod linux {
     fn mask_workspace_tree(
         canon_workspace: &Path,
         dir: &Path,
+        rebind_primary_sandbox: bool,
         staging: &StagingDir,
         decoy_counter: &mut usize,
         mount_args: &mut Vec<String>,
@@ -805,7 +806,7 @@ mod linux {
                 }
                 if lower == ".code-companion" {
                     push_tmpfs(mount_args, &path);
-                    if dir == canon_workspace {
+                    if rebind_primary_sandbox && dir == canon_workspace {
                         // Re-bind only sandbox_tmp, sandbox_home, and optional sandbox_cargo
                         // for the primary workspace so tools work while state/keys stay hidden.
                         for sub in ["sandbox_tmp", "sandbox_home", "sandbox_cargo"] {
@@ -848,6 +849,7 @@ mod linux {
                 mask_workspace_tree(
                     canon_workspace,
                     &path,
+                    rebind_primary_sandbox,
                     staging,
                     decoy_counter,
                     mount_args,
@@ -956,9 +958,13 @@ mod linux {
         }
 
         // Mount explicit extra RW roots.
+        let mut extra_dirs_to_mask = Vec::new();
         for rw in &opts.extra_rw_roots {
             if let Ok(canon) = fs::canonicalize(rw) {
                 if canon.exists() && !is_forbidden_host_secret_path(&canon) {
+                    if canon.is_dir() {
+                        extra_dirs_to_mask.push(canon.clone());
+                    }
                     push_rw_bind(&mut mount_args, &canon, &canon);
                 }
             }
@@ -969,23 +975,47 @@ mod linux {
         for ro in &opts.extra_ro_roots {
             if let Ok(canon) = fs::canonicalize(ro) {
                 if canon.exists() && !is_forbidden_host_secret_path(&canon) {
+                    if canon.is_dir() {
+                        extra_dirs_to_mask.push(canon.clone());
+                    }
                     push_ro_bind(&mut mount_args, &canon, &canon);
                 }
             }
         }
 
-        // Stage decoy secret files outside workspace and bind-mask protected files/dirs.
+        // Stage decoy secret files outside workspace and bind-mask protected files/dirs in the
+        // primary workspace AND in every mounted extra directory not nested inside an already
+        // masked root (so `--allow-root` sibling repos never leak `.env`, `.git/config`, or state).
         let staging_dir = StagingDir::create_outside(&canon_workspace)?;
         let mut canaries = Vec::new();
         let mut decoy_counter = 0usize;
         mask_workspace_tree(
             &canon_workspace,
             &canon_workspace,
+            true,
             &staging_dir,
             &mut decoy_counter,
             &mut mount_args,
             &mut canaries,
         )?;
+        let mut masked_roots = vec![canon_workspace.clone()];
+        extra_dirs_to_mask.sort();
+        extra_dirs_to_mask.dedup();
+        for extra_dir in extra_dirs_to_mask {
+            if masked_roots.iter().any(|existing| extra_dir.starts_with(existing)) {
+                continue;
+            }
+            mask_workspace_tree(
+                &canon_workspace,
+                &extra_dir,
+                false,
+                &staging_dir,
+                &mut decoy_counter,
+                &mut mount_args,
+                &mut canaries,
+            )?;
+            masked_roots.push(extra_dir);
+        }
 
         Ok(CleanRoomSession {
             bwrap_path,
@@ -1562,5 +1592,54 @@ mod tests {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert!(stdout.contains("SSH_EXISTS=False"), "{stdout}");
         assert!(!stdout.contains("HOST_SSH_SECRET_000"), "{stdout}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn masks_protected_files_inside_extra_roots() {
+        let ws = TempDir::new().unwrap();
+        let extra = TempDir::new().unwrap();
+        fs::write(extra.path().join(".env"), "EXTRA_SECRET=NEVER_EXPOSED_42\n").unwrap();
+        fs::create_dir_all(extra.path().join(".git")).unwrap();
+        fs::write(
+            extra.path().join(".git/config"),
+            "[remote \"origin\"]\n\turl = https://user:REAL_GIT_TOK@example.com/repo.git\n",
+        )
+        .unwrap();
+        fs::create_dir_all(extra.path().join(".code-companion")).unwrap();
+        fs::write(extra.path().join(".code-companion/gate_state.json"), "{}").unwrap();
+
+        let env = build_scrubbed_env(ws.path());
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_rw_roots: vec![extra.path().to_path_buf()],
+            allow_writes: true,
+            allow_network: false,
+            ..Default::default()
+        })
+        .expect("prepare clean room with extra root");
+
+        let script = format!(
+            concat!(
+                "import pathlib\n",
+                "base = pathlib.Path({extra:?})\n",
+                "print('ENV=' + (base / '.env').read_text().strip())\n",
+                "print('GIT=' + (base / '.git/config').read_text().strip())\n",
+                "print('CC_EXISTS=' + str((base / '.code-companion/gate_state.json').exists()))\n",
+            ),
+            extra = extra.path().to_string_lossy(),
+        );
+        let args = vec!["-c".to_string(), script];
+        let out = session
+            .build_command(Path::new("/usr/bin/python3"), &args, ws.path(), &env)
+            .output()
+            .expect("spawn clean-room python3");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(stdout.contains("ENV=EXTRA_SECRET=CC_CANARY_"), "{stdout}");
+        assert!(!stdout.contains("NEVER_EXPOSED_42"), "{stdout}");
+        assert!(stdout.contains("CC_CANARY_"), "{stdout}");
+        assert!(!stdout.contains("REAL_GIT_TOK"), "{stdout}");
+        assert!(stdout.contains("CC_EXISTS=False"), "{stdout}");
     }
 }

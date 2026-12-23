@@ -544,7 +544,8 @@ async fn remediation_static_16_http_session_isolation_and_client_id() {
     let port = free_port();
 
     let mgr = TokenManager::with_config_dir(cfg.path()).unwrap();
-    let created = mgr.create_token("alice-laptop").unwrap();
+    let created_alice = mgr.create_token("alice-laptop").unwrap();
+    let created_bob = mgr.create_token("bob-laptop").unwrap();
 
     let mut child = Command::new(bin_path())
         .args([
@@ -630,13 +631,13 @@ async fn remediation_static_16_http_session_isolation_and_client_id() {
         }
     };
 
-    let sid_a = init_session(&client, &created.raw_token, &base).await;
-    let sid_b = init_session(&client, &created.raw_token, &base).await;
+    let sid_a = init_session(&client, &created_alice.raw_token, &base).await;
+    let sid_b = init_session(&client, &created_bob.raw_token, &base).await;
     assert_ne!(sid_a, sid_b);
 
-    let call_http_tool = |sid: &str, id: u64, name: &str, args: Value| {
+    let call_http_tool = |tok: &str, sid: &str, id: u64, name: &str, args: Value| {
         let c = client.clone();
-        let tok = created.raw_token.clone();
+        let tok = tok.to_string();
         let base_url = base.clone();
         let sid = sid.to_string();
         let name = name.to_string();
@@ -660,8 +661,9 @@ async fn remediation_static_16_http_session_isolation_and_client_id() {
         }
     };
 
-    // Session A switches workspace to ws_b
+    // Token Alice switches workspace to ws_b
     let sw = call_http_tool(
+        &created_alice.raw_token,
         &sid_a,
         2,
         "switch_workspace",
@@ -670,19 +672,41 @@ async fn remediation_static_16_http_session_isolation_and_client_id() {
     .await;
     assert!(sw.contains(&ws_b.path().display().to_string()), "switch failed: {sw}");
 
-    // Session A sees ws_b, Session B STILL sees ws_a!
-    let a_cur = call_http_tool(&sid_a, 3, "get_current_workspace", json!({})).await;
-    let b_cur = call_http_tool(&sid_b, 3, "get_current_workspace", json!({})).await;
-    assert!(a_cur.contains(&ws_b.path().display().to_string()), "Session A lost switch: {a_cur}");
-    assert!(b_cur.contains(&ws_a.path().display().to_string()), "Session B leaked Session A's switch: {b_cur}");
+    // Token Alice sees ws_b even after a brand-new stateless MCP session (claude.ai behavior),
+    // while Token Bob STILL sees ws_a!
+    let sid_a_reconnect = init_session(&client, &created_alice.raw_token, &base).await;
+    assert_ne!(sid_a, sid_a_reconnect);
+    let a_cur = call_http_tool(&created_alice.raw_token, &sid_a_reconnect, 3, "get_current_workspace", json!({})).await;
+    let b_cur = call_http_tool(&created_bob.raw_token, &sid_b, 3, "get_current_workspace", json!({})).await;
+    assert!(a_cur.contains(&ws_b.path().display().to_string()), "Alice lost switch across reconnect: {a_cur}");
+    assert!(b_cur.contains(&ws_a.path().display().to_string()), "Bob leaked Alice's switch: {b_cur}");
+
+    // Missing cwd reports a clear directory error (never misleading "Execution error launching '/usr/bin/git'").
+    let bad_cwd = call_http_tool(
+        &created_bob.raw_token,
+        &sid_b,
+        4,
+        "run_command",
+        json!({ "command": "git status --short", "cwd": "does_not_exist_subdir" }),
+    )
+    .await;
+    assert!(bad_cwd.contains("working directory") && bad_cwd.contains("does not exist"), "unexpected missing-cwd output: {bad_cwd}");
+    assert!(!bad_cwd.contains("Execution error launching"), "misleading git spawn error: {bad_cwd}");
 
     // Verify activity.jsonl records token id:label as client_id
-    let expected_cid = format!("{}:alice-laptop", created.info.id);
+    let expected_cid = format!("{}:bob-laptop", created_bob.info.id);
     let ledger_a = ActivityLedger::new(ws_a.path()).unwrap();
     let entries_a = ledger_a.read_entries().unwrap();
     assert!(
         entries_a.iter().any(|e| e.client_id == expected_cid),
         "expected client_id '{expected_cid}' in ledger_a: {entries_a:?}"
+    );
+    let expected_alice_cid = format!("{}:alice-laptop", created_alice.info.id);
+    let ledger_b = ActivityLedger::new(ws_b.path()).unwrap();
+    let entries_b = ledger_b.read_entries().unwrap();
+    assert!(
+        entries_b.iter().any(|e| e.client_id == expected_alice_cid),
+        "expected client_id '{expected_alice_cid}' in ledger_b: {entries_b:?}"
     );
 
     let _ = child.kill();

@@ -158,8 +158,10 @@ impl WorkspaceHandle {
 
 /// Immutable server-wide policy template plus thread-safe map of per-workspace storage handles.
 ///
-/// Active workspace root and in-memory undo history live per session on `CodeCompanionServer`
-/// so concurrent HTTP sessions never mutate each other's workspace root.
+/// Active workspace root and in-memory undo history are isolated per authenticated HTTP token
+/// (`client_id`) so stateless per-call reconnects (such as `claude.ai`) retain `switch_workspace`
+/// while distinct tokens never interfere with each other. For stdio (`"default"`) and
+/// `--unsafe-no-auth`, state stays strictly per-session on `CodeCompanionServer`.
 pub struct SharedServerState {
     pub initial_root: PathBuf,
     pub initial_extra_roots: Vec<PathBuf>,
@@ -175,6 +177,8 @@ pub struct SharedServerState {
     pub allow_network: bool,
     pub unsafe_no_sandbox: bool,
     pub workspaces: RwLock<BTreeMap<PathBuf, Arc<WorkspaceHandle>>>,
+    pub client_roots: RwLock<BTreeMap<String, PathBuf>>,
+    pub client_undos: RwLock<BTreeMap<String, UndoHistory>>,
 }
 
 impl SharedServerState {
@@ -206,6 +210,8 @@ impl SharedServerState {
             allow_network: config.allow_network,
             unsafe_no_sandbox: config.unsafe_no_sandbox,
             workspaces: RwLock::new(workspaces),
+            client_roots: RwLock::new(BTreeMap::new()),
+            client_undos: RwLock::new(BTreeMap::new()),
         })
     }
 
@@ -267,6 +273,56 @@ impl SharedServerState {
     pub fn blocked_localhost_ports(&self) -> Vec<u16> {
         self.bound_http_port.into_iter().collect()
     }
+
+    fn is_persistent_client_id(client_id: &str) -> bool {
+        !client_id.is_empty() && client_id != "default" && client_id != "unsafe-no-auth"
+    }
+
+    pub fn active_root_for(&self, client_id: &str, session_root: &RwLock<PathBuf>) -> PathBuf {
+        if Self::is_persistent_client_id(client_id) {
+            if let Some(root) = self
+                .client_roots
+                .read()
+                .expect("client_roots lock poisoned")
+                .get(client_id)
+                .cloned()
+            {
+                return root;
+            }
+        }
+        session_root
+            .read()
+            .expect("active_root lock poisoned")
+            .clone()
+    }
+
+    pub fn set_active_root_for(
+        &self,
+        client_id: &str,
+        session_root: &RwLock<PathBuf>,
+        target: PathBuf,
+    ) {
+        *session_root.write().expect("active_root lock poisoned") = target.clone();
+        if Self::is_persistent_client_id(client_id) {
+            self.client_roots
+                .write()
+                .expect("client_roots lock poisoned")
+                .insert(client_id.to_string(), target);
+        }
+    }
+
+    pub fn undo_for(&self, client_id: &str, session_undo: &UndoHistory) -> UndoHistory {
+        if Self::is_persistent_client_id(client_id) {
+            return self
+                .client_undos
+                .write()
+                .expect("client_undos lock poisoned")
+                .entry(client_id.to_string())
+                .or_default()
+                .clone();
+        }
+        session_undo.clone()
+    }
 }
 
 /// Cloneable per-session MCP server handler implementing `rmcp::ServerHandler`.
@@ -295,20 +351,21 @@ impl CodeCompanionServer {
         }
     }
 
-    fn current_root(&self) -> PathBuf {
-        self.active_root
-            .read()
-            .expect("active_root lock poisoned")
-            .clone()
+    fn current_root_for(&self, client_id: &str) -> PathBuf {
+        self.state.active_root_for(client_id, &self.active_root)
     }
 
-    fn current_policy(&self) -> WorkspacePolicy {
-        let root = self.current_root();
+    fn current_policy_for(&self, client_id: &str) -> WorkspacePolicy {
+        let root = self.current_root_for(client_id);
         self.state.policy_for_root(&root)
     }
 
-    fn current_handle(&self) -> Option<Arc<WorkspaceHandle>> {
-        let root = self.current_root();
+    fn current_undo_for(&self, client_id: &str) -> UndoHistory {
+        self.state.undo_for(client_id, &self.undo)
+    }
+
+    fn current_handle_for(&self, client_id: &str) -> Option<Arc<WorkspaceHandle>> {
+        let root = self.current_root_for(client_id);
         match self.state.workspace_handle(&root) {
             Ok(h) => Some(h),
             Err(e) => {
@@ -318,8 +375,8 @@ impl CodeCompanionServer {
         }
     }
 
-    fn record_checkpoint(&self, label: &str, tool_name: &str) {
-        if let Some(handle) = self.current_handle() {
+    fn record_checkpoint_for(&self, client_id: &str, label: &str, tool_name: &str) {
+        if let Some(handle) = self.current_handle_for(client_id) {
             if let Err(e) = handle
                 .checkpoints
                 .create_checkpoint(label, Some(tool_name), false)
@@ -329,8 +386,8 @@ impl CodeCompanionServer {
         }
     }
 
-    fn log_entry(&self, draft: LedgerEntryDraft) {
-        if let Some(handle) = self.current_handle() {
+    fn log_entry_for(&self, client_id: &str, draft: LedgerEntryDraft) {
+        if let Some(handle) = self.current_handle_for(client_id) {
             if let Err(e) = handle.ledger.append(draft) {
                 tracing::warn!(error = %e, "Failed to append activity ledger entry");
             }
@@ -387,9 +444,10 @@ impl CodeCompanionServer {
         (scrubbed_blocks, total_scrubbed)
     }
 
-    async fn dispatch_tool(&self, name: &str, args: Value) -> ToolExecutionOutput {
-        let policy = self.current_policy();
+    async fn dispatch_tool(&self, client_id: &str, name: &str, args: Value) -> ToolExecutionOutput {
+        let policy = self.current_policy_for(client_id);
         let root = policy.workspace_root.clone();
+        let undo = self.current_undo_for(client_id);
         let blocked_ports = self.state.blocked_localhost_ports();
 
         match name {
@@ -423,7 +481,8 @@ impl CodeCompanionServer {
                         target.display()
                     ));
                 }
-                *self.active_root.write().expect("active_root lock poisoned") = target.clone();
+                self.state
+                    .set_active_root_for(client_id, &self.active_root, target.clone());
 
                 ToolExecutionOutput::ok_text(format!(
                     "Active workspace switched to: {}",
@@ -594,7 +653,7 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint("pre replace_content", "replace_content");
+                self.record_checkpoint_for(client_id, "pre replace_content", "replace_content");
                 let edit = replace_content(
                     &root,
                     &target,
@@ -602,7 +661,7 @@ impl CodeCompanionServer {
                     &params.replacement_content,
                     params.start_line,
                     params.end_line,
-                    Some(&self.undo),
+                    Some(&undo),
                 );
                 self.edit_to_output(&root, &target, edit)
             }
@@ -624,14 +683,14 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint("pre replace_lines", "replace_lines");
+                self.record_checkpoint_for(client_id, "pre replace_lines", "replace_lines");
                 let edit = replace_lines(
                     &root,
                     &target,
                     params.start_line,
                     params.end_line,
                     &params.replacement_content,
-                    Some(&self.undo),
+                    Some(&undo),
                 );
                 self.edit_to_output(&root, &target, edit)
             }
@@ -653,13 +712,13 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint("pre replace_symbol", "replace_symbol");
+                self.record_checkpoint_for(client_id, "pre replace_symbol", "replace_symbol");
                 let edit = replace_symbol(
                     &root,
                     &target,
                     &params.symbol_name,
                     &params.replacement_content,
-                    Some(&self.undo),
+                    Some(&undo),
                 );
                 self.edit_to_output(&root, &target, edit)
             }
@@ -681,8 +740,8 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint("pre write_file", "write_file");
-                let edit = write_file(&root, &target, &params.content, Some(&self.undo));
+                self.record_checkpoint_for(client_id, "pre write_file", "write_file");
+                let edit = write_file(&root, &target, &params.content, Some(&undo));
                 self.edit_to_output(&root, &target, edit)
             }
 
@@ -710,7 +769,7 @@ impl CodeCompanionServer {
                 };
 
                 // 1. Try per-session in-memory undo first (covers modified AND newly created files).
-                let mem = self.undo.undo_last_edit(&root, target.as_deref());
+                let mem = undo.undo_last_edit(&root, target.as_deref());
                 if mem.restored {
                     let mut result = ToolExecutionOutput::ok_text(mem.message);
                     if let Some(path) = mem.path {
@@ -730,7 +789,7 @@ impl CodeCompanionServer {
                     return result;
                 }
 
-                let Some(handle) = self.current_handle() else {
+                let Some(handle) = self.current_handle_for(client_id) else {
                     return ToolExecutionOutput::err_text(mem.message);
                 };
 
@@ -936,7 +995,7 @@ impl CodeCompanionServer {
                     Ok(p) => p,
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
-                self.exec_governed_command(name, &policy, &params).await
+                self.exec_governed_command(client_id, name, &policy, &params).await
             }
 
             "web_search" => {
@@ -1081,7 +1140,8 @@ impl CodeCompanionServer {
                         }
                         match policy.resolve_safe_path(&sp, false) {
                             Ok(p) => {
-                                self.record_checkpoint(
+                                self.record_checkpoint_for(
+                                    client_id,
                                     "pre inspect_browser_page screenshot",
                                     "inspect_browser_page",
                                 );
@@ -1187,6 +1247,7 @@ impl CodeCompanionServer {
 
     async fn exec_governed_command(
         &self,
+        client_id: &str,
         tool_name: &str,
         policy: &WorkspacePolicy,
         params: &RunCommandParams,
@@ -1201,6 +1262,13 @@ impl CodeCompanionServer {
             },
             None => root.clone(),
         };
+        if !cwd.is_dir() {
+            return ToolExecutionOutput::err_text(format!(
+                "Error: working directory '{}' does not exist (current workspace root: '{}').",
+                cwd.display(),
+                root.display()
+            ));
+        }
 
         let argv = match validate_and_split_command(
             &params.command,
@@ -1224,7 +1292,7 @@ impl CodeCompanionServer {
         let hardened_argv = harden_git_argv(&argv);
         let exec_args: Vec<String> = hardened_argv.iter().skip(1).cloned().collect();
 
-        self.record_checkpoint(&format!("pre {tool_name}"), tool_name);
+        self.record_checkpoint_for(client_id, &format!("pre {tool_name}"), tool_name);
 
         let before_digests: BTreeMap<String, String> =
             snapshot_workspace_digests(root).unwrap_or_default();
@@ -1583,27 +1651,30 @@ impl ServerHandler for CodeCompanionServer {
                 .arguments
                 .map(Value::Object)
                 .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-            self.dispatch_tool(&name, args).await
+            self.dispatch_tool(&client_id, &name, args).await
         };
 
         let (clean_content, secrets_scrubbed) = Self::scrub_output_content(outcome.content);
         let duration_ms = started.elapsed().as_millis() as u64;
 
-        self.log_entry(LedgerEntryDraft {
-            timestamp: None,
-            session_id: self.session_id.clone(),
-            client_id,
-            tool: name,
-            category,
-            status: outcome.status,
-            reason: outcome.reason,
-            files_read: outcome.files_read,
-            files_written: outcome.files_written,
-            command_argv: outcome.command_argv,
-            egress_url: outcome.egress_url,
-            secrets_scrubbed,
-            duration_ms,
-        });
+        self.log_entry_for(
+            &client_id,
+            LedgerEntryDraft {
+                timestamp: None,
+                session_id: self.session_id.clone(),
+                client_id: client_id.clone(),
+                tool: name,
+                category,
+                status: outcome.status,
+                reason: outcome.reason,
+                files_read: outcome.files_read,
+                files_written: outcome.files_written,
+                command_argv: outcome.command_argv,
+                egress_url: outcome.egress_url,
+                secrets_scrubbed,
+                duration_ms,
+            },
+        );
 
         let result = if outcome.is_error {
             CallToolResult::error(clean_content)
