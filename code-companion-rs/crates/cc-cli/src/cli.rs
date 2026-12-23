@@ -292,6 +292,32 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         strict: bool,
     },
+
+    /// Show cumulative local saves, safety blocks, stop-gate effort, and check-hit stats.
+    Stats {
+        /// Workspace root path.
+        #[arg(long, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+
+        /// Output format (text, json, or markdown).
+        #[arg(long, value_enum, default_value_t = OutputFormatArg::Text)]
+        format: OutputFormatArg,
+    },
+
+    /// Generate an opt-in AGENTS.md handoff block with stack info, rules, and verified stats.
+    Handoff {
+        /// Workspace root path.
+        #[arg(long, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+
+        /// Write the managed handoff block into AGENTS.md (or --out) instead of printing to stdout.
+        #[arg(long, default_value_t = false)]
+        write: bool,
+
+        /// Output file path inside the workspace root (defaults to AGENTS.md when --write is set).
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

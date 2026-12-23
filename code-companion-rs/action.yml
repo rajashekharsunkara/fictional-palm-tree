@@ -38,6 +38,14 @@ inputs:
     description: 'Optional path to a prebuilt code-companion binary.'
     required: false
     default: ''
+  version:
+    description: 'Optional release version or tag (e.g. v0.1.0 or 0.1.0) to download when release-repo is set.'
+    required: false
+    default: ''
+  release-repo:
+    description: 'Optional GitHub owner/repo (e.g. org/code-companion-rs) hosting prebuilt release archives and SHA256SUMS.txt.'
+    required: false
+    default: ''
 
 outputs:
   passed:
@@ -58,18 +66,142 @@ runs:
       shell: bash
       env:
         INPUT_BIN_PATH: ${{ inputs.bin-path }}
+        INPUT_RELEASE_REPO: ${{ inputs.release-repo }}
+        INPUT_VERSION: ${{ inputs.version }}
         ACTION_PATH: ${{ github.action_path }}
+        RUNNER_OS_NAME: ${{ runner.os }}
+        RUNNER_ARCH_NAME: ${{ runner.arch }}
       run: |
         set -euo pipefail
         if [[ -n "$INPUT_BIN_PATH" && -x "$INPUT_BIN_PATH" ]]; then
           echo "bin=$INPUT_BIN_PATH" >> "$GITHUB_OUTPUT"
+        elif [[ -n "$INPUT_RELEASE_REPO" || -n "$INPUT_VERSION" ]]; then
+          if [[ -z "$INPUT_RELEASE_REPO" || -z "$INPUT_VERSION" ]]; then
+            echo "::error::Both 'release-repo' and 'version' inputs must be set together to download a prebuilt release binary."
+            exit 1
+          fi
+          if [[ ! "$INPUT_RELEASE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid 'release-repo' format: expected owner/repo."
+            exit 1
+          fi
+          if [[ "$INPUT_VERSION" == v* ]]; then
+            TAG="$INPUT_VERSION"
+            VER="${INPUT_VERSION#v}"
+          else
+            TAG="v${INPUT_VERSION}"
+            VER="$INPUT_VERSION"
+          fi
+          if [[ -z "$VER" || "$VER" == *".."* || ! "$VER" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+            echo "::error::Invalid 'version' format: ${INPUT_VERSION}"
+            exit 1
+          fi
+
+          case "${RUNNER_OS_NAME}:${RUNNER_ARCH_NAME}" in
+            Linux:X64)
+              TARGET="x86_64-unknown-linux-musl"
+              EXT="tar.gz"
+              BIN_NAME="code-companion"
+              ;;
+            Linux:ARM64)
+              TARGET="aarch64-unknown-linux-musl"
+              EXT="tar.gz"
+              BIN_NAME="code-companion"
+              ;;
+            macOS:ARM64)
+              TARGET="aarch64-apple-darwin"
+              EXT="tar.gz"
+              BIN_NAME="code-companion"
+              ;;
+            macOS:X64)
+              TARGET="x86_64-apple-darwin"
+              EXT="tar.gz"
+              BIN_NAME="code-companion"
+              ;;
+            Windows:X64)
+              TARGET="x86_64-pc-windows-msvc"
+              EXT="zip"
+              BIN_NAME="code-companion.exe"
+              ;;
+            *)
+              echo "::error::Unsupported runner platform for prebuilt download: ${RUNNER_OS_NAME}/${RUNNER_ARCH_NAME}"
+              exit 1
+              ;;
+          esac
+
+          ARCHIVE="code-companion-${VER}-${TARGET}.${EXT}"
+          BASE_URL="https://github.com/${INPUT_RELEASE_REPO}/releases/download/${TAG}"
+          DL_DIR="${RUNNER_TEMP}/code-companion-dl"
+          EXTRACT_DIR="${DL_DIR}/extract"
+          rm -rf "$DL_DIR"
+          mkdir -p "$EXTRACT_DIR"
+
+          echo "Downloading ${ARCHIVE} and SHA256SUMS.txt from ${INPUT_RELEASE_REPO}@${TAG}..."
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 --retry-delay 2 \
+            -o "${DL_DIR}/SHA256SUMS.txt" "${BASE_URL}/SHA256SUMS.txt"
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 --retry-delay 2 \
+            -o "${DL_DIR}/${ARCHIVE}" "${BASE_URL}/${ARCHIVE}"
+
+          EXPECTED_COUNT="$(awk -v f="$ARCHIVE" '{ sub(/\r$/, "", $2); if ($2 == f || $2 == "*" f) c++ } END { print c + 0 }' "${DL_DIR}/SHA256SUMS.txt")"
+          if [[ "$EXPECTED_COUNT" -ne 1 ]]; then
+            echo "::error::Expected exactly 1 checksum entry for ${ARCHIVE} in SHA256SUMS.txt (found ${EXPECTED_COUNT})."
+            exit 1
+          fi
+          EXPECTED_SHA="$(awk -v f="$ARCHIVE" '{ sub(/\r$/, "", $2); if ($2 == f || $2 == "*" f) print tolower($1) }' "${DL_DIR}/SHA256SUMS.txt")"
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid SHA-256 hash format for ${ARCHIVE} in SHA256SUMS.txt."
+            exit 1
+          fi
+
+          if command -v sha256sum >/dev/null 2>&1; then
+            ACTUAL_SHA="$(sha256sum "${DL_DIR}/${ARCHIVE}" | awk '{ print tolower($1) }')"
+          elif command -v shasum >/dev/null 2>&1; then
+            ACTUAL_SHA="$(shasum -a 256 "${DL_DIR}/${ARCHIVE}" | awk '{ print tolower($1) }')"
+          else
+            echo "::error::Neither sha256sum nor shasum is available to verify ${ARCHIVE}."
+            exit 1
+          fi
+          if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "::error::SHA-256 verification failed for ${ARCHIVE}: expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}."
+            exit 1
+          fi
+          echo "Verified SHA-256 for ${ARCHIVE}: ${ACTUAL_SHA}"
+
+          if [[ "$EXT" == "tar.gz" ]]; then
+            if tar -tzf "${DL_DIR}/${ARCHIVE}" | awk '/^\// || /\\/ || /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad ? 1 : 0 }'; then
+              tar -xzf "${DL_DIR}/${ARCHIVE}" -C "$EXTRACT_DIR"
+            else
+              echo "::error::Refusing to extract ${ARCHIVE}: archive contains unsafe path entries."
+              exit 1
+            fi
+          else
+            if unzip -Z1 "${DL_DIR}/${ARCHIVE}" | awk '/^\// || /\\/ || /:/ || /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad ? 1 : 0 }'; then
+              unzip -q -o "${DL_DIR}/${ARCHIVE}" -d "$EXTRACT_DIR"
+            else
+              echo "::error::Refusing to extract ${ARCHIVE}: archive contains unsafe path entries."
+              exit 1
+            fi
+          fi
+
+          RESOLVED_BIN="${EXTRACT_DIR}/${BIN_NAME}"
+          if [[ ! -f "$RESOLVED_BIN" ]]; then
+            echo "::error::Expected binary '${BIN_NAME}' not found in ${ARCHIVE}."
+            exit 1
+          fi
+          if [[ "$EXT" == "tar.gz" ]]; then
+            chmod +x "$RESOLVED_BIN"
+          fi
+          echo "bin=$RESOLVED_BIN" >> "$GITHUB_OUTPUT"
         elif command -v code-companion >/dev/null 2>&1; then
           echo "bin=$(command -v code-companion)" >> "$GITHUB_OUTPUT"
         elif [[ -f "$ACTION_PATH/Cargo.toml" ]]; then
           cargo build --release --manifest-path "$ACTION_PATH/Cargo.toml" -p cc-cli
-          echo "bin=$ACTION_PATH/target/release/code-companion" >> "$GITHUB_OUTPUT"
+          BUILT_BIN="$ACTION_PATH/target/release/code-companion"
+          if [[ "$RUNNER_OS_NAME" == "Windows" && -f "${BUILT_BIN}.exe" ]]; then
+            BUILT_BIN="${BUILT_BIN}.exe"
+          fi
+          echo "bin=$BUILT_BIN" >> "$GITHUB_OUTPUT"
         else
-          echo "::error::code-companion binary not found. Provide bin-path or install code-companion on PATH."
+          echo "::error::code-companion binary not found. Provide bin-path, release-repo and version, or install code-companion on PATH."
           exit 1
         fi
 

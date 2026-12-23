@@ -1,0 +1,25 @@
+# Cross-compilation configuration for static Linux musl release builds via `cross`.
+# Used by `.github/workflows/release.yml` for:
+#   - x86_64-unknown-linux-musl
+#   - aarch64-unknown-linux-musl
+#
+# Why these packages are installed:
+#   - `reqwest 0.13` uses rustls + aws-lc-rs/aws-lc-sys (no OpenSSL runtime dep),
+#     which compiles C/assembly sources via CMake and Clang/libclang.
+#   - `cc-tools` depends on `tree-sitter` and language grammars (go, javascript,
+#     python, rust, typescript), which compile C parsers during `cargo`/`cross` build.
+#   - `make`, `pkg-config`, and `musl-tools` support static musl linking and C builds.
+#
+# IMPORTANT: Verify package availability, container base image compatibility, and
+# whether target-specific env vars (e.g. BINDGEN_EXTRA_CLANG_ARGS, CC, CXX) are
+# needed on the first CI run of `.github/workflows/release.yml`.
+
+[target.x86_64-unknown-linux-musl]
+pre-build = [
+    "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake clang libclang-dev make pkg-config musl-tools && rm -rf /var/lib/apt/lists/*",
+]
+
+[target.aarch64-unknown-linux-musl]
+pre-build = [
+    "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake clang libclang-dev make pkg-config musl-tools && rm -rf /var/lib/apt/lists/*",
+]

@@ -57,14 +57,6 @@ const EXCLUDED_DIR_NAMES: &[&str] = &[
 const TOOL_TRAILER_KEY: &str = "Code-Companion-Tool";
 const PRE_RESTORE_BACKUP_LABEL: &str = "auto-backup before restore";
 const PRE_RESTORE_BACKUP_TOOL: &str = "pre_restore_backup";
-const GIT_HARDEN_ARGS: &[&str] = &[
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "core.hooksPath=/dev/null",
-    "-c",
-    "protocol.file.allow=never",
-];
 
 /// Metadata describing a single shadow-git checkpoint commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -473,9 +465,8 @@ impl CheckpointManager {
         index_file: &Path,
         paths: &[String],
     ) -> Result<(), StorageError> {
-        let mut cmd = Command::new("git");
-        cmd.args(GIT_HARDEN_ARGS)
-            .arg("--git-dir")
+        let mut cmd = self.trusted_git_command()?;
+        cmd.arg("--git-dir")
             .arg(&self.git_dir)
             .arg("--work-tree")
             .arg(&self.workspace_root)
@@ -484,9 +475,6 @@ impl CheckpointManager {
             .env("GIT_INDEX_FILE", index_file)
             .env("GIT_DIR", &self.git_dir)
             .env("GIT_WORK_TREE", &self.workspace_root)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_TERMINAL_PROMPT", "0")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -572,14 +560,8 @@ impl CheckpointManager {
     fn ensure_repo(&self) -> Result<(), StorageError> {
         ensure_state_dir(&self.workspace_root)?;
         if !self.repo_exists() {
-            let mut cmd = Command::new("git");
-            cmd.args(GIT_HARDEN_ARGS)
-                .arg("init")
-                .arg("--bare")
-                .arg(&self.git_dir)
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_TERMINAL_PROMPT", "0");
+            let mut cmd = self.trusted_git_command()?;
+            cmd.arg("init").arg("--bare").arg(&self.git_dir);
             let output = cmd.output()?;
             if !output.status.success() {
                 return Err(StorageError::Git(format_git_error("init --bare", &output)));
@@ -595,14 +577,10 @@ impl CheckpointManager {
             ("gc.auto", "0"),
         ];
         for (key, value) in configs {
-            let mut cmd = Command::new("git");
-            cmd.args(GIT_HARDEN_ARGS)
-                .arg("--git-dir")
+            let mut cmd = self.trusted_git_command()?;
+            cmd.arg("--git-dir")
                 .arg(&self.git_dir)
-                .args(["config", "--local", key, value])
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_TERMINAL_PROMPT", "0");
+                .args(["config", "--local", key, value]);
             let output = cmd.output()?;
             if !output.status.success() {
                 return Err(StorageError::Git(format_git_error(
@@ -719,14 +697,34 @@ impl CheckpointManager {
         ))
     }
 
+    fn trusted_git_command(&self) -> Result<Command, StorageError> {
+        let policy = cc_core::WorkspacePolicy::new(self.workspace_root.clone())
+            .map_err(|e| StorageError::Git(format!("workspace policy error: {e}")))?;
+        let git = cc_core::resolve_trusted_command_binary("git", &policy)
+            .map_err(|e| StorageError::Git(format!("trusted git binary unavailable: {e}")))?;
+        let hooks_path_arg = format!("core.hooksPath={}", cc_core::null_device_path());
+        let mut cmd = Command::new(git);
+        cmd.args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            hooks_path_arg.as_str(),
+            "-c",
+            "protocol.file.allow=never",
+        ])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", cc_core::null_device_path())
+        .env("GIT_TERMINAL_PROMPT", "0");
+        Ok(cmd)
+    }
+
     fn run_git<I, S>(&self, index_file: &Path, args: I) -> Result<Output, StorageError>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        let mut cmd = Command::new("git");
-        cmd.args(GIT_HARDEN_ARGS)
-            .arg("--git-dir")
+        let mut cmd = self.trusted_git_command()?;
+        cmd.arg("--git-dir")
             .arg(&self.git_dir)
             .arg("--work-tree")
             .arg(&self.workspace_root)
@@ -734,10 +732,7 @@ impl CheckpointManager {
             .current_dir(&self.workspace_root)
             .env("GIT_INDEX_FILE", index_file)
             .env("GIT_DIR", &self.git_dir)
-            .env("GIT_WORK_TREE", &self.workspace_root)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_TERMINAL_PROMPT", "0");
+            .env("GIT_WORK_TREE", &self.workspace_root);
         Ok(cmd.output()?)
     }
 
@@ -991,7 +986,7 @@ mod tests {
                 .env("GIT_COMMITTER_NAME", "User")
                 .env("GIT_COMMITTER_EMAIL", "user@example.com")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_GLOBAL", cc_core::null_device_path())
                 .status()
                 .unwrap();
             assert!(status.success(), "git {args:?} failed");
@@ -1170,7 +1165,7 @@ mod tests {
                 .env("GIT_COMMITTER_NAME", "Vendor")
                 .env("GIT_COMMITTER_EMAIL", "vendor@example.com")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_GLOBAL", cc_core::null_device_path())
                 .status()
                 .unwrap();
             assert!(status.success(), "vendor git {args:?} failed");

@@ -285,19 +285,20 @@ fn run_git(workspace_root: &Path, args: &[&str]) -> Result<std::process::Output>
         .map_err(|e| VerifyError::Git(format!("trusted git binary unavailable: {e}")))?;
     let safe_path = std::env::var_os("PATH")
         .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| std::ffi::OsString::from("/usr/local/bin:/usr/bin:/bin"));
+        .unwrap_or_else(cc_core::default_system_path);
+    let hooks_path_arg = format!("core.hooksPath={}", cc_core::null_device_path());
     Ok(Command::new(git)
         .current_dir(workspace_root)
         .env_clear()
         .env("PATH", safe_path)
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_GLOBAL", cc_core::null_device_path())
         .env("GIT_TERMINAL_PROMPT", "0")
         .args([
             "-c",
             "core.fsmonitor=false",
             "-c",
-            "core.hooksPath=/dev/null",
+            hooks_path_arg.as_str(),
             "-c",
             "core.pager=cat",
             "-c",

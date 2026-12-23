@@ -452,6 +452,12 @@ fn load_signing_key_if_exists() -> Option<Vec<u8>> {
     hex_decode(raw.trim()).filter(|b| b.len() >= 16)
 }
 
+/// Restricts `hook_signing.key` to owner-only read/write permissions.
+///
+/// NOTE (Windows): Unix mode bits (`0o600`) are a no-op on Windows. Native Windows support must
+/// apply an explicit user-only DACL (for example via `icacls <path> /inheritance:r /grant:r
+/// "%USERNAME%:(R,W)"` or Win32 `SetNamedSecurityInfoW`) so other local users cannot read or forge
+/// `hook_signing.key`.
 #[cfg(unix)]
 fn set_owner_only_permissions(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
@@ -463,7 +469,9 @@ fn set_owner_only_permissions(path: &Path) {
 }
 
 #[cfg(not(unix))]
-fn set_owner_only_permissions(_path: &Path) {}
+fn set_owner_only_permissions(_path: &Path) {
+    // Windows ACL hardening (e.g. `icacls` / user-only DACL) is required here; see doc comment.
+}
 
 fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
     const BLOCK_SIZE: usize = 64;
@@ -554,15 +562,85 @@ fn verify_record_signature(record: &InstalledHookRecord, key: &[u8]) -> bool {
     expected.ct_eq(&actual).into()
 }
 
+/// Quotes a single argument safely for POSIX shells (`sh`, `bash`, `zsh`).
+///
+/// Leaves non-empty strings made solely of safe ASCII path characters unquoted; otherwise wraps
+/// in single quotes and escapes embedded single quotes as `'\''`.
+pub fn quote_posix_arg(arg: &str) -> String {
+    if !arg.is_empty()
+        && arg.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.' | ':' | '@' | '+' | '=')
+        })
+    {
+        arg.to_string()
+    } else {
+        format!("'{}'", arg.replace('\'', "'\\''"))
+    }
+}
+
+/// Quotes a single argument for Windows command lines (`CommandLineToArgvW`, `cmd.exe`, and
+/// PowerShell).
+///
+/// Leaves non-empty strings made solely of safe ASCII path characters unquoted; otherwise wraps
+/// in double quotes with `CommandLineToArgvW`-compatible backslash escaping so embedded double
+/// quotes and trailing backslashes cannot break out of the token.
+///
+/// Note: `cmd.exe` (`%VAR%`, `!VAR!`) and PowerShell (`$var`, `$(...)`, backtick escapes) use
+/// incompatible expansion rules inside double quotes, so callers constructing hook commands must
+/// reject control characters (`\0`, `\r`, `\n`) upstream and consider target-shell expansion.
+pub fn quote_windows_arg(arg: &str) -> String {
+    if !arg.is_empty()
+        && arg.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '\\' | '/' | ':' | '.' | '-' | '_')
+        })
+    {
+        return arg.to_string();
+    }
+
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                for _ in 0..(backslashes * 2 + 1) {
+                    out.push('\\');
+                }
+                backslashes = 0;
+                out.push('"');
+            }
+            '\0' | '\r' | '\n' => {
+                for _ in 0..backslashes {
+                    out.push('\\');
+                }
+                backslashes = 0;
+            }
+            other => {
+                for _ in 0..backslashes {
+                    out.push('\\');
+                }
+                backslashes = 0;
+                out.push(other);
+            }
+        }
+    }
+    for _ in 0..(backslashes * 2) {
+        out.push('\\');
+    }
+    out.push('"');
+    out
+}
+
 fn shell_quote_root(workspace_root: &Path) -> String {
     let root_str = workspace_root.display().to_string();
-    if root_str
-        .chars()
-        .any(|c| c.is_whitespace() || c == '\'' || c == '"')
+    #[cfg(windows)]
     {
-        format!("'{}'", root_str.replace('\'', "'\\''"))
-    } else {
-        root_str
+        quote_windows_arg(&root_str)
+    }
+    #[cfg(not(windows))]
+    {
+        quote_posix_arg(&root_str)
     }
 }
 
@@ -668,6 +746,13 @@ pub fn install_hook(
     agent: AgentKind,
     max_retries: u32,
 ) -> Result<InstalledHookRecord> {
+    let root_display = workspace_root.display().to_string();
+    if root_display.chars().any(|c| matches!(c, '\0' | '\r' | '\n')) {
+        return Err(VerifyError::Hook(
+            "Workspace root path must not contain NUL or newline characters".to_string(),
+        ));
+    }
+
     let rel_path = agent.relative_config_path();
     let config_path = workspace_root.join(rel_path);
     if let Some(parent) = config_path.parent() {
@@ -1703,5 +1788,32 @@ deleted file mode 100644
         let state = GateState::load(ws.path()).unwrap();
         assert_eq!(state.session_baselines.get("sess-A").map(String::as_str), Some(c1.as_str()));
         assert_eq!(state.session_baselines.get("sess-B").map(String::as_str), Some(c2.as_str()));
+    }
+
+    #[test]
+    fn quote_posix_and_windows_args_handle_special_chars() {
+        assert_eq!(quote_posix_arg("/tmp/repo"), "/tmp/repo");
+        assert_eq!(quote_posix_arg("/tmp/my repo"), "'/tmp/my repo'");
+        assert_eq!(quote_posix_arg("/tmp/it's here"), "'/tmp/it'\\''s here'");
+        assert_eq!(quote_posix_arg("/tmp/$HOME;id"), "'/tmp/$HOME;id'");
+        assert_eq!(quote_posix_arg(""), "''");
+
+        assert_eq!(quote_windows_arg(r"C:\Users\dev\repo"), r"C:\Users\dev\repo");
+        assert_eq!(quote_windows_arg(""), "\"\"");
+        assert_eq!(
+            quote_windows_arg(r"C:\Program Files (x86)\My Repo"),
+            "\"C:\\Program Files (x86)\\My Repo\""
+        );
+        assert_eq!(
+            quote_windows_arg(r"C:\Program Files\My Repo\"),
+            "\"C:\\Program Files\\My Repo\\\\\""
+        );
+        assert_eq!(
+            quote_windows_arg(r"C:\Users\O'Brien\repo"),
+            "\"C:\\Users\\O'Brien\\repo\""
+        );
+        assert_eq!(quote_windows_arg(r"C:\a & b\c"), "\"C:\\a & b\\c\"");
+        assert_eq!(quote_windows_arg(r#"a\"b"#), r#""a\\\"b""#);
+        assert_eq!(quote_windows_arg("a\nb\rc\0d"), "\"abcd\"");
     }
 }

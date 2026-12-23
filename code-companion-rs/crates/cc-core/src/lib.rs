@@ -22,7 +22,10 @@ pub mod sandbox;
 pub mod secrets;
 pub mod tokens;
 
-pub use binary::{find_binary, home_dir, is_executable_file};
+pub use binary::{
+    default_system_path, find_binary, home_dir, is_executable_file, null_device_path,
+    path_list_separator,
+};
 pub use cleanroom::{
     snapshot_text_digests, CanaryEntry, CleanRoomOptions, CleanRoomSession, TripwireHit,
 };

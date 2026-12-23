@@ -55,6 +55,33 @@ pub(crate) fn render_html_document(
         .filter(|e| e.status == EntryStatus::Error)
         .count();
     let total_scrubbed: usize = entries.iter().map(|e| e.secrets_scrubbed).sum();
+    let total_tripwire_blocks = entries
+        .iter()
+        .filter(|e| {
+            e.status == EntryStatus::Blocked
+                && e.reason
+                    .as_deref()
+                    .is_some_and(|r| r.contains("secret_exfiltration_tripwire"))
+        })
+        .count();
+    let total_undo_restores = entries
+        .iter()
+        .filter(|e| {
+            e.status == EntryStatus::Allowed
+                && (e.tool == "undo_last_edit"
+                    || e.files_written.iter().any(|w| {
+                        matches!(
+                            w.operation.as_str(),
+                            "undo"
+                                | "undo_screenshot"
+                                | "checkpoint_restore"
+                                | "checkpoint_remove"
+                                | "checkpoint_single_restore"
+                                | "checkpoint_single_remove"
+                        )
+                    }))
+        })
+        .count();
 
     let badge_html = match chain_status {
         Ok(count) => format!(
@@ -317,6 +344,8 @@ pub(crate) fn render_html_document(
     <div class="card"><div class="label">Files Read</div><div class="value">{total_reads}</div></div>
     <div class="card"><div class="label">Files Modified</div><div class="value">{total_writes}</div></div>
     <div class="card"><div class="label">Blocked Actions</div><div class="value">{total_blocked}</div></div>
+    <div class="card"><div class="label">Tripwire Blocks</div><div class="value">{total_tripwire_blocks}</div></div>
+    <div class="card"><div class="label">Undo / Restores</div><div class="value">{total_undo_restores}</div></div>
     <div class="card"><div class="label">Errors</div><div class="value">{total_errors}</div></div>
     <div class="card"><div class="label">Secrets Scrubbed</div><div class="value">{total_scrubbed}</div></div>
   </section>

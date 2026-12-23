@@ -5,7 +5,9 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crate::binary::{find_binary, home_dir, is_executable_file};
+use crate::binary::{
+    default_system_path, find_binary, home_dir, is_executable_file, null_device_path,
+};
 use crate::error::SecurityError;
 use crate::policy::{canonicalize_with_existing_ancestor, PermissionProfile, WorkspacePolicy};
 use crate::secrets::contains_secret;
@@ -99,22 +101,6 @@ const STRIPPED_ENV_EXACT: &[&str] = &[
     "KUBECONFIG",
 ];
 
-/// Hardening `-c` config overrides prepended to every `git` invocation.
-///
-/// NOTE: `diff.external` is intentionally NOT overridden with `-c diff.external=` because Git
-/// attempts to execute an empty path and exits 128; instead, `--no-ext-diff --no-textconv` are
-/// injected after `diff`/`show`/`log` subcommands.
-const GIT_HARDENING_ARGS: &[&str] = &[
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "core.hooksPath=/dev/null",
-    "-c",
-    "core.pager=cat",
-    "-c",
-    "protocol.file.allow=never",
-];
-
 /// Returns `true` if `argv` invokes `git` (bare `"git"` or a path ending in `/git` or `\git`).
 fn is_git_argv0(argv0: &str) -> bool {
     argv0 == "git" || argv0.ends_with("/git") || argv0.ends_with("\\git")
@@ -161,10 +147,23 @@ pub fn harden_git_argv(argv: &[String]) -> Vec<String> {
         .map(|s| matches!(s.as_str(), "diff" | "show" | "log"))
         .unwrap_or(false);
 
-    let mut out = Vec::with_capacity(argv.len() + GIT_HARDENING_ARGS.len() + 2);
+    // NOTE: `diff.external` is intentionally NOT overridden with `-c diff.external=` because Git
+    // attempts to execute an empty path and exits 128; instead, `--no-ext-diff --no-textconv` are
+    // injected after `diff`/`show`/`log` subcommands.
+    let hooks_path_arg = format!("core.hooksPath={}", null_device_path());
+    let mut out = Vec::with_capacity(argv.len() + 10);
     out.push(first.clone());
-    for flag in GIT_HARDENING_ARGS {
-        out.push((*flag).to_string());
+    for flag in [
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        hooks_path_arg.as_str(),
+        "-c",
+        "core.pager=cat",
+        "-c",
+        "protocol.file.allow=never",
+    ] {
+        out.push(flag.to_string());
     }
     for (idx, arg) in rest.iter().enumerate() {
         out.push(arg.clone());
@@ -225,18 +224,28 @@ pub fn resolve_trusted_command_binary(
         if roots.iter().any(|root| canon_dir.starts_with(root)) {
             continue;
         }
-        let candidate = dir.join(trimmed);
-        if !is_executable_file(&candidate) {
-            continue;
+        #[cfg(not(windows))]
+        let candidates = [dir.join(trimmed)];
+        #[cfg(windows)]
+        let candidates = [
+            dir.join(trimmed),
+            dir.join(format!("{trimmed}.exe")),
+            dir.join(format!("{trimmed}.cmd")),
+            dir.join(format!("{trimmed}.bat")),
+        ];
+        for candidate in candidates {
+            if !is_executable_file(&candidate) {
+                continue;
+            }
+            // Verify symlink target (if any) also resolves outside all workspace roots.
+            let Ok(canon_bin) = canonicalize_with_existing_ancestor(&candidate, 0) else {
+                continue;
+            };
+            if roots.iter().any(|root| canon_bin.starts_with(root)) {
+                continue;
+            }
+            return Ok(candidate);
         }
-        // Verify symlink target (if any) also resolves outside all workspace roots.
-        let Ok(canon_bin) = canonicalize_with_existing_ancestor(&candidate, 0) else {
-            continue;
-        };
-        if roots.iter().any(|root| canon_bin.starts_with(root)) {
-            continue;
-        }
-        return Ok(candidate);
     }
 
     Err(SecurityError::CommandNotAllowed {
@@ -1593,7 +1602,7 @@ fn read_git_user_identity(workspace_root: &Path) -> (Option<String>, Option<Stri
 ///   redirected.
 /// - Forwards `RUSTUP_HOME` and prepares a credential-free `CARGO_HOME` symlinked to
 ///   `bin`/`registry`/`git` from the real Cargo directory so `cargo` works cleanly.
-/// - Sets `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, and
+/// - Sets `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=<null_device_path()>`, `GIT_TERMINAL_PROMPT=0`, and
 ///   populates `GIT_{AUTHOR,COMMITTER}_{NAME,EMAIL}` solely from sanitized `[user]` entries in
 ///   `<workspace_root>/.git/config` so `git commit` works without unmasking `.git/config`.
 /// - Preserves `UV_CACHE_DIR` and `PLAYWRIGHT_BROWSERS_PATH` caches when present.
@@ -1629,9 +1638,7 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
         }
     }
     if clean_path_entries.is_empty() {
-        clean_path_entries.push(Path::new("/usr/local/bin").to_path_buf());
-        clean_path_entries.push(Path::new("/usr/bin").to_path_buf());
-        clean_path_entries.push(Path::new("/bin").to_path_buf());
+        clean_path_entries.extend(std::env::split_paths(&default_system_path()));
     }
     if let Ok(joined) = std::env::join_paths(clean_path_entries) {
         env.insert("PATH".to_string(), joined.to_string_lossy().to_string());
@@ -1672,7 +1679,10 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
     // Git config isolation (preserve only sanitized `[user]` name/email for `git commit`
     // without ever unmasking `.git/config` inside the clean room).
     env.insert("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string());
-    env.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
+    env.insert(
+        "GIT_CONFIG_GLOBAL".to_string(),
+        null_device_path().to_string(),
+    );
     env.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
     let (git_name, git_email) = read_git_user_identity(workspace_root);
     if let Some(name) = git_name {

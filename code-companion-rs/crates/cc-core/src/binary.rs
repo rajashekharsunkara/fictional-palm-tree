@@ -76,3 +76,69 @@ pub fn find_binary(name: &str) -> Option<PathBuf> {
 
     None
 }
+
+/// Returns the platform null device path (`"NUL"` on Windows, `"/dev/null"` elsewhere).
+pub const fn null_device_path() -> &'static str {
+    #[cfg(windows)]
+    {
+        "NUL"
+    }
+    #[cfg(not(windows))]
+    {
+        "/dev/null"
+    }
+}
+
+/// Returns the platform `PATH` list separator (`';'` on Windows, `':'` elsewhere).
+pub const fn path_list_separator() -> char {
+    #[cfg(windows)]
+    {
+        ';'
+    }
+    #[cfg(not(windows))]
+    {
+        ':'
+    }
+}
+
+/// Returns a conservative fallback system `PATH` when the ambient `PATH` is empty or unset.
+pub fn default_system_path() -> std::ffi::OsString {
+    #[cfg(windows)]
+    {
+        let sys_root = std::env::var_os("SystemRoot")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let entries = [sys_root.join("System32"), sys_root];
+        std::env::join_paths(entries).unwrap_or_default()
+    }
+    #[cfg(not(windows))]
+    {
+        std::ffi::OsString::from("/usr/local/bin:/usr/bin:/bin")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn null_device_and_path_helpers_match_target_os() {
+        #[cfg(windows)]
+        {
+            assert_eq!(null_device_path(), "NUL");
+            assert_eq!(path_list_separator(), ';');
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(null_device_path(), "/dev/null");
+            assert_eq!(path_list_separator(), ':');
+        }
+
+        let fallback = default_system_path();
+        assert!(!fallback.is_empty());
+        let dirs: Vec<PathBuf> = std::env::split_paths(&fallback).collect();
+        assert!(!dirs.is_empty());
+        assert!(dirs.iter().all(|d| d.is_absolute()));
+    }
+}

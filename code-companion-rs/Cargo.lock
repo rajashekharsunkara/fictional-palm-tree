@@ -310,6 +310,7 @@ dependencies = [
 name = "cc-storage"
 version = "0.1.0"
 dependencies = [
+ "cc-core",
  "chrono",
  "serde",
  "serde_json",

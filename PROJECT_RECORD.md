@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–13)
+# Code Companion — Living Project Record (Rounds 0–14)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -24,6 +24,7 @@
 | **Round 11** | 2026-12-23 | Rust `./code-companion-rs/` + `action.yml` + `release.yml` + docs | **`168/168`** Rust tests + **`61/61`** live agent QA | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`d6061bb8...`) | Universal chatbot MCP/OAuth parity (RFC 9207/OIDC/7591/8252/8707/CORS/`Origin`/`Accept`), multi-OS & multi-distro Linux portability + `PRODUCT_PLAN.md` §4.1, and all live agent-user QA fixes |
 | **Round 12** | 2026-12-24 | Rust `./code-companion-rs/` + host `pytest` + docs | **`189/189`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`e712cdb4...`) | Fixed live connector review bugs: fuzzy symbol guard, Python indent & JSON rollback, `replace_symbol` disambiguation/indent, `cargo`/`npm`/`go test` runners, timeouts, subfolder git, browser exfil guard (`--allow-browser-external`), screenshot undo, MD/news/research polish, and host `pytest 9.2.0` via `uv tool` |
 | **Round 13** | 2026-12-24 | Rust `cc-core` + docs | **`192/192`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`825b175e...`) | Fixed JSON/quoted/camelCase/escaped-JSON secret scrubbing + pytest-elided secret fragments (`AKI...FGHIJKLMNOP`, `AKIAABCDEFGH...`); verified & documented pre-existing-only `bwrap` decoy masking (`credentials.json` RO decoy test) |
+| **Round 14** | 2026-12-24 | Rust + CI/OSS + Launch docs | **`198/198`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`6e23ede1...`) | Progressed v0.2 roadmap: `stats` Saves summary + `handoff` managed-marker `AGENTS.md` writer, cross-OS `null_device_path`/trusted `git`/Windows hook quoting, `Cross.toml`/`ci.yml`/`action.yml` SHA-256 binary download/`LICENSE`/`CONTRIBUTING`/`CHANGELOG`, real `sample-pr-report-card.md` & `self-audit-launch.md` |
 
 ---
 
@@ -508,6 +509,31 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - Synced verified test counts (`192/192`), noted JSON/escaped-JSON + pytest-elided secret scrubbing, and explicitly documented that `bwrap` decoy-masks pre-existing protected files (newly created ones under `allow_writes: true` land on the first run and become read-only decoys on subsequent runs).
+
+---
+
+## Round 14 (`2026-12-24`) — Progressing the v0.2 Plan: `stats`, `handoff`, Cross-OS, OSS Release Prep & Launch Drafts (Board `#132`–`#146`)
+
+### Trigger / Goal
+- Founder directed moving past review loops and executing the remaining concrete v0.2 deliverables in `PRODUCT_PLAN.md` §5 Items 1, 3, 4 and §7 Step 2(b).
+
+### Code / Doc Changes
+- **`saves-handoff` (`cc-storage/src/report.rs`, `cc-cli/src/{cli.rs,commands.rs,main.rs}`, `cc-cli/tests/round14_saves_handoff.rs`):** added `code-companion stats [--format text|json|markdown]` (strictly verified ledger, checkpoints, read-only `GateState`, `CheckHitStore`, side-effect free when `.code-companion/` absent), `Saves Summary:` stdout block in `code-companion report` + HTML `Tripwire Blocks` & `Undo / Restores` cards, and opt-in `code-companion handoff [--write] [--out PATH]` (stdout dry-run default; updates strictly between `<!-- code-companion:handoff:start/end -->` markers; rejects path escapes/protected files). Added 4 E2E tests.
+- **`cross-os` (`cc-core/src/{binary.rs,commands.rs,lib.rs}`, `cc-storage/{Cargo.toml,src/checkpoint.rs}`, `cc-verify/src/{diff.rs,hooks.rs}`):** added `null_device_path()`, `path_list_separator()`, `default_system_path()`, Windows `.exe`/`.cmd`/`.bat` probing, `cc-core` dep in `cc-storage` routing all 4 `git` calls through `trusted_git_command()`, replaced hardcoded `/dev/null` across `commands.rs`/`checkpoint.rs`/`diff.rs`, added `quote_windows_arg` (`CommandLineToArgvW`-safe) + `\0`/`\r`/`\n` rejection in `install_hook`, and documented Windows ACL requirement on `hook_signing.key`. Added 2 unit tests.
+- **`release-oss` (`Cross.toml`, `action.yml`, `.github/workflows/ci.yml`, `LICENSE`, `CONTRIBUTING.md`, `CHANGELOG.md`):** added static Linux `musl` `pre-build` hooks (`Cross.toml`), optional HTTPS-only SHA-256-verified prebuilt release-binary download (`release-repo` + `version`, zip/tar traversal guard, zero `${{ ... }}` in `run:`) in `action.yml`, `ci.yml` (`validate` + `test` jobs), MIT `LICENSE`, `CONTRIBUTING.md`, and `CHANGELOG.md`. Validated via `tomllib`, PyYAML `safe_load`, `bash -n` (16/16 steps), and 9/9 mock-`curl` `action.yml` tests.
+- **`launch-docs` (`code-companion-rs/docs/{sample-pr-report-card.md,self-audit-launch.md}`):** captured exact verbatim Markdown stdout (exit code `1`) from the promoted `code-companion verify` on a synthetic tampered repo (showing weakened `pytest` passing while `pytest (baseline)` caught `test_add — assert 6 == 5`) and drafted jargon-free `dev.to` / Show HN / Reddit posts grounded strictly in `PROJECT_RECORD.md` with `[VERIFY LIVE BEFORE POSTING]` markers on external claims.
+- **Docs:** updated `PRODUCT_PLAN.md` and `code-companion-rs/README.md`.
+
+### Verification Evidence
+- `cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+- `cargo test --workspace`: **198 passed, 0 failed, 0 ignored** (`cc-core` 46/46, `cc-storage` 17/17, `cc-tools` 44/44, `cc-verify` 39/39, `cc-cli` 52/52)
+- Release binary promoted to `/home/rajashekharsunkara/.local/bin/code-companion` (SHA-256 `6e23ede1cc586dd92c1c8371db72a14d1e3ffb98e0a558ee63ebd591758a4c0b`); `code-companion.service` and `code-companion-ngrok.service` `active`; `/health` `200`; unauth `/mcp` `401`.
+- Live `stats --root .../CodeCompanionWorkspace` verified (`185` hash-chain-verified entries, `120` allowed / `39` blocked / `26` error, `5` secrets scrubbed, `17` undo/restore calls, `29` checkpoints); live `handoff --root .../code-companion-rs` dry-run verified; `doctor` all `[OK]`.
+- Zero edits to `zed-companion/` or `~/.cache/cc-review/`; zero plaintext secrets or personal paths in `docs/` / OSS / workflow files.
+- Minor non-blocking note: `doctor` shows `checkpoints 20 stored` (`list_checkpoints(20)`) while `stats` shows `29` (`list_checkpoints(1000)`).
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Synced verified test counts (`198/198`), updated §5 Items 1, 3, and 4 status (Item 3 complete; Items 1 & 4 built/drafted pending GitHub push/tag & live fact-check), and updated crate table for `stats`, `handoff`, cross-OS helpers, and `trusted_git_command`.
 
 ---
 

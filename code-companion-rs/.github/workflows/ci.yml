@@ -1,0 +1,185 @@
+name: CI
+
+# Continuous integration workflow for code-companion-rs.
+# NOTE: If code-companion-rs/ remains a subdirectory of a monorepo, copy or move
+# this file to the repository root's .github/workflows/ci.yml for GitHub to
+# discover and trigger it.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CC: /usr/bin/gcc
+  CXX: /usr/bin/g++
+
+jobs:
+  validate:
+    name: Validate Action & Workflow YAML / bash -n
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Rust workspace directory
+        id: ws
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f Cargo.toml ]]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [[ -f code-companion-rs/Cargo.toml ]]; then
+            echo "dir=code-companion-rs" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not locate Cargo.toml at '.' or 'code-companion-rs/'."
+            exit 1
+          fi
+
+      - name: Validate YAML and bash syntax
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          python3 - "$WS_DIR" <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+          import yaml
+
+          ws_dir = pathlib.Path(sys.argv[1])
+          candidates = [ws_dir / "action.yml"]
+          for wf_dir in [ws_dir / ".github" / "workflows", pathlib.Path(".github/workflows")]:
+              if wf_dir.is_dir():
+                  for p in sorted(wf_dir.iterdir()):
+                      if p.suffix in {".yml", ".yaml"} and p not in candidates:
+                          candidates.append(p)
+
+          checked_scripts = 0
+          for path in candidates:
+              if not path.is_file():
+                  raise SystemExit(f"Missing expected file: {path}")
+              data = yaml.safe_load(path.read_text(encoding="utf-8"))
+              if not isinstance(data, dict):
+                  raise SystemExit(f"Expected YAML mapping at top level of {path}")
+
+              step_groups = []
+              if path.name == "action.yml":
+                  step_groups.append(("runs.steps", data.get("runs", {}).get("steps", [])))
+              else:
+                  jobs = data.get("jobs", {})
+                  if not isinstance(jobs, dict):
+                      raise SystemExit(f"Expected 'jobs' mapping in {path}")
+                  for job_name, job in jobs.items():
+                      step_groups.append((f"jobs.{job_name}.steps", job.get("steps", [])))
+
+              for group_label, steps in step_groups:
+                  for idx, step in enumerate(steps):
+                      run_body = step.get("run")
+                      if not run_body:
+                          continue
+                      expr_open = "$" + "{{"
+                      if expr_open in run_body:
+                          raise SystemExit(
+                              f"Forbidden expression interpolation in run block: "
+                              f"{path} {group_label}[{idx}] ({step.get('name', 'unnamed')})"
+                          )
+                      shell = step.get("shell")
+                      if shell not in (None, "", "bash"):
+                          continue
+                      proc = subprocess.run(
+                          ["bash", "-n"],
+                          input=run_body,
+                          text=True,
+                          capture_output=True,
+                      )
+                      if proc.returncode != 0:
+                          raise SystemExit(
+                              f"bash -n failed for {path} {group_label}[{idx}] "
+                              f"({step.get('name', 'unnamed')}):\n{proc.stderr}"
+                          )
+                      checked_scripts += 1
+              print(f"OK YAML: {path}")
+
+          print(f"OK bash -n on {checked_scripts} script step(s)")
+          PY
+
+  test:
+    name: Clippy & Workspace Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Rust workspace directory
+        id: ws
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f Cargo.toml ]]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [[ -f code-companion-rs/Cargo.toml ]]; then
+            echo "dir=code-companion-rs" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not locate Cargo.toml at '.' or 'code-companion-rs/'."
+            exit 1
+          fi
+
+      - name: Install bubblewrap and relax Ubuntu 24.04 userns policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v bwrap >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq bubblewrap
+          fi
+          bwrap --version
+          if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+            if [[ "$cur" == "1" ]]; then
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            fi
+          fi
+          if [[ -r /proc/sys/kernel/unprivileged_userns_clone ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/kernel/unprivileged_userns_clone)"
+            if [[ "$cur" == "0" ]]; then
+              sudo sysctl -w kernel.unprivileged_userns_clone=1
+            fi
+          fi
+          if [[ -r /proc/sys/user/max_user_namespaces ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/user/max_user_namespaces)"
+            if [[ "$cur" =~ ^-?[0-9]+$ && "$cur" -le 0 ]]; then
+              sudo sysctl -w user.max_user_namespaces=15000
+            fi
+          fi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ steps.ws.outputs.dir }}
+
+      - name: Run cargo clippy (-D warnings)
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cargo clippy --workspace --all-targets --manifest-path "${WS_DIR}/Cargo.toml" -- -D warnings
+
+      - name: Run cargo test --workspace
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"

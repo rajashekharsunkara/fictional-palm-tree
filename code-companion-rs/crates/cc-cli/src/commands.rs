@@ -1,17 +1,20 @@
-use std::collections::HashMap;
-use std::io::{IsTerminal, Read, Write};
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap};
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Context};
-use cc_core::{build_scrubbed_env, find_binary, OAuthClientManager, TokenManager};
-use cc_storage::{ensure_state_dir, ActivityLedger, CheckpointManager};
+use cc_core::{
+    build_scrubbed_env, find_binary, OAuthClientManager, TokenManager, WorkspacePolicy,
+};
+use cc_storage::{ensure_state_dir, ActivityLedger, CheckpointManager, EntryStatus, LedgerEntry};
 use cc_tools::browser::find_chromium_binary;
 use cc_verify::{
     approve_current_test_changes, evaluate_stop_gate_with_options,
     extract_session_id_from_hook_json, format_report, install_hook, record_session_start,
-    scan_agent_configs, uninstall_hook, GateOutcome, ReportFormat, RunTestsMode, VerifierEngine,
-    VerifyOptions,
+    scan_agent_configs, uninstall_hook, CheckHitStats, CheckHitStore, GateOutcome, GateState,
+    ReportFormat, RunTestsMode, VerifierEngine, VerifyOptions,
 };
+use serde::Serialize;
 
 use crate::cli::{
     CheckpointAction, HookAction, HookAgentArg, OauthAction, OutputFormatArg, RunTestsModeArg,
@@ -628,17 +631,781 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
     }
 }
 
+const CHECK_HITS_RETIRABLE_THRESHOLD: u64 = 5;
+const HANDOFF_START_MARKER: &str = "<!-- code-companion:handoff:start -->";
+const HANDOFF_END_MARKER: &str = "<!-- code-companion:handoff:end -->";
+const TRIPWIRE_REASON_MARKER: &str = "secret_exfiltration_tripwire";
+
+#[derive(Debug, Clone, Serialize)]
+struct LedgerStats {
+    total_calls: usize,
+    allowed: usize,
+    blocked: usize,
+    error: usize,
+    secrets_scrubbed: usize,
+    tripwire_blocks: usize,
+    undo_restore_calls: usize,
+    chain_ok: bool,
+    chain_status: String,
+    chain_verified_entries: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct GateSummaryStats {
+    present: bool,
+    corrupt: bool,
+    session_id: String,
+    attempts: u32,
+    max_retries: u32,
+    cap_reached: bool,
+    total_send_backs: u64,
+    total_cap_exits: u64,
+    total_clean_passes: u64,
+    estimated_tokens_saved: u64,
+    last_decision_at: Option<String>,
+    last_failure_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct CheckHitSummaryStats {
+    present: bool,
+    corrupt: bool,
+    total_runs: u64,
+    total_hits: u64,
+    retirable_threshold: u64,
+    retirable_checks: Vec<String>,
+    checks: BTreeMap<String, CheckHitStats>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct WorkspaceStats {
+    workspace_root: String,
+    ledger: LedgerStats,
+    checkpoints_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checkpoints_warning: Option<String>,
+    gate: GateSummaryStats,
+    check_hits: CheckHitSummaryStats,
+}
+
+fn is_undo_or_restore_entry(entry: &LedgerEntry) -> bool {
+    entry.status == EntryStatus::Allowed
+        && (entry.tool == "undo_last_edit"
+            || entry.files_written.iter().any(|w| {
+                matches!(
+                    w.operation.as_str(),
+                    "undo"
+                        | "undo_screenshot"
+                        | "checkpoint_restore"
+                        | "checkpoint_remove"
+                        | "checkpoint_single_restore"
+                        | "checkpoint_single_remove"
+                )
+            }))
+}
+
+fn is_tripwire_block(entry: &LedgerEntry) -> bool {
+    entry.status == EntryStatus::Blocked
+        && entry
+            .reason
+            .as_deref()
+            .is_some_and(|r| r.contains(TRIPWIRE_REASON_MARKER))
+}
+
+fn read_ledger_entries_lenient(path: &Path) -> Vec<LedgerEntry> {
+    let Ok(file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let reader = BufReader::new(file);
+    let mut entries = Vec::new();
+    for line in reader.lines().map_while(Result::ok) {
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Ok(entry) = serde_json::from_str::<LedgerEntry>(&line) {
+            entries.push(entry);
+        }
+    }
+    entries
+}
+
+fn load_gate_summary(workspace: &Path) -> GateSummaryStats {
+    let path = GateState::path(workspace);
+    if !path.exists() {
+        let d = GateState::default();
+        return GateSummaryStats {
+            present: false,
+            corrupt: false,
+            session_id: d.session_id,
+            attempts: d.attempts,
+            max_retries: d.max_retries,
+            cap_reached: d.cap_reached,
+            total_send_backs: d.total_send_backs,
+            total_cap_exits: d.total_cap_exits,
+            total_clean_passes: d.total_clean_passes,
+            estimated_tokens_saved: d.estimated_tokens_saved,
+            last_decision_at: d.last_decision_at,
+            last_failure_count: d.last_failures.len(),
+        };
+    }
+
+    match std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<GateState>(&raw).ok())
+    {
+        Some(state) => GateSummaryStats {
+            present: true,
+            corrupt: false,
+            session_id: state.session_id,
+            attempts: state.attempts,
+            max_retries: state.max_retries,
+            cap_reached: state.cap_reached,
+            total_send_backs: state.total_send_backs,
+            total_cap_exits: state.total_cap_exits,
+            total_clean_passes: state.total_clean_passes,
+            estimated_tokens_saved: state.estimated_tokens_saved,
+            last_decision_at: state.last_decision_at,
+            last_failure_count: state.last_failures.len(),
+        },
+        None => {
+            let d = GateState::default();
+            GateSummaryStats {
+                present: true,
+                corrupt: true,
+                session_id: d.session_id,
+                attempts: d.attempts,
+                max_retries: d.max_retries,
+                cap_reached: d.cap_reached,
+                total_send_backs: d.total_send_backs,
+                total_cap_exits: d.total_cap_exits,
+                total_clean_passes: d.total_clean_passes,
+                estimated_tokens_saved: d.estimated_tokens_saved,
+                last_decision_at: d.last_decision_at,
+                last_failure_count: d.last_failures.len(),
+            }
+        }
+    }
+}
+
+fn load_check_hit_summary(workspace: &Path) -> CheckHitSummaryStats {
+    let present = CheckHitStore::store_path(workspace).exists();
+    if !present {
+        return CheckHitSummaryStats {
+            present: false,
+            corrupt: false,
+            total_runs: 0,
+            total_hits: 0,
+            retirable_threshold: CHECK_HITS_RETIRABLE_THRESHOLD,
+            retirable_checks: Vec::new(),
+            checks: BTreeMap::new(),
+        };
+    }
+
+    match CheckHitStore::load(workspace) {
+        Ok(store) => {
+            let total_runs = store.checks.values().map(|s| s.runs).sum();
+            let total_hits = store.checks.values().map(|s| s.hits).sum();
+            let retirable_checks = store.retirable_checks(CHECK_HITS_RETIRABLE_THRESHOLD);
+            CheckHitSummaryStats {
+                present: true,
+                corrupt: false,
+                total_runs,
+                total_hits,
+                retirable_threshold: CHECK_HITS_RETIRABLE_THRESHOLD,
+                retirable_checks,
+                checks: store.checks,
+            }
+        }
+        Err(_) => CheckHitSummaryStats {
+            present: true,
+            corrupt: true,
+            total_runs: 0,
+            total_hits: 0,
+            retirable_threshold: CHECK_HITS_RETIRABLE_THRESHOLD,
+            retirable_checks: Vec::new(),
+            checks: BTreeMap::new(),
+        },
+    }
+}
+
+fn summarize_ledger_entries(
+    entries: &[LedgerEntry],
+    chain_ok: bool,
+    chain_status: String,
+    chain_verified_entries: Option<usize>,
+) -> LedgerStats {
+    let mut allowed = 0usize;
+    let mut blocked = 0usize;
+    let mut error = 0usize;
+    let mut secrets_scrubbed = 0usize;
+    let mut tripwire_blocks = 0usize;
+    let mut undo_restore_calls = 0usize;
+
+    for entry in entries {
+        match entry.status {
+            EntryStatus::Allowed => allowed += 1,
+            EntryStatus::Blocked => blocked += 1,
+            EntryStatus::Error => error += 1,
+        }
+        secrets_scrubbed += entry.secrets_scrubbed;
+        if is_tripwire_block(entry) {
+            tripwire_blocks += 1;
+        }
+        if is_undo_or_restore_entry(entry) {
+            undo_restore_calls += 1;
+        }
+    }
+
+    LedgerStats {
+        total_calls: entries.len(),
+        allowed,
+        blocked,
+        error,
+        secrets_scrubbed,
+        tripwire_blocks,
+        undo_restore_calls,
+        chain_ok,
+        chain_status,
+        chain_verified_entries,
+    }
+}
+
+fn collect_workspace_stats_with_ledger(
+    workspace: &Path,
+    ledger: &ActivityLedger,
+    chain_ok: bool,
+    chain_status: String,
+    chain_verified_entries: Option<usize>,
+) -> WorkspaceStats {
+    let entries = match ledger.read_entries() {
+        Ok(entries) => entries,
+        Err(_) => read_ledger_entries_lenient(ledger.log_path()),
+    };
+    let ledger_stats =
+        summarize_ledger_entries(&entries, chain_ok, chain_status, chain_verified_entries);
+
+    let (checkpoints_count, checkpoints_warning) = match CheckpointManager::new(workspace)
+        .and_then(|cp| cp.list_checkpoints(1000).map_err(std::io::Error::other))
+    {
+        Ok(items) => (items.len(), None),
+        Err(e) => (0, Some(e.to_string())),
+    };
+
+    WorkspaceStats {
+        workspace_root: workspace.display().to_string(),
+        ledger: ledger_stats,
+        checkpoints_count,
+        checkpoints_warning,
+        gate: load_gate_summary(workspace),
+        check_hits: load_check_hit_summary(workspace),
+    }
+}
+
+fn collect_workspace_stats(workspace: &Path) -> anyhow::Result<WorkspaceStats> {
+    if !workspace.join(".code-companion").exists() {
+        return Ok(WorkspaceStats {
+            workspace_root: workspace.display().to_string(),
+            ledger: summarize_ledger_entries(
+                &[],
+                true,
+                "VERIFIED (0 entries)".to_string(),
+                Some(0),
+            ),
+            checkpoints_count: 0,
+            checkpoints_warning: None,
+            gate: load_gate_summary(workspace),
+            check_hits: load_check_hit_summary(workspace),
+        });
+    }
+
+    let ledger = ActivityLedger::new(workspace)?;
+    let (chain_ok, chain_status, chain_verified_entries) = match ledger.verify_chain() {
+        Ok(n) => (true, format!("VERIFIED ({n} entries)"), Some(n)),
+        Err(e) => (false, format!("TAMPERED ({e})"), None),
+    };
+    Ok(collect_workspace_stats_with_ledger(
+        workspace,
+        &ledger,
+        chain_ok,
+        chain_status,
+        chain_verified_entries,
+    ))
+}
+
+fn format_retirable_list(checks: &[String]) -> String {
+    if checks.is_empty() {
+        "none".to_string()
+    } else {
+        checks.join(", ")
+    }
+}
+
+fn print_saves_summary_block(stats: &WorkspaceStats) {
+    println!("\nSaves Summary:");
+    println!(
+        "  Ledger calls:        {} (allowed {}, blocked {}, error {})",
+        stats.ledger.total_calls, stats.ledger.allowed, stats.ledger.blocked, stats.ledger.error
+    );
+    println!("  Secrets scrubbed:    {}", stats.ledger.secrets_scrubbed);
+    println!("  Tripwire blocks:     {}", stats.ledger.tripwire_blocks);
+    println!("  Undo/restore calls:  {}", stats.ledger.undo_restore_calls);
+    println!("  Checkpoints stored:  {}", stats.checkpoints_count);
+    println!(
+        "  Stop-gate catches:   {} send-back(s), {} clean pass(es), {} cap exit(s)",
+        stats.gate.total_send_backs, stats.gate.total_clean_passes, stats.gate.total_cap_exits
+    );
+    println!(
+        "  Est. tokens saved:   {} (from gate_state.json)",
+        stats.gate.estimated_tokens_saved
+    );
+    println!(
+        "  Check hits:          {} hit(s) / {} run(s); retirable (>={} zero-hit): {}",
+        stats.check_hits.total_hits,
+        stats.check_hits.total_runs,
+        stats.check_hits.retirable_threshold,
+        format_retirable_list(&stats.check_hits.retirable_checks)
+    );
+}
+
+fn format_stats_text(stats: &WorkspaceStats) -> String {
+    let mut out = String::new();
+    out.push_str("Code Companion Stats\n");
+    out.push_str(&format!("Workspace: {}\n\n", stats.workspace_root));
+
+    out.push_str(&format!(
+        "Activity Ledger ({}):\n",
+        stats.ledger.chain_status
+    ));
+    out.push_str(&format!(
+        "  Total calls:         {}\n",
+        stats.ledger.total_calls
+    ));
+    out.push_str(&format!(
+        "  Allowed / Blocked / Error: {} / {} / {}\n",
+        stats.ledger.allowed, stats.ledger.blocked, stats.ledger.error
+    ));
+    out.push_str(&format!(
+        "  Secrets scrubbed:    {}\n",
+        stats.ledger.secrets_scrubbed
+    ));
+    out.push_str(&format!(
+        "  Tripwire blocks:     {}\n",
+        stats.ledger.tripwire_blocks
+    ));
+    out.push_str(&format!(
+        "  Undo/restore calls:  {}\n\n",
+        stats.ledger.undo_restore_calls
+    ));
+
+    out.push_str("Checkpoints:\n");
+    out.push_str(&format!(
+        "  Shadow-git stored:   {}\n",
+        stats.checkpoints_count
+    ));
+    if let Some(ref warn) = stats.checkpoints_warning {
+        out.push_str(&format!("  Note:                {warn}\n"));
+    }
+
+    out.push_str("\nStop-Gate State:\n");
+    if !stats.gate.present {
+        out.push_str("  Note:                gate_state.json not found (showing defaults)\n");
+    } else if stats.gate.corrupt {
+        out.push_str(
+            "  Note:                gate_state.json unreadable/corrupt (showing defaults)\n",
+        );
+    }
+    out.push_str(&format!(
+        "  Send-backs:          {} (cap exits: {}, clean passes: {})\n",
+        stats.gate.total_send_backs, stats.gate.total_cap_exits, stats.gate.total_clean_passes
+    ));
+    out.push_str(&format!(
+        "  Est. tokens saved:   {} (from gate_state.json)\n",
+        stats.gate.estimated_tokens_saved
+    ));
+    out.push_str(&format!(
+        "  Current session:     {} (attempt {}/{}, cap_reached={})\n",
+        stats.gate.session_id,
+        stats.gate.attempts,
+        stats.gate.max_retries,
+        stats.gate.cap_reached
+    ));
+    out.push_str(&format!(
+        "  Last decision:       {} (last failures: {})\n",
+        stats.gate.last_decision_at.as_deref().unwrap_or("none"),
+        stats.gate.last_failure_count
+    ));
+
+    out.push_str("\nCheck Hit Counters:\n");
+    if !stats.check_hits.present {
+        out.push_str("  Note:                check_hits.json not found\n");
+    } else if stats.check_hits.corrupt {
+        out.push_str("  Note:                check_hits.json unreadable/corrupt\n");
+    }
+    out.push_str(&format!(
+        "  Total check runs:    {} (hits: {})\n",
+        stats.check_hits.total_runs, stats.check_hits.total_hits
+    ));
+    for (check_id, s) in &stats.check_hits.checks {
+        out.push_str(&format!(
+            "  - {:<24} runs={}, hits={}, zero_hit_runs={}\n",
+            check_id, s.runs, s.hits, s.zero_hit_runs
+        ));
+    }
+    out.push_str(&format!(
+        "  Retirable (>={} zero-hit runs): {}\n",
+        stats.check_hits.retirable_threshold,
+        format_retirable_list(&stats.check_hits.retirable_checks)
+    ));
+
+    out.trim_end().to_string()
+}
+
+fn format_stats_markdown(stats: &WorkspaceStats) -> String {
+    let mut out = String::new();
+    out.push_str("# Code Companion Stats\n\n");
+    out.push_str(&format!("**Workspace:** `{}`  \n", stats.workspace_root));
+    out.push_str(&format!(
+        "**Ledger chain:** {}\n\n",
+        stats.ledger.chain_status
+    ));
+
+    out.push_str("| Metric | Value |\n");
+    out.push_str("| --- | ---: |\n");
+    out.push_str(&format!(
+        "| Total tool calls | {} |\n",
+        stats.ledger.total_calls
+    ));
+    out.push_str(&format!(
+        "| Allowed / Blocked / Error | {} / {} / {} |\n",
+        stats.ledger.allowed, stats.ledger.blocked, stats.ledger.error
+    ));
+    out.push_str(&format!(
+        "| Secrets scrubbed | {} |\n",
+        stats.ledger.secrets_scrubbed
+    ));
+    out.push_str(&format!(
+        "| Tripwire blocks | {} |\n",
+        stats.ledger.tripwire_blocks
+    ));
+    out.push_str(&format!(
+        "| Undo / restore calls | {} |\n",
+        stats.ledger.undo_restore_calls
+    ));
+    out.push_str(&format!(
+        "| Shadow-git checkpoints | {} |\n",
+        stats.checkpoints_count
+    ));
+    out.push_str(&format!(
+        "| Stop-gate send-backs | {} |\n",
+        stats.gate.total_send_backs
+    ));
+    out.push_str(&format!(
+        "| Stop-gate clean passes | {} |\n",
+        stats.gate.total_clean_passes
+    ));
+    out.push_str(&format!(
+        "| Stop-gate cap exits | {} |\n",
+        stats.gate.total_cap_exits
+    ));
+    out.push_str(&format!(
+        "| Est. tokens saved (`gate_state.json`) | {} |\n",
+        stats.gate.estimated_tokens_saved
+    ));
+    out.push_str(&format!(
+        "| Check runs / hits | {} / {} |\n",
+        stats.check_hits.total_runs, stats.check_hits.total_hits
+    ));
+
+    if let Some(ref warn) = stats.checkpoints_warning {
+        out.push_str(&format!("\n> Checkpoints warning: {warn}\n"));
+    }
+    if !stats.gate.present {
+        out.push_str("\n> Note: `gate_state.json` not found; showing default stop-gate counts.\n");
+    } else if stats.gate.corrupt {
+        out.push_str(
+            "\n> Note: `gate_state.json` was unreadable or corrupt; showing default stop-gate counts.\n",
+        );
+    }
+
+    out.push_str("\n## Check Hit Counters\n\n");
+    if !stats.check_hits.present {
+        out.push_str("No `check_hits.json` recorded yet.\n");
+    } else if stats.check_hits.corrupt {
+        out.push_str("`check_hits.json` was unreadable or corrupt.\n");
+    } else if stats.check_hits.checks.is_empty() {
+        out.push_str("No check executions recorded yet.\n");
+    } else {
+        out.push_str("| Check | Runs | Hits | Zero-hit runs | Status |\n");
+        out.push_str("| --- | ---: | ---: | ---: | --- |\n");
+        for (check_id, s) in &stats.check_hits.checks {
+            let status = if stats
+                .check_hits
+                .retirable_checks
+                .iter()
+                .any(|c| c == check_id)
+            {
+                "retirable"
+            } else {
+                "active"
+            };
+            out.push_str(&format!(
+                "| `{check_id}` | {} | {} | {} | {status} |\n",
+                s.runs, s.hits, s.zero_hit_runs
+            ));
+        }
+        out.push_str(&format!(
+            "\nRetirable (>={} zero-hit runs): {}\n",
+            stats.check_hits.retirable_threshold,
+            format_retirable_list(&stats.check_hits.retirable_checks)
+        ));
+    }
+
+    out.trim_end().to_string()
+}
+
+fn detect_project_stacks(workspace: &Path) -> (Vec<&'static str>, Vec<&'static str>) {
+    let mut stacks = Vec::new();
+    let mut commands = Vec::new();
+
+    if workspace.join("Cargo.toml").is_file() {
+        stacks.push("Rust (`Cargo.toml`)");
+        commands.push("`cargo test`");
+        commands.push("`cargo clippy --workspace --all-targets -- -D warnings`");
+    }
+    if workspace.join("pyproject.toml").is_file() {
+        stacks.push("Python (`pyproject.toml`)");
+        commands.push("`pytest`");
+        commands.push("`ruff check .`");
+    }
+    if workspace.join("package.json").is_file() {
+        stacks.push("JavaScript/TypeScript (`package.json`)");
+        commands.push("`npm test`");
+    }
+    if workspace.join("go.mod").is_file() {
+        stacks.push("Go (`go.mod`)");
+        commands.push("`go test ./...`");
+    }
+
+    (stacks, commands)
+}
+
+fn render_handoff_block(workspace: &Path, stats: &WorkspaceStats) -> String {
+    let (stacks, commands) = detect_project_stacks(workspace);
+    let mut out = String::new();
+    out.push_str(HANDOFF_START_MARKER);
+    out.push('\n');
+    out.push_str("## Code Companion Handoff\n\n");
+    out.push_str(
+        "_Auto-generated from local metadata and verified counters only (no secrets or raw file contents)._\n\n",
+    );
+
+    out.push_str("### Detected Stack\n");
+    if stacks.is_empty() {
+        out.push_str("- Unknown (no `Cargo.toml`, `pyproject.toml`, `package.json`, or `go.mod` at workspace root)\n");
+    } else {
+        for stack in stacks {
+            out.push_str(&format!("- {stack}\n"));
+        }
+    }
+
+    out.push_str("\n### Recommended Test & Lint Commands\n");
+    if commands.is_empty() {
+        out.push_str("- Add project-specific test and lint commands outside these markers.\n");
+    } else {
+        for cmd in commands {
+            out.push_str(&format!("- {cmd}\n"));
+        }
+    }
+
+    out.push_str("\n### Active Code Companion Governance & Verification Rules\n");
+    out.push_str("- Run `code-companion verify --run-tests-mode auto` before claiming work complete (clean-room verification and test/CI tamper checks).\n");
+    out.push_str("- Stop-hook gate (`code-companion hook run-stop`) enforces capped retries and sends agents back on real test, lint, or tamper failures.\n");
+    out.push_str("- Use `code-companion checkpoint create` / `code-companion checkpoint restore` for isolated shadow-git rollback without touching `.git`.\n");
+    out.push_str("- Inspect cumulative local metrics via `code-companion stats`.\n");
+
+    out.push_str("\n### Latest Local Verification & Saves Summary\n");
+    out.push_str(&format!("- Ledger chain: {}\n", stats.ledger.chain_status));
+    out.push_str(&format!(
+        "- Tool calls: {} total ({} allowed, {} blocked, {} error)\n",
+        stats.ledger.total_calls, stats.ledger.allowed, stats.ledger.blocked, stats.ledger.error
+    ));
+    out.push_str(&format!(
+        "- Safety saves: {} secret(s) scrubbed, {} tripwire block(s), {} undo/restore call(s), {} shadow-git checkpoint(s)\n",
+        stats.ledger.secrets_scrubbed,
+        stats.ledger.tripwire_blocks,
+        stats.ledger.undo_restore_calls,
+        stats.checkpoints_count
+    ));
+    if !stats.gate.present {
+        out.push_str("- Stop-gate state: not initialized (`gate_state.json` absent)\n");
+    } else if stats.gate.corrupt {
+        out.push_str("- Stop-gate state: unreadable/corrupt (`gate_state.json`)\n");
+    } else {
+        out.push_str(&format!(
+            "- Stop-gate state: {} send-back(s), {} clean pass(es), {} cap exit(s), {} est. tokens saved (last decision: {})\n",
+            stats.gate.total_send_backs,
+            stats.gate.total_clean_passes,
+            stats.gate.total_cap_exits,
+            stats.gate.estimated_tokens_saved,
+            stats.gate.last_decision_at.as_deref().unwrap_or("none")
+        ));
+    }
+    if !stats.check_hits.present {
+        out.push_str("- Check hits: not initialized (`check_hits.json` absent)\n");
+    } else if stats.check_hits.corrupt {
+        out.push_str("- Check hits: unreadable/corrupt (`check_hits.json`)\n");
+    } else {
+        out.push_str(&format!(
+            "- Check hits: {} hit(s) / {} run(s); retirable (>={} zero-hit runs): {}\n",
+            stats.check_hits.total_hits,
+            stats.check_hits.total_runs,
+            stats.check_hits.retirable_threshold,
+            format_retirable_list(&stats.check_hits.retirable_checks)
+        ));
+    }
+
+    out.push_str(HANDOFF_END_MARKER);
+    out
+}
+
+fn update_managed_handoff(existing: Option<&str>, managed_block: &str) -> anyhow::Result<String> {
+    let Some(content) = existing else {
+        return Ok(format!("{managed_block}\n"));
+    };
+    if content.trim().is_empty() {
+        return Ok(format!("{managed_block}\n"));
+    }
+
+    let start_pos = content.find(HANDOFF_START_MARKER);
+    let end_pos = content.find(HANDOFF_END_MARKER);
+
+    match (start_pos, end_pos) {
+        (Some(start), Some(end)) if start < end => {
+            let after_end = end + HANDOFF_END_MARKER.len();
+            let mut updated = String::with_capacity(content.len() + managed_block.len());
+            updated.push_str(&content[..start]);
+            updated.push_str(managed_block);
+            updated.push_str(&content[after_end..]);
+            Ok(updated)
+        }
+        (Some(_), Some(_)) => Err(anyhow!(
+            "Malformed handoff markers: end marker appears before start marker"
+        )),
+        (Some(_), None) | (None, Some(_)) => Err(anyhow!(
+            "Malformed handoff markers: found only one of start/end markers"
+        )),
+        (None, None) => {
+            let sep = if content.ends_with("\n\n") {
+                ""
+            } else if content.ends_with('\n') {
+                "\n"
+            } else {
+                "\n\n"
+            };
+            Ok(format!("{content}{sep}{managed_block}\n"))
+        }
+    }
+}
+
+fn write_file_atomic(target: &Path, contents: &str) -> anyhow::Result<()> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| anyhow!("Target path has no parent directory: {}", target.display()))?;
+    std::fs::create_dir_all(parent)?;
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("AGENTS.md");
+    let tmp = parent.join(format!(".{file_name}.cc-tmp-{}", std::process::id()));
+    if let Err(e) = std::fs::write(&tmp, contents) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    if let Err(e) = std::fs::rename(&tmp, target) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+pub fn run_stats(root: Option<PathBuf>, format: OutputFormatArg) -> anyhow::Result<()> {
+    let workspace = resolve_workspace_root(root)?;
+    let stats = collect_workspace_stats(&workspace)?;
+    let rendered = match format {
+        OutputFormatArg::Text => format_stats_text(&stats),
+        OutputFormatArg::Json => serde_json::to_string_pretty(&stats)?,
+        OutputFormatArg::Markdown => format_stats_markdown(&stats),
+    };
+    println!("{rendered}");
+    Ok(())
+}
+
+pub fn run_handoff(root: Option<PathBuf>, write: bool, out: Option<PathBuf>) -> anyhow::Result<()> {
+    let workspace = resolve_workspace_root(root)?;
+    let policy = WorkspacePolicy::new(&workspace)
+        .map_err(|e| anyhow!("Failed to initialize workspace policy: {e}"))?;
+
+    let validated_target = match out {
+        Some(ref raw_path) => {
+            let raw = raw_path
+                .to_str()
+                .ok_or_else(|| anyhow!("Output path must be valid UTF-8"))?;
+            Some(
+                policy
+                    .resolve_safe_path(raw, false)
+                    .map_err(|e| anyhow!("Refusing unsafe --out path '{raw}': {e}"))?,
+            )
+        }
+        None if write => Some(
+            policy
+                .resolve_safe_path("AGENTS.md", false)
+                .map_err(|e| anyhow!("Refusing unsafe handoff target 'AGENTS.md': {e}"))?,
+        ),
+        None => None,
+    };
+
+    let stats = collect_workspace_stats(&workspace)?;
+    let managed_block = render_handoff_block(&workspace, &stats);
+
+    if !write {
+        println!("{managed_block}");
+        return Ok(());
+    }
+
+    let target = validated_target.ok_or_else(|| anyhow!("Missing handoff target path"))?;
+    let existing = if target.exists() {
+        Some(
+            std::fs::read_to_string(&target)
+                .with_context(|| format!("Failed to read {}", target.display()))?,
+        )
+    } else {
+        None
+    };
+    let updated = update_managed_handoff(existing.as_deref(), &managed_block)?;
+    write_file_atomic(&target, &updated)?;
+    println!("Updated handoff block in {}", target.display());
+    Ok(())
+}
+
 pub fn run_report(root: Option<PathBuf>, strict: bool) -> anyhow::Result<i32> {
     let workspace = resolve_workspace_root(root)?;
     let ledger = ActivityLedger::new(&workspace)?;
     let verify_res = ledger.verify_chain();
-    let (chain_ok, chain_status) = match &verify_res {
-        Ok(n) => (true, format!("VERIFIED ({n} entries)")),
-        Err(e) => (false, format!("TAMPERED ({e})")),
+    let (chain_ok, chain_status, chain_verified_entries) = match &verify_res {
+        Ok(n) => (true, format!("VERIFIED ({n} entries)"), Some(*n)),
+        Err(e) => (false, format!("TAMPERED ({e})"), None),
     };
     let out = ledger.render_html_report(None)?;
+    let stats = collect_workspace_stats_with_ledger(
+        &workspace,
+        &ledger,
+        chain_ok,
+        chain_status.clone(),
+        chain_verified_entries,
+    );
     println!("Rendered HTML report: {}", out.display());
     println!("Hash chain status:    {chain_status}");
+    print_saves_summary_block(&stats);
     if strict && !chain_ok {
         return Ok(1);
     }

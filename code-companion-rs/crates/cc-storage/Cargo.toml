@@ -6,6 +6,7 @@ description = "State directory bootstrap, hash-chained activity ledger, HTML rep
 license = "MIT"
 
 [dependencies]
+cc-core = { path = "../cc-core" }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

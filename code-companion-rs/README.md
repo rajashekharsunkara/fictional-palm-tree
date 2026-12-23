@@ -26,7 +26,7 @@ CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --bin code-companion
 CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --release --bin code-companion
 ```
 
-Verified baseline: **0 clippy warnings** (`-D warnings`) and **192/192 workspace tests passing** (Round 13).
+Verified baseline: **0 clippy warnings** (`-D warnings`) and **198/198 workspace tests passing** (Round 14).
 
 ### Promoting the Release Binary (`~/.local/bin/code-companion`)
 
@@ -134,9 +134,22 @@ code-companion hook run-stop --root /path/to/repo --unsafe-no-sandbox       # NO
 # Human-only interactive approval for intentional test-file changes (requires TTY + typing 'yes')
 code-companion hook approve-tests --root /path/to/repo
 
-# Render standalone HTML activity & "what the AI saw" report (--strict exits non-zero if tampered)
+# Render standalone HTML activity & "what the AI saw" report + Saves Summary (--strict exits non-zero if tampered)
 code-companion report --root /path/to/repo --strict
+
+# Cumulative Saves / effort-saved summary (text, json, or markdown; side-effect free if no state yet)
+code-companion stats --root /path/to/repo --format text
+code-companion stats --root /path/to/repo --format markdown
+
+# Opt-in AGENTS.md handoff writer (stdout dry-run by default; --write updates only managed markers)
+code-companion handoff --root /path/to/repo
+code-companion handoff --root /path/to/repo --write
 ```
+
+## Release, Contributing & Launch Docs
+- [`LICENSE`](./LICENSE) (MIT), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CHANGELOG.md`](./CHANGELOG.md), [`Cross.toml`](./Cross.toml)
+- CI & Release workflows: [`.github/workflows/ci.yml`](./.github/workflows/ci.yml), [`.github/workflows/release.yml`](./.github/workflows/release.yml), [`action.yml`](./action.yml) (supports optional `release-repo` + `version` SHA-256-verified binary download)
+- Launch assets: [`docs/sample-pr-report-card.md`](./docs/sample-pr-report-card.md) (live-generated PR comment) and [`docs/self-audit-launch.md`](./docs/self-audit-launch.md) (drafts for dev.to / Show HN / Reddit)
 
 ## Chatbot Connector Compatibility
 
