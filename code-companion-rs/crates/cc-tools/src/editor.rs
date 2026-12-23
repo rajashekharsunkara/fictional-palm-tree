@@ -1,12 +1,16 @@
 //! Polyglot micro-editor with 3-stage matching, `tree-sitter` syntax guardrail,
 //! optional Ruff feedback, and an in-memory 20-snapshot per-file undo cache.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::ast_engine::{find_symbol_span, validate_syntax};
+use regex::Regex;
+
+use crate::ast_engine::{extract_symbols, validate_syntax, SymbolSpan};
 
 /// Maximum in-memory undo snapshots retained per file.
 pub const MAX_UNDO_SNAPSHOTS: usize = 20;
@@ -453,6 +457,16 @@ pub fn replace_content(
     {
         let abs_s = window_start + rel_s;
         let abs_e = window_start + rel_e;
+        let candidate_text = raw_lines[abs_s..abs_e].join("\n");
+        if let Err(detail) = check_fuzzy_match_symbols(target_content, &candidate_text) {
+            return EditOutcome::err(
+                format!(
+                    "Error: Target content in '{disp}' had no exact match found. Closest candidate at line {} {detail}",
+                    abs_s + 1
+                ),
+                "replace_content",
+            );
+        }
         let new_text = splice_lines(&raw_lines, abs_s, abs_e, replacement_content, trailing_newline);
         return save_and_validate(
             workspace_root,
@@ -562,7 +576,7 @@ pub fn replace_symbol(
         }
     };
 
-    let span = match find_symbol_span(&original_text, target_path, symbol_name) {
+    let span = match resolve_symbol_span(&original_text, target_path, symbol_name) {
         Ok(Some(s)) => s,
         Ok(None) => {
             return EditOutcome::err(
@@ -578,11 +592,16 @@ pub fn replace_symbol(
     let total = raw_lines.len();
     let start_idx = span.start_line.saturating_sub(1).min(total);
     let end_idx = span.end_line.min(total);
+    let base_indent = raw_lines
+        .get(start_idx)
+        .map(|l| leading_whitespace(l))
+        .unwrap_or("");
+    let aligned_replacement = align_symbol_indentation(base_indent, replacement_content);
     let new_text = splice_lines(
         &raw_lines,
         start_idx,
         end_idx,
-        replacement_content,
+        &aligned_replacement,
         trailing_newline,
     );
 
@@ -607,7 +626,7 @@ pub fn write_file(
     undo: Option<&UndoHistory>,
 ) -> EditOutcome {
     let disp = display_path(workspace_root, target_path);
-    if let Some(syntax_err) = validate_syntax(content, target_path) {
+    if let Some(syntax_err) = validate_file_syntax(workspace_root, content, target_path) {
         return EditOutcome::syntax_blocked(
             format!(
                 "Error: Syntax validation failed for '{disp}'. File was NOT saved.\n{syntax_err}"
@@ -668,7 +687,7 @@ fn save_and_validate(
     operation_name: &str,
     undo: Option<&UndoHistory>,
 ) -> EditOutcome {
-    if let Some(syntax_err) = validate_syntax(new_text, target_path) {
+    if let Some(syntax_err) = validate_file_syntax(workspace_root, new_text, target_path) {
         return EditOutcome::syntax_blocked(
             format!(
                 "Blocked by Syntax Guardrail: The {operation_name} produced invalid syntax.\n{syntax_err}\nOriginal file was preserved unchanged. Please correct the code and retry."
@@ -893,6 +912,626 @@ fn find_longest_match(a: &[char], b: &[char]) -> (usize, usize, usize) {
     (best_i, best_j, best_size)
 }
 
+fn validate_file_syntax(workspace_root: &Path, content: &str, target_path: &Path) -> Option<String> {
+    let ext = target_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    if ext.as_deref() == Some("json") {
+        if let Err(err) = serde_json::from_str::<serde_json::Value>(content) {
+            return Some(format!(
+                "SyntaxError (JSON) at line {}, col {}: {err}",
+                err.line(),
+                err.column()
+            ));
+        }
+        return None;
+    }
+
+    if let Some(err) = validate_syntax(content, target_path) {
+        return Some(err);
+    }
+
+    if matches!(ext.as_deref(), Some("py" | "pyi")) {
+        if let Some(err) = check_python_indentation(content) {
+            return Some(err);
+        }
+        if let Some(err) = check_python_syntax_with_ruff(workspace_root, content, target_path) {
+            return Some(err);
+        }
+    }
+
+    None
+}
+
+#[derive(Clone, Copy)]
+struct PyStringState {
+    quote: char,
+    triple: bool,
+    escaped: bool,
+}
+
+fn check_python_indentation(source: &str) -> Option<String> {
+    // Tracks (col_tabsize_8, col_tabsize_1) matching CPython's TabError detection.
+    let mut indent_stack: Vec<(usize, usize)> = vec![(0, 0)];
+    let mut paren_depth: usize = 0;
+    let mut prev_continued = false;
+    let mut expect_indent = false;
+    let mut expect_indent_line = 0usize;
+    let mut in_string: Option<PyStringState> = None;
+
+    for (idx, line) in source.lines().enumerate() {
+        let line_num = idx + 1;
+        let skip_indent_check = in_string.is_some() || paren_depth > 0 || prev_continued;
+
+        if !skip_indent_check {
+            let (content_start, col8, col1) = measure_python_indent(line);
+            let rest = &line[content_start..];
+            // Blank and comment-only lines do not affect indentation state.
+            if rest.is_empty() || rest.starts_with('#') {
+                continue;
+            }
+            let top = *indent_stack.last().unwrap_or(&(0, 0));
+            if expect_indent {
+                if col8 > top.0 && col1 > top.1 {
+                    indent_stack.push((col8, col1));
+                    expect_indent = false;
+                } else if col8 <= top.0 && col1 <= top.1 {
+                    return Some(format!(
+                        "IndentationError (Python) at line {line_num}, col 1: Expected an indented block after line {expect_indent_line}\nProblematic code: {}",
+                        rest.trim()
+                    ));
+                } else {
+                    return Some(format!(
+                        "TabError (Python) at line {line_num}, col 1: Inconsistent use of tabs and spaces in indentation\nProblematic code: {}",
+                        rest.trim()
+                    ));
+                }
+            } else if col8 > top.0 && col1 > top.1 {
+                return Some(format!(
+                    "IndentationError (Python) at line {line_num}, col 1: Unexpected indent\nProblematic code: {}",
+                    rest.trim()
+                ));
+            } else if col8 < top.0 && col1 < top.1 {
+                while let Some(&(s8, s1)) = indent_stack.last() {
+                    if col8 < s8 && col1 < s1 {
+                        indent_stack.pop();
+                    } else {
+                        break;
+                    }
+                }
+                let matched = indent_stack.last().copied().unwrap_or((0, 0));
+                if col8 == matched.0 && col1 == matched.1 {
+                    // Matches an outer indentation level.
+                } else if (col8 == matched.0) != (col1 == matched.1)
+                    || (col8 > matched.0) != (col1 > matched.1)
+                {
+                    return Some(format!(
+                        "TabError (Python) at line {line_num}, col 1: Inconsistent use of tabs and spaces in indentation\nProblematic code: {}",
+                        rest.trim()
+                    ));
+                } else {
+                    return Some(format!(
+                        "IndentationError (Python) at line {line_num}, col 1: Unindent does not match any outer indentation level\nProblematic code: {}",
+                        rest.trim()
+                    ));
+                }
+            } else if col8 != top.0 || col1 != top.1 {
+                return Some(format!(
+                    "TabError (Python) at line {line_num}, col 1: Inconsistent use of tabs and spaces in indentation\nProblematic code: {}",
+                    rest.trim()
+                ));
+            }
+        }
+
+        let (new_paren, new_str, continued, ends_with_colon, had_code) =
+            scan_python_line(line, paren_depth, in_string);
+        paren_depth = new_paren;
+        in_string = new_str;
+        prev_continued = continued;
+
+        if in_string.is_none() && paren_depth == 0 && !continued && had_code {
+            expect_indent = ends_with_colon;
+            if expect_indent {
+                expect_indent_line = line_num;
+            }
+        }
+    }
+
+    if expect_indent {
+        return Some(format!(
+            "IndentationError (Python) at line {expect_indent_line}: Expected an indented block before end of file"
+        ));
+    }
+    None
+}
+
+fn measure_python_indent(line: &str) -> (usize, usize, usize) {
+    let mut col8 = 0usize;
+    let mut col1 = 0usize;
+    let mut idx = 0usize;
+    for ch in line.chars() {
+        match ch {
+            ' ' => {
+                col8 += 1;
+                col1 += 1;
+                idx += 1;
+            }
+            '\t' => {
+                col8 += 8 - (col8 % 8);
+                col1 += 1;
+                idx += 1;
+            }
+            '\x0c' => {
+                col8 = 0;
+                col1 = 0;
+                idx += 1;
+            }
+            _ => break,
+        }
+    }
+    (idx, col8, col1)
+}
+
+fn scan_python_line(
+    line: &str,
+    mut paren_depth: usize,
+    mut in_string: Option<PyStringState>,
+) -> (usize, Option<PyStringState>, bool, bool, bool) {
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0usize;
+    let mut last_non_ws: Option<char> = None;
+    let mut ends_with_colon = false;
+    let mut had_code = false;
+
+    while i < chars.len() {
+        if let Some(mut st) = in_string {
+            had_code = true;
+            ends_with_colon = false;
+            if st.escaped {
+                st.escaped = false;
+                in_string = Some(st);
+                i += 1;
+                continue;
+            }
+            if chars[i] == '\\' {
+                st.escaped = true;
+                in_string = Some(st);
+                i += 1;
+                continue;
+            }
+            if st.triple
+                && chars[i] == st.quote
+                && i + 2 < chars.len()
+                && chars[i + 1] == st.quote
+                && chars[i + 2] == st.quote
+            {
+                in_string = None;
+                last_non_ws = Some('"');
+                i += 3;
+                continue;
+            }
+            if !st.triple && chars[i] == st.quote {
+                in_string = None;
+                last_non_ws = Some('"');
+                i += 1;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+
+        let ch = chars[i];
+        if ch == '#' {
+            break;
+        }
+        if ch == '\'' || ch == '"' {
+            had_code = true;
+            ends_with_colon = false;
+            last_non_ws = Some('"');
+            if i + 2 < chars.len() && chars[i + 1] == ch && chars[i + 2] == ch {
+                in_string = Some(PyStringState {
+                    quote: ch,
+                    triple: true,
+                    escaped: false,
+                });
+                i += 3;
+            } else {
+                in_string = Some(PyStringState {
+                    quote: ch,
+                    triple: false,
+                    escaped: false,
+                });
+                i += 1;
+            }
+            continue;
+        }
+        if matches!(ch, '(' | '[' | '{') {
+            paren_depth += 1;
+            had_code = true;
+            ends_with_colon = false;
+            last_non_ws = Some(ch);
+        } else if matches!(ch, ')' | ']' | '}') {
+            paren_depth = paren_depth.saturating_sub(1);
+            had_code = true;
+            ends_with_colon = false;
+            last_non_ws = Some(ch);
+        } else if !ch.is_whitespace() {
+            had_code = true;
+            last_non_ws = Some(ch);
+            ends_with_colon = ch == ':' && paren_depth == 0;
+        }
+        i += 1;
+    }
+
+    let mut continued = false;
+    if let Some(mut st) = in_string {
+        if st.triple || st.escaped {
+            st.escaped = false;
+            in_string = Some(st);
+        } else {
+            // Unclosed single-line string is reported by tree-sitter; avoid poisoning later lines.
+            in_string = None;
+        }
+    } else {
+        continued = last_non_ws == Some('\\');
+    }
+
+    (paren_depth, in_string, continued, ends_with_colon, had_code)
+}
+
+fn check_python_syntax_with_ruff(
+    workspace_root: &Path,
+    content: &str,
+    target_path: &Path,
+) -> Option<String> {
+    let policy = cc_core::WorkspacePolicy::new(workspace_root).ok()?;
+    let ruff_bin = cc_core::resolve_trusted_command_binary("ruff", &policy).ok()?;
+
+    let mut extra_ro_roots = Vec::new();
+    cc_core::cleanroom::push_binary_ro_roots(&mut extra_ro_roots, &ruff_bin);
+
+    let env = cc_core::build_scrubbed_env(workspace_root);
+    // Never run ruff unsandboxed; fall back to the in-process checks if bwrap is unavailable.
+    let session = cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
+        workspace_root: workspace_root.to_path_buf(),
+        extra_rw_roots: Vec::new(),
+        extra_ro_roots,
+        allow_writes: false,
+        allow_network: false,
+    })
+    .ok()?;
+
+    let filename = target_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("script.py");
+    let args = vec![
+        "check".to_string(),
+        "--isolated".to_string(),
+        "--no-fix".to_string(),
+        "--no-cache".to_string(),
+        "--output-format=concise".to_string(),
+        "--select".to_string(),
+        "E9".to_string(),
+        "--stdin-filename".to_string(),
+        filename.to_string(),
+        "-".to_string(),
+    ];
+
+    let mut child = session
+        .build_command(&ruff_bin, &args, workspace_root, &env)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    let writer = child.stdin.take().map(|mut stdin| {
+        let bytes = content.as_bytes().to_vec();
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&bytes);
+        })
+    });
+    let out = child.wait_with_output().ok()?;
+    if let Some(handle) = writer {
+        let _ = handle.join();
+    }
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let mut hits = session.scan_text(&stdout, "stdout");
+    hits.extend(session.scan_text(&stderr, "stderr"));
+    if !hits.is_empty() {
+        return Some(
+            "Security Block: secret_exfiltration_tripwire triggered during Python syntax check."
+                .to_string(),
+        );
+    }
+
+    if out.status.code() == Some(1) {
+        let summary: Vec<&str> = stdout
+            .trim()
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with("Found "))
+            .take(5)
+            .collect();
+        if !summary.is_empty() {
+            return Some(format!("SyntaxError (Python/ruff):\n{}", summary.join("\n")));
+        }
+    }
+    None
+}
+
+fn declared_symbol_regex() -> &'static Regex {
+    static RX: OnceLock<Regex> = OnceLock::new();
+    RX.get_or_init(|| {
+        Regex::new(
+            r"^\s*(?:(?:export\s+)?(?:default\s+)?(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:async\s+)?(?:const\s+)?(?:static\s+)?)?(?:(?:def|class|function\*?|fn|struct|enum|trait|type|const|let(?:\s+mut)?|var)\s+([A-Za-z_][A-Za-z0-9_]*)|func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)|impl(?:<[^>]*>)?\s+(?:[A-Za-z_][A-Za-z0-9_:<>',]*\s+for\s+)?([A-Za-z_][A-Za-z0-9_]*))",
+        )
+        .expect("valid declared symbol regex")
+    })
+}
+
+fn identifier_regex() -> &'static Regex {
+    static RX: OnceLock<Regex> = OnceLock::new();
+    RX.get_or_init(|| Regex::new(r"[A-Za-z_][A-Za-z0-9_]*").expect("valid identifier regex"))
+}
+
+fn extract_declared_symbols(text: &str) -> BTreeSet<String> {
+    let rx = declared_symbol_regex();
+    let mut out = BTreeSet::new();
+    for line in text.lines() {
+        if let Some(caps) = rx.captures(line) {
+            if let Some(m) = caps.get(1).or_else(|| caps.get(2)).or_else(|| caps.get(3)) {
+                out.insert(m.as_str().to_string());
+            }
+        }
+    }
+    out
+}
+
+fn extract_identifiers(text: &str) -> BTreeSet<String> {
+    identifier_regex()
+        .find_iter(text)
+        .map(|m| m.as_str().to_string())
+        .collect()
+}
+
+fn format_sample(items: &[String]) -> String {
+    if items.is_empty() {
+        return "(none)".to_string();
+    }
+    if items.len() <= 5 {
+        items.join(", ")
+    } else {
+        format!("{}, ...", items[..5].join(", "))
+    }
+}
+
+fn format_symbol_mismatch(
+    target_diff: &[String],
+    cand_diff: &[String],
+    cand_all: &BTreeSet<String>,
+) -> String {
+    let target_str = format_sample(target_diff);
+    let cand_str = format_sample(cand_diff);
+    let suggestion = if !cand_diff.is_empty() {
+        format!(" (did you mean '{}'?)", format_sample(cand_diff))
+    } else if !cand_all.is_empty() {
+        let all: Vec<String> = cand_all.iter().cloned().collect();
+        format!(" (did you mean '{}'?)", format_sample(&all))
+    } else {
+        String::new()
+    };
+    format!("had different symbol(s): '{target_str}' vs '{cand_str}'{suggestion}.")
+}
+
+fn check_fuzzy_match_symbols(target_text: &str, candidate_text: &str) -> Result<(), String> {
+    let target_syms = extract_declared_symbols(target_text);
+    let cand_syms = extract_declared_symbols(candidate_text);
+    if target_syms != cand_syms {
+        let target_only: Vec<String> = target_syms.difference(&cand_syms).cloned().collect();
+        let cand_only: Vec<String> = cand_syms.difference(&target_syms).cloned().collect();
+        return Err(format_symbol_mismatch(&target_only, &cand_only, &cand_syms));
+    }
+
+    let target_ids = extract_identifiers(target_text);
+    let cand_ids = extract_identifiers(candidate_text);
+    if target_ids != cand_ids {
+        let target_only: Vec<String> = target_ids.difference(&cand_ids).cloned().collect();
+        let cand_only: Vec<String> = cand_ids.difference(&target_ids).cloned().collect();
+        return Err(format_symbol_mismatch(
+            &target_only,
+            &cand_only,
+            &BTreeSet::new(),
+        ));
+    }
+
+    Ok(())
+}
+
+struct QualifiedSymbol {
+    span: SymbolSpan,
+    scope: Vec<String>,
+    sep: &'static str,
+}
+
+impl QualifiedSymbol {
+    fn qualified_name(&self) -> String {
+        if self.scope.is_empty() {
+            self.span.name.clone()
+        } else {
+            format!(
+                "{}{}{}",
+                self.scope.join(self.sep),
+                self.sep,
+                self.span.name
+            )
+        }
+    }
+
+    fn matches_segments(&self, query_parts: &[&str]) -> bool {
+        if query_parts.len() == 1 {
+            return self.span.name == query_parts[0];
+        }
+        let mut full: Vec<&str> = self.scope.iter().map(String::as_str).collect();
+        full.push(&self.span.name);
+        full.len() >= query_parts.len() && full[full.len() - query_parts.len()..] == *query_parts
+    }
+}
+
+fn flatten_symbols(
+    symbols: &[SymbolSpan],
+    scope: &mut Vec<String>,
+    sep: &'static str,
+    is_go: bool,
+    out: &mut Vec<QualifiedSymbol>,
+) {
+    for sym in symbols {
+        let mut entry_scope = scope.clone();
+        if is_go && scope.is_empty() && sym.kind == "method" {
+            if let Some(recv) = extract_go_receiver_type(&sym.signature) {
+                entry_scope.push(recv);
+            }
+        }
+        out.push(QualifiedSymbol {
+            span: sym.clone(),
+            scope: entry_scope,
+            sep,
+        });
+        scope.push(sym.name.clone());
+        flatten_symbols(&sym.children, scope, sep, is_go, out);
+        scope.pop();
+    }
+}
+
+fn extract_go_receiver_type(signature: &str) -> Option<String> {
+    let after_func = signature.trim_start().strip_prefix("func")?.trim_start();
+    let rest = after_func.strip_prefix('(')?;
+    let end = rest.find(')')?;
+    let recv = rest[..end].trim();
+    let type_part = recv.split_whitespace().next_back()?;
+    let cleaned = type_part
+        .trim_start_matches('*')
+        .split('[')
+        .next()
+        .unwrap_or("")
+        .trim();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned.to_string())
+    }
+}
+
+fn split_symbol_query(query: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    for chunk in query.trim().split("::") {
+        for sub in chunk.split('.') {
+            let trimmed = sub.trim();
+            if !trimmed.is_empty() {
+                parts.push(trimmed);
+            }
+        }
+    }
+    parts
+}
+
+fn resolve_symbol_span(
+    source: &str,
+    target_path: &Path,
+    symbol_name: &str,
+) -> Result<Option<SymbolSpan>, String> {
+    let query_parts = split_symbol_query(symbol_name);
+    if query_parts.is_empty() {
+        return Err("Symbol name cannot be empty.".to_string());
+    }
+    let symbols = extract_symbols(source, target_path)?;
+    let ext = target_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    let is_rs = ext.as_deref() == Some("rs");
+    let is_go = ext.as_deref() == Some("go");
+    let sep = if is_rs { "::" } else { "." };
+
+    let mut flat = Vec::new();
+    let mut scope = Vec::new();
+    flatten_symbols(&symbols, &mut scope, sep, is_go, &mut flat);
+
+    let all_matches: Vec<&QualifiedSymbol> = flat
+        .iter()
+        .filter(|s| s.matches_segments(&query_parts))
+        .collect();
+    // Prefer non-`impl` definitions when a type/struct shares the same name as its `impl` block.
+    let non_impl: Vec<&QualifiedSymbol> = all_matches
+        .iter()
+        .copied()
+        .filter(|s| s.span.kind != "impl")
+        .collect();
+    let matches = if non_impl.is_empty() {
+        all_matches
+    } else {
+        non_impl
+    };
+
+    match matches.len() {
+        0 => Ok(None),
+        1 => Ok(Some(matches[0].span.clone())),
+        n => {
+            let listed: Vec<String> = matches
+                .iter()
+                .map(|m| format!("{} (line {})", m.qualified_name(), m.span.start_line))
+                .collect();
+            let hint = if is_rs { "Type::method" } else { "Class.method" };
+            Err(format!(
+                "ambiguous symbol '{}' ({n} matches): {}. Pass '{hint}' to disambiguate.",
+                symbol_name.trim(),
+                listed.join(", ")
+            ))
+        }
+    }
+}
+
+fn leading_whitespace(line: &str) -> &str {
+    let end = line
+        .find(|c: char| c != ' ' && c != '\t')
+        .unwrap_or(line.len());
+    &line[..end]
+}
+
+fn align_symbol_indentation(base_indent: &str, replacement: &str) -> String {
+    if base_indent.is_empty() {
+        return replacement.to_string();
+    }
+    let Some(first_non_empty) = replacement.lines().find(|l| !l.trim().is_empty()) else {
+        return replacement.to_string();
+    };
+    let first_ws = leading_whitespace(first_non_empty);
+    let prefix = if first_ws.is_empty() {
+        base_indent
+    } else if let Some(missing) = base_indent.strip_prefix(first_ws) {
+        if missing.is_empty() {
+            return replacement.to_string();
+        }
+        missing
+    } else {
+        return replacement.to_string();
+    };
+
+    replacement
+        .lines()
+        .map(|line| {
+            if line.trim().is_empty() {
+                String::new()
+            } else {
+                format!("{prefix}{line}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1015,5 +1654,179 @@ mod tests {
         let u2 = undo.undo_last_edit(dir.path(), Some(&file));
         assert!(u2.restored);
         assert!(!file.exists(), "undoing creation of a brand-new file must remove it");
+    }
+
+    #[test]
+    fn fuzzy_match_refuses_different_symbols_and_identifiers() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("pricing.py");
+        let original = concat!(
+            "def price_other(amount: float) -> float:\n",
+            "    tax = amount * 0.1\n",
+            "    subtotal = amount + tax\n",
+            "    discount = subtotal * 0.05\n",
+            "    total = subtotal - discount\n",
+            "    return round(total, 2)\n",
+        );
+        fs::write(&file, original).unwrap();
+
+        let wrong_fn = original.replace("price_other", "price_gold");
+        let res = replace_content(
+            dir.path(),
+            &file,
+            &wrong_fn,
+            &wrong_fn.replace("return round(total, 2)", "return 0.0"),
+            None,
+            None,
+            None,
+        );
+        assert!(!res.changed, "{}", res.message);
+        assert!(res.message.contains("no exact match found"), "{}", res.message);
+        assert!(res.message.contains("price_gold"), "{}", res.message);
+        assert!(res.message.contains("price_other"), "{}", res.message);
+        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+
+        // Identifier mismatch without a declaration keyword is also refused.
+        let cfg = dir.path().join("keys.json");
+        let json_orig = "{\n  \"price_other_value\": 100,\n  \"currency\": \"USD\"\n}\n";
+        fs::write(&cfg, json_orig).unwrap();
+        let res_key = replace_content(
+            dir.path(),
+            &cfg,
+            "{\n  \"price_gold_value\": 100,\n  \"currency\": \"USD\"\n}",
+            "{\n  \"price_gold_value\": 200,\n  \"currency\": \"USD\"\n}",
+            None,
+            None,
+            None,
+        );
+        assert!(!res_key.changed, "{}", res_key.message);
+        assert!(res_key.message.contains("price_gold_value"), "{}", res_key.message);
+        assert!(res_key.message.contains("price_other_value"), "{}", res_key.message);
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), json_orig);
+    }
+
+    #[test]
+    fn python_indentation_and_json_syntax_are_rejected_before_saving() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempdir().unwrap();
+
+        // Direct in-process indentation checker cases.
+        assert!(check_python_indentation("def f():\n    x = 1\n  y = 2\n").is_some());
+        assert!(check_python_indentation("def f():\n    x = 1\n\ty = 2\n").is_some());
+        assert!(check_python_indentation("def f():\n    x = 1\n        y = 2\n").is_some());
+        assert!(check_python_indentation("def f():\nx = 1\n").is_some());
+        assert!(check_python_indentation("def f():\n    # comment only\n").is_some());
+        assert!(
+            check_python_indentation(
+                "def f(\n    a: int,\n) -> str:\n    \"\"\"multi\n  line\n\"\"\"\n    x = (\n        1 +\n  2\n    )\n    # stray comment\n  # unindented comment\n    return str(x + a)\n"
+            )
+            .is_none()
+        );
+
+        let py = dir.path().join("valid.py");
+        let py_orig = "def compute(x):\n    a = x + 1\n    return a\n";
+        fs::write(&py, py_orig).unwrap();
+        let bad_py = "def compute(x):\n    a = x + 1\n  return a\n";
+
+        let w = write_file(dir.path(), &py, bad_py, None);
+        assert!(!w.changed && w.blocked_by_syntax, "{}", w.message);
+        assert_eq!(fs::read_to_string(&py).unwrap(), py_orig);
+
+        let new_py = dir.path().join("bad_new.py");
+        let w2 = write_file(dir.path(), &new_py, bad_py, None);
+        assert!(!w2.changed && w2.blocked_by_syntax, "{}", w2.message);
+        assert!(!new_py.exists());
+
+        let rc = replace_content(dir.path(), &py, "    return a", "  return a", None, None, None);
+        assert!(!rc.changed && rc.blocked_by_syntax, "{}", rc.message);
+        assert_eq!(fs::read_to_string(&py).unwrap(), py_orig);
+
+        let rl = replace_lines(dir.path(), &py, 2, 3, "    a = x + 1\n  return a", None);
+        assert!(!rl.changed && rl.blocked_by_syntax, "{}", rl.message);
+        assert_eq!(fs::read_to_string(&py).unwrap(), py_orig);
+
+        let rs = replace_symbol(dir.path(), &py, "compute", bad_py, None);
+        assert!(!rs.changed && rs.blocked_by_syntax, "{}", rs.message);
+        assert_eq!(fs::read_to_string(&py).unwrap(), py_orig);
+
+        let json_file = dir.path().join("config.json");
+        let json_orig = "{\n  \"ok\": true,\n  \"count\": 1\n}\n";
+        fs::write(&json_file, json_orig).unwrap();
+
+        let bad_j = write_file(dir.path(), &json_file, "{ \"ok\": true,", None);
+        assert!(!bad_j.changed && bad_j.blocked_by_syntax, "{}", bad_j.message);
+        assert!(bad_j.message.contains("line") && bad_j.message.contains("col"), "{}", bad_j.message);
+        assert_eq!(fs::read_to_string(&json_file).unwrap(), json_orig);
+
+        let bad_j_lines = replace_lines(dir.path(), &json_file, 2, 2, "  \"ok\": tru,", None);
+        assert!(!bad_j_lines.changed && bad_j_lines.blocked_by_syntax, "{}", bad_j_lines.message);
+        assert_eq!(fs::read_to_string(&json_file).unwrap(), json_orig);
+    }
+
+    #[test]
+    fn replace_symbol_disambiguates_and_preserves_indentation() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempdir().unwrap();
+
+        let py = dir.path().join("workers.py");
+        let py_orig = concat!(
+            "class Alpha:\n",
+            "    def run(self):\n",
+            "        return \"alpha\"\n",
+            "\n",
+            "class Beta:\n",
+            "    def run(self):\n",
+            "        return \"beta\"\n",
+        );
+        fs::write(&py, py_orig).unwrap();
+
+        let amb = replace_symbol(dir.path(), &py, "run", "def run(self):\n    return \"x\"", None);
+        assert!(!amb.changed, "{}", amb.message);
+        assert!(amb.message.contains("ambiguous symbol 'run' (2 matches)"), "{}", amb.message);
+        assert!(amb.message.contains("Alpha.run (line 2)"), "{}", amb.message);
+        assert!(amb.message.contains("Beta.run (line 6)"), "{}", amb.message);
+        assert!(amb.message.contains("Class.method"), "{}", amb.message);
+        assert_eq!(fs::read_to_string(&py).unwrap(), py_orig);
+
+        let ok = replace_symbol(
+            dir.path(),
+            &py,
+            "Beta.run",
+            "def run(self):\n    return \"beta_v2\"",
+            None,
+        );
+        assert!(ok.changed, "{}", ok.message);
+        let updated = fs::read_to_string(&py).unwrap();
+        assert!(updated.contains("return \"alpha\""));
+        assert!(updated.contains("    def run(self):\n        return \"beta_v2\""));
+
+        // Rust qualified Type::method disambiguation.
+        let rs = dir.path().join("svc.rs");
+        let rs_orig = "struct A;\nimpl A {\n    fn run(&self) -> i32 {\n        1\n    }\n}\nstruct B;\nimpl B {\n    fn run(&self) -> i32 {\n        2\n    }\n}\n";
+        fs::write(&rs, rs_orig).unwrap();
+        let rs_amb = replace_symbol(dir.path(), &rs, "run", "fn run(&self) -> i32 {\n    9\n}", None);
+        assert!(!rs_amb.changed && rs_amb.message.contains("A::run") && rs_amb.message.contains("B::run"), "{}", rs_amb.message);
+        let rs_ok = replace_symbol(dir.path(), &rs, "B::run", "fn run(&self) -> i32 {\n    9\n}", None);
+        assert!(rs_ok.changed, "{}", rs_ok.message);
+        assert!(fs::read_to_string(&rs).unwrap().contains("    fn run(&self) -> i32 {\n        9\n    }"));
+
+        // Go receiver-qualified method disambiguation with tab indentation.
+        let go = dir.path().join("svc.go");
+        let go_orig = "package main\n\ntype A struct{}\nfunc (a *A) Run() int {\n\treturn 1\n}\n\ntype B struct{}\nfunc (b *B) Run() int {\n\treturn 2\n}\n";
+        fs::write(&go, go_orig).unwrap();
+        let go_amb = replace_symbol(dir.path(), &go, "Run", "func (b *B) Run() int {\n\treturn 3\n}", None);
+        assert!(!go_amb.changed && go_amb.message.contains("A.Run") && go_amb.message.contains("B.Run"), "{}", go_amb.message);
+        let go_ok = replace_symbol(dir.path(), &go, "B.Run", "func (b *B) Run() int {\n\treturn 3\n}", None);
+        assert!(go_ok.changed, "{}", go_ok.message);
+        assert!(fs::read_to_string(&go).unwrap().contains("return 3"));
+
+        // Tab-indented TypeScript class method preserves tab indentation.
+        let ts = dir.path().join("svc.ts");
+        let ts_orig = "class Svc {\n\trun(): number {\n\t\treturn 1;\n\t}\n}\n";
+        fs::write(&ts, ts_orig).unwrap();
+        let ts_ok = replace_symbol(dir.path(), &ts, "Svc.run", "run(): number {\n\treturn 2;\n}", None);
+        assert!(ts_ok.changed, "{}", ts_ok.message);
+        assert!(fs::read_to_string(&ts).unwrap().contains("\trun(): number {\n\t\treturn 2;\n\t}"));
     }
 }

@@ -17,8 +17,27 @@ use crate::ast_engine::{detect_language, validate_syntax};
 use crate::editor::display_path;
 use crate::protect::is_protected_workspace_path;
 
-const DIAGNOSTICS_TIMEOUT: Duration = Duration::from_secs(15);
-const TEST_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_DIAGNOSTICS_TIMEOUT_SECS: u64 = 60;
+const DEFAULT_TEST_TIMEOUT_SECS: u64 = 120;
+const DIAG_TIMEOUT_ENV: &str = "CODE_COMPANION_DIAG_TIMEOUT_SECS";
+const TEST_TIMEOUT_ENV: &str = "CODE_COMPANION_TEST_TIMEOUT_SECS";
+
+fn parse_timeout_env(env_var: &str, default_secs: u64) -> Duration {
+    std::env::var(env_var)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|&secs| secs >= 1)
+        .map(Duration::from_secs)
+        .unwrap_or_else(|| Duration::from_secs(default_secs))
+}
+
+pub(crate) fn diagnostics_timeout() -> Duration {
+    parse_timeout_env(DIAG_TIMEOUT_ENV, DEFAULT_DIAGNOSTICS_TIMEOUT_SECS)
+}
+
+pub(crate) fn test_timeout() -> Duration {
+    parse_timeout_env(TEST_TIMEOUT_ENV, DEFAULT_TEST_TIMEOUT_SECS)
+}
 
 /// Run static analysis diagnostics safely (never executes `cargo check` / `build.rs`
 /// unless `allow_build_exec = true` via [`get_diagnostics_with_options`]).
@@ -215,15 +234,27 @@ fn run_treesitter_syntax_diagnostics(workspace_root: &Path, target_path: Option<
     }
 }
 
-fn find_cargo_toml(start: &Path) -> Option<PathBuf> {
+fn find_ancestor_file(start: &Path, filename: &str) -> Option<PathBuf> {
     let mut cur = if start.is_file() { start.parent()? } else { start };
     loop {
-        let candidate = cur.join("Cargo.toml");
+        let candidate = cur.join(filename);
         if candidate.is_file() {
             return Some(candidate);
         }
         cur = cur.parent()?;
     }
+}
+
+fn find_cargo_toml(start: &Path) -> Option<PathBuf> {
+    find_ancestor_file(start, "Cargo.toml")
+}
+
+fn find_go_mod(start: &Path) -> Option<PathBuf> {
+    find_ancestor_file(start, "go.mod")
+}
+
+fn find_package_json(start: &Path) -> Option<PathBuf> {
+    find_ancestor_file(start, "package.json")
 }
 
 fn resolve_trusted_tool(tool: &str, workspace_root: &Path) -> Result<PathBuf, String> {
@@ -269,6 +300,7 @@ fn run_command_with_timeout(
     allow_writes: bool,
     allow_unsandboxed: bool,
     timeout: Duration,
+    timeout_env_var: &str,
 ) -> Result<Output, String> {
     let env = match scrubbed_env {
         Some(env_map) => env_map.clone(),
@@ -365,7 +397,10 @@ fn run_command_with_timeout(
                     let _ = child.wait();
                     let _ = stdout_handle.join();
                     let _ = stderr_handle.join();
-                    return Err(format!("Process timed out after {} seconds.", timeout.as_secs()));
+                    return Err(format!(
+                        "Process timed out after {} seconds (override with {timeout_env_var}).",
+                        timeout.as_secs()
+                    ));
                 }
                 thread::sleep(Duration::from_millis(50));
             }
@@ -433,7 +468,8 @@ fn run_ruff_diagnostics(
         scrubbed_env,
         false,
         allow_unsandboxed,
-        DIAGNOSTICS_TIMEOUT,
+        diagnostics_timeout(),
+        DIAG_TIMEOUT_ENV,
     ) {
         Ok(o) => o,
         Err(e) => return format!("Diagnostic execution error (ruff): {e}"),
@@ -512,7 +548,8 @@ fn run_cargo_diagnostics(
         scrubbed_env,
         true,
         allow_unsandboxed,
-        DIAGNOSTICS_TIMEOUT,
+        diagnostics_timeout(),
+        DIAG_TIMEOUT_ENV,
     ) {
         Ok(o) => o,
         Err(e) => return format!("Diagnostic execution error (cargo): {e}"),
@@ -652,16 +689,56 @@ pub fn diagnose_test_failure_with_options(
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase());
 
-    let use_cargo = match target_ext.as_deref() {
-        Some("py") => false,
-        Some("rs") => true,
-        _ => workspace_root.join("Cargo.toml").exists(),
+    let base_dir = target_path
+        .filter(|p| p.is_dir())
+        .unwrap_or(workspace_root);
+    let has_py_project = base_dir.join("pyproject.toml").exists()
+        || base_dir.join("setup.py").exists()
+        || base_dir.join("requirements.txt").exists()
+        || workspace_root.join("pyproject.toml").exists();
+
+    enum TestRunner {
+        Pytest,
+        Cargo,
+        Go,
+        Npm,
+    }
+
+    let runner = match target_ext.as_deref() {
+        Some("py") | Some("pyi") => TestRunner::Pytest,
+        Some("rs") => TestRunner::Cargo,
+        Some("go") => TestRunner::Go,
+        Some("js") | Some("mjs") | Some("cjs") | Some("ts") | Some("tsx") | Some("jsx") => {
+            TestRunner::Npm
+        }
+        _ if base_dir.join("Cargo.toml").exists() || workspace_root.join("Cargo.toml").exists() => {
+            TestRunner::Cargo
+        }
+        _ if base_dir.join("go.mod").exists() || workspace_root.join("go.mod").exists() => {
+            TestRunner::Go
+        }
+        _ if !has_py_project
+            && (base_dir.join("package.json").exists()
+                || workspace_root.join("package.json").exists()) =>
+        {
+            TestRunner::Npm
+        }
+        _ => TestRunner::Pytest,
     };
 
-    if use_cargo {
-        run_cargo_test_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
-    } else {
-        run_pytest_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
+    match runner {
+        TestRunner::Cargo => {
+            run_cargo_test_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
+        }
+        TestRunner::Go => {
+            run_go_test_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
+        }
+        TestRunner::Npm => {
+            run_npm_test_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
+        }
+        TestRunner::Pytest => {
+            run_pytest_diagnosis(workspace_root, target_path, scrubbed_env, allow_unsandboxed)
+        }
     }
 }
 
@@ -692,7 +769,8 @@ fn run_pytest_diagnosis(
         scrubbed_env,
         true,
         allow_unsandboxed,
-        TEST_TIMEOUT,
+        test_timeout(),
+        TEST_TIMEOUT_ENV,
     ) {
         Ok(o) => o,
         Err(e) => return format!("Test diagnosis error (pytest): {e}"),
@@ -786,7 +864,8 @@ fn run_cargo_test_diagnosis(
         scrubbed_env,
         true,
         allow_unsandboxed,
-        TEST_TIMEOUT,
+        test_timeout(),
+        TEST_TIMEOUT_ENV,
     ) {
         Ok(o) => o,
         Err(e) => return format!("Test diagnosis error (cargo test): {e}"),
@@ -861,6 +940,124 @@ pub(crate) fn extract_cargo_test_failures(raw_output: &str, exit_code: Option<i3
         out.push(format!("\n--- Failure #{} ---\n{}", idx + 1, block.trim()));
     }
     out.join("\n")
+}
+
+fn run_go_test_diagnosis(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
+) -> String {
+    let go_bin = match resolve_trusted_tool("go", workspace_root) {
+        Ok(p) => p,
+        Err(msg) => return msg,
+    };
+    let go_dir = target_path
+        .and_then(find_go_mod)
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| workspace_root.to_path_buf());
+
+    let pkg_arg = match target_path {
+        Some(tp) => {
+            let pkg_dir = if tp.is_file() { tp.parent() } else { Some(tp) };
+            match pkg_dir.and_then(|d| d.strip_prefix(&go_dir).ok()) {
+                Some(rel) if !rel.as_os_str().is_empty() => format!("./{}", rel.display()),
+                _ => ".".to_string(),
+            }
+        }
+        None => "./...".to_string(),
+    };
+    let args = vec!["test".to_string(), pkg_arg];
+
+    let out = match run_command_with_timeout(
+        &go_bin,
+        &args,
+        workspace_root,
+        &go_dir,
+        scrubbed_env,
+        true,
+        allow_unsandboxed,
+        test_timeout(),
+        TEST_TIMEOUT_ENV,
+    ) {
+        Ok(o) => o,
+        Err(e) => return format!("Test diagnosis error (go test): {e}"),
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if out.status.success() {
+        return format!("Success: All go tests passed!\n{}", stdout.trim());
+    }
+
+    let combined = format!("{stdout}\n{stderr}");
+    let lines: Vec<&str> = combined.lines().collect();
+    let tail: Vec<&str> = lines.iter().rev().take(30).copied().rev().collect();
+    format!(
+        "Go Test Failed (Exit code {}):\n{}",
+        out.status
+            .code()
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "?".to_string()),
+        tail.join("\n")
+    )
+}
+
+fn run_npm_test_diagnosis(
+    workspace_root: &Path,
+    target_path: Option<&Path>,
+    scrubbed_env: Option<&BTreeMap<String, String>>,
+    allow_unsandboxed: bool,
+) -> String {
+    let npm_bin = match resolve_trusted_tool("npm", workspace_root) {
+        Ok(p) => p,
+        Err(msg) => return msg,
+    };
+    let npm_dir = target_path
+        .and_then(find_package_json)
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| workspace_root.to_path_buf());
+
+    let mut args = vec!["test".to_string()];
+    if let Some(tp) = target_path.filter(|p| p.is_file()) {
+        let rel = tp
+            .strip_prefix(&npm_dir)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| tp.to_string_lossy().into_owned());
+        args.push("--".to_string());
+        args.push(rel);
+    }
+
+    let out = match run_command_with_timeout(
+        &npm_bin,
+        &args,
+        workspace_root,
+        &npm_dir,
+        scrubbed_env,
+        true,
+        allow_unsandboxed,
+        test_timeout(),
+        TEST_TIMEOUT_ENV,
+    ) {
+        Ok(o) => o,
+        Err(e) => return format!("Test diagnosis error (npm test): {e}"),
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if out.status.success() {
+        return format!("Success: All npm tests passed!\n{}", stdout.trim());
+    }
+
+    let combined = format!("{stdout}\n{stderr}");
+    let lines: Vec<&str> = combined.lines().collect();
+    let tail: Vec<&str> = lines.iter().rev().take(30).copied().rev().collect();
+    format!(
+        "Npm Test Failed (Exit code {}):\n{}",
+        out.status
+            .code()
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "?".to_string()),
+        tail.join("\n")
+    )
 }
 
 #[derive(Debug, Clone)]
@@ -1367,5 +1564,65 @@ mod tests {
 
         let test_out = diagnose_test_failure_with_options(ws.path(), Some(&test_file), None, true);
         assert!(test_out.contains("Success: All tests passed!"), "{test_out}");
+    }
+
+    #[test]
+    fn timeout_defaults_and_env_overrides_work() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let prev_diag = std::env::var_os(DIAG_TIMEOUT_ENV);
+        let prev_test = std::env::var_os(TEST_TIMEOUT_ENV);
+        std::env::remove_var(DIAG_TIMEOUT_ENV);
+        std::env::remove_var(TEST_TIMEOUT_ENV);
+
+        assert_eq!(diagnostics_timeout(), Duration::from_secs(60));
+        assert_eq!(test_timeout(), Duration::from_secs(120));
+
+        std::env::set_var(DIAG_TIMEOUT_ENV, "75");
+        std::env::set_var(TEST_TIMEOUT_ENV, "240");
+        assert_eq!(diagnostics_timeout(), Duration::from_secs(75));
+        assert_eq!(test_timeout(), Duration::from_secs(240));
+
+        // Invalid or zero values fall back to defaults.
+        std::env::set_var(DIAG_TIMEOUT_ENV, "0");
+        std::env::set_var(TEST_TIMEOUT_ENV, "not-a-number");
+        assert_eq!(diagnostics_timeout(), Duration::from_secs(60));
+        assert_eq!(test_timeout(), Duration::from_secs(120));
+
+        match prev_diag {
+            Some(v) => std::env::set_var(DIAG_TIMEOUT_ENV, v),
+            None => std::env::remove_var(DIAG_TIMEOUT_ENV),
+        }
+        match prev_test {
+            Some(v) => std::env::set_var(TEST_TIMEOUT_ENV, v),
+            None => std::env::remove_var(TEST_TIMEOUT_ENV),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_error_mentions_elapsed_secs_and_env_override() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = tempdir().unwrap();
+        let trusted_bin = tempdir().unwrap();
+        let sleeper = trusted_bin.path().join("slow");
+        fs::write(&sleeper, "#!/bin/sh\nsleep 5\n").unwrap();
+        fs::set_permissions(&sleeper, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let err = run_command_with_timeout(
+            &sleeper,
+            &[],
+            ws.path(),
+            ws.path(),
+            None,
+            false,
+            true,
+            Duration::from_secs(1),
+            DIAG_TIMEOUT_ENV,
+        )
+        .unwrap_err();
+        assert!(err.contains("1 seconds"), "{err}");
+        assert!(err.contains(DIAG_TIMEOUT_ENV), "{err}");
     }
 }

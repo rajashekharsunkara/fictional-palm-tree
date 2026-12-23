@@ -2,7 +2,7 @@
 //! literal/regex search, definition lookup, git diff, and workspace summary.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use globset::Glob;
 use regex::{Regex, RegexBuilder};
@@ -457,32 +457,99 @@ pub fn get_git_diff(workspace_root: &Path, target_path: Option<&Path>, staged: b
     let Some(git_bin) = find_binary_in_path("git") else {
         return "Notice: 'git' is not installed on this system.".to_string();
     };
-    let git_dir = if workspace_root.join(".git").exists() {
-        workspace_root
-    } else if let Some(tp) = target_path {
-        tp.parent().unwrap_or(workspace_root)
-    } else {
-        workspace_root
-    };
-    if !git_dir.join(".git").exists() {
-        return "Notice: Not inside a git repository.".to_string();
-    }
 
-    let mut cmd = safe_git_command(&git_bin, workspace_root);
-    cmd.args(["diff", "--no-ext-diff", "--no-textconv"]);
-    if staged {
-        cmd.arg("--cached");
-    }
-    if let Some(tp) = target_path {
+    let canon_ws = workspace_root
+        .canonicalize()
+        .unwrap_or_else(|_| workspace_root.to_path_buf());
+
+    // Validate target_path upfront so protected or out-of-workspace paths never invoke git.
+    let resolved_target = if let Some(tp) = target_path {
         if is_protected_workspace_path(tp, workspace_root) {
             return format!(
                 "Security Block: '{}' is a protected path and cannot be diffed.",
                 display_path(workspace_root, tp)
             );
         }
-        cmd.arg("--").arg(tp);
+        let abs_tp = if tp.is_absolute() {
+            tp.to_path_buf()
+        } else {
+            workspace_root.join(tp)
+        };
+        if !path_within_root(&abs_tp, workspace_root, &canon_ws) {
+            return format!(
+                "Security Block: '{}' is outside the workspace and cannot be diffed.",
+                display_path(workspace_root, tp)
+            );
+        }
+        Some(abs_tp)
+    } else {
+        None
+    };
+
+    // Resolve repository top-level via hardened `git rev-parse --show-toplevel` so workspaces
+    // located inside a repository subdirectory work cleanly.
+    let mut toplevel = resolve_git_toplevel(&git_bin, workspace_root, workspace_root);
+    let mut allow_nested_repo = false;
+    if toplevel.is_none() {
+        if let Some(ref abs_tp) = resolved_target {
+            let sub_probe = if abs_tp.is_dir() {
+                abs_tp.as_path()
+            } else {
+                abs_tp.parent().unwrap_or(workspace_root)
+            };
+            if sub_probe != workspace_root {
+                toplevel = resolve_git_toplevel(&git_bin, workspace_root, sub_probe);
+                allow_nested_repo = true;
+            }
+        }
     }
-    cmd.current_dir(git_dir);
+    let Some(toplevel) = toplevel else {
+        return "Notice: Not a git repository.".to_string();
+    };
+
+    let canon_top = toplevel.canonicalize().unwrap_or_else(|_| toplevel.clone());
+    if allow_nested_repo {
+        if !canon_top.starts_with(&canon_ws) {
+            return "Notice: Not a git repository.".to_string();
+        }
+    } else if !canon_ws.starts_with(&canon_top) {
+        return "Notice: Not a git repository.".to_string();
+    }
+
+    let diff_cwd = if allow_nested_repo {
+        canon_top.as_path()
+    } else {
+        workspace_root
+    };
+    let canon_diff_cwd = diff_cwd
+        .canonicalize()
+        .unwrap_or_else(|_| diff_cwd.to_path_buf());
+
+    // Scope diff strictly to workspace_root (`-- .`) or the validated relative target path so
+    // sibling files outside workspace_root are never leaked.
+    let rel_pathspec = if let Some(ref abs_tp) = resolved_target {
+        let canon_tp = abs_tp.canonicalize().unwrap_or_else(|_| abs_tp.clone());
+        let rel = canon_tp
+            .strip_prefix(&canon_diff_cwd)
+            .or_else(|_| abs_tp.strip_prefix(diff_cwd))
+            .or_else(|_| abs_tp.strip_prefix(&canon_diff_cwd))
+            .unwrap_or_else(|_| Path::new("."));
+        if rel.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            rel.to_path_buf()
+        }
+    } else {
+        PathBuf::from(".")
+    };
+
+    let mut cmd = safe_git_command(&git_bin, workspace_root);
+    cmd.args(["diff", "--no-ext-diff", "--no-textconv", "--relative"]);
+    if staged {
+        cmd.arg("--cached");
+    }
+    cmd.arg("--").arg(&rel_pathspec);
+    cmd.current_dir(diff_cwd);
 
     match cmd.output() {
         Ok(out) => {
@@ -508,6 +575,46 @@ pub fn get_git_diff(workspace_root: &Path, target_path: Option<&Path>, staged: b
         }
         Err(e) => format!("Error running git diff: {e}"),
     }
+}
+
+fn resolve_git_toplevel(git_bin: &Path, workspace_root: &Path, dir: &Path) -> Option<PathBuf> {
+    let out = safe_git_command(git_bin, workspace_root)
+        .args(["rev-parse", "--show-toplevel"])
+        .current_dir(dir)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if s.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(s))
+    }
+}
+
+fn path_within_root(path: &Path, root: &Path, canon_root: &Path) -> bool {
+    if let Ok(canon_path) = path.canonicalize() {
+        return canon_path.starts_with(canon_root);
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return false;
+    }
+    let mut cursor = path;
+    while !cursor.exists() {
+        let Some(parent) = cursor.parent() else {
+            break;
+        };
+        cursor = parent;
+    }
+    if let Ok(canon_ancestor) = cursor.canonicalize() {
+        return canon_ancestor.starts_with(canon_root);
+    }
+    path.starts_with(root)
 }
 
 /// Compact workspace overview: tech stack, package manager, git branch/dirty count, top directories.
@@ -694,5 +801,58 @@ mod tests {
             let _ = get_workspace_summary(repo.path(), repo.path());
             assert!(!marker.exists(), "core.fsmonitor MUST NOT execute");
         }
+    }
+
+    #[test]
+    fn get_git_diff_discovers_parent_repo_without_leaking_siblings() {
+        let Some(git_bin) = find_binary_in_path("git") else {
+            return;
+        };
+        let repo = tempdir().unwrap();
+        let non_git = tempdir().unwrap();
+        let run = |args: &[&str]| {
+            let st = std::process::Command::new(&git_bin)
+                .args(args)
+                .current_dir(repo.path())
+                .status()
+                .unwrap();
+            assert!(st.success(), "git {args:?} failed");
+        };
+        run(&["init", "-q"]);
+        run(&["config", "user.name", "Test"]);
+        run(&["config", "user.email", "test@example.com"]);
+
+        let sub = repo.path().join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(repo.path().join("sibling.txt"), "orig\n").unwrap();
+        fs::write(sub.join("app.py"), "VALUE = 1\n").unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-q", "-m", "init"]);
+
+        // Modify both sibling (outside sub) and app.py (inside sub).
+        fs::write(repo.path().join("sibling.txt"), "SIBLING_SECRET\n").unwrap();
+        fs::write(sub.join("app.py"), "VALUE = 2\n").unwrap();
+
+        let diff = get_git_diff(&sub, None, false);
+        assert!(diff.contains("a/app.py b/app.py"), "{diff}");
+        assert!(diff.contains("VALUE = 2"), "{diff}");
+        assert!(!diff.contains("sibling.txt"), "{diff}");
+        assert!(!diff.contains("SIBLING_SECRET"), "{diff}");
+
+        // Specific target_path inside sub works, while escaping path is blocked.
+        let file_diff = get_git_diff(&sub, Some(&sub.join("app.py")), false);
+        assert!(file_diff.contains("VALUE = 2"), "{file_diff}");
+        let escaped = get_git_diff(&sub, Some(&repo.path().join("sibling.txt")), false);
+        assert!(escaped.contains("Security Block"), "{escaped}");
+
+        // Staged diff from subfolder is also scoped to sub.
+        run(&["add", "sibling.txt", "sub/app.py"]);
+        let staged = get_git_diff(&sub, None, true);
+        assert!(staged.contains("a/app.py b/app.py"), "{staged}");
+        assert!(!staged.contains("SIBLING_SECRET"), "{staged}");
+
+        // Non-git dir returns clean "Not a git repository".
+        let none = get_git_diff(non_git.path(), None, false);
+        assert!(none.to_ascii_lowercase().contains("not a git repository"), "{none}");
     }
 }

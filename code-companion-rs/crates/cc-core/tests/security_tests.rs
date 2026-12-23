@@ -663,7 +663,7 @@ fn command_validation_enforces_bare_names_ruff_git_pytest_and_paths() {
         "python script.py",
         "node -e 'console.log(1)'",
         "npm install",
-        "cargo test",
+        "cargo build",
         "uv run pytest",
         "git commit -m hi",
         "git clean -xdf",
@@ -678,6 +678,12 @@ fn command_validation_enforces_bare_names_ruff_git_pytest_and_paths() {
         );
     }
 
+    // Test-runner subcommand `cargo test` is allowed under EditTest without escalation
+    assert!(
+        validate_and_split_command("cargo test", &policy, PermissionProfile::EditTest, false)
+            .is_ok()
+    );
+
     // Allowed with allow_interpreters = true OR profile = Full
     assert!(validate_and_split_command(
         "python3 -c 'print(1)'",
@@ -687,7 +693,7 @@ fn command_validation_enforces_bare_names_ruff_git_pytest_and_paths() {
     )
     .is_ok());
     assert!(
-        validate_and_split_command("cargo test", &policy, PermissionProfile::Full, false).is_ok()
+        validate_and_split_command("cargo build", &policy, PermissionProfile::Full, false).is_ok()
     );
 
     // Unknown commands rejected even in Full

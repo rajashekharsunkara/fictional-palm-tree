@@ -50,6 +50,164 @@ use crate::tools::{
 };
 
 const DEFAULT_COMMAND_TIMEOUT_SECS: u64 = 60;
+const MAX_SCREENSHOT_UNDO_BYTES: u64 = 10 * 1024 * 1024;
+const MAX_SCREENSHOT_UNDO_ENTRIES: usize = 20;
+
+#[derive(Debug, Clone)]
+struct ScreenshotUndoEntry {
+    path: PathBuf,
+    before_bytes: Option<Vec<u8>>,
+}
+
+#[derive(Debug, Clone)]
+struct ScreenshotUndoOutcome {
+    restored: bool,
+    path: PathBuf,
+    before_sha256: Option<String>,
+    after_sha256: Option<String>,
+    message: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ScreenshotUndoHistory {
+    entries: Arc<RwLock<Vec<ScreenshotUndoEntry>>>,
+    last_was_screenshot: Arc<RwLock<bool>>,
+}
+
+impl ScreenshotUndoHistory {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn record(&self, path: PathBuf, before_bytes: Option<Vec<u8>>) {
+        let mut entries = self.entries.write().expect("screenshot_undo lock poisoned");
+        entries.push(ScreenshotUndoEntry { path, before_bytes });
+        if entries.len() > MAX_SCREENSHOT_UNDO_ENTRIES {
+            let excess = entries.len() - MAX_SCREENSHOT_UNDO_ENTRIES;
+            entries.drain(0..excess);
+        }
+        *self
+            .last_was_screenshot
+            .write()
+            .expect("last_was_screenshot lock poisoned") = true;
+    }
+
+    fn mark_text_edit(&self) {
+        *self
+            .last_was_screenshot
+            .write()
+            .expect("last_was_screenshot lock poisoned") = false;
+    }
+
+    fn last_was_screenshot(&self) -> bool {
+        *self
+            .last_was_screenshot
+            .read()
+            .expect("last_was_screenshot lock poisoned")
+    }
+
+    fn contains_target(&self, target: &Path) -> bool {
+        let entries = self.entries.read().expect("screenshot_undo lock poisoned");
+        entries.iter().rev().any(|e| paths_match(&e.path, target))
+    }
+
+    fn undo(&self, root: &Path, target: Option<&Path>) -> Option<ScreenshotUndoOutcome> {
+        let entry = {
+            let mut entries = self.entries.write().expect("screenshot_undo lock poisoned");
+            let idx = match target {
+                Some(t) => entries.iter().rposition(|e| paths_match(&e.path, t))?,
+                None => entries.len().checked_sub(1)?,
+            };
+            entries.remove(idx)
+        };
+        *self
+            .last_was_screenshot
+            .write()
+            .expect("last_was_screenshot lock poisoned") = false;
+
+        let rel = CodeCompanionServer::make_display_rel(root, &entry.path);
+        if !entry.path.starts_with(root) {
+            return Some(ScreenshotUndoOutcome {
+                restored: false,
+                path: entry.path,
+                before_sha256: None,
+                after_sha256: None,
+                message: format!("Security Block: refusing to undo screenshot outside workspace: '{rel}'."),
+            });
+        }
+
+        let current_sha = cc_storage::sha256_file(&entry.path).ok();
+        match entry.before_bytes {
+            None => {
+                if entry.path.exists() {
+                    if let Err(e) = std::fs::remove_file(&entry.path) {
+                        return Some(ScreenshotUndoOutcome {
+                            restored: false,
+                            path: entry.path,
+                            before_sha256: current_sha,
+                            after_sha256: None,
+                            message: format!("Error removing screenshot '{rel}': {e}"),
+                        });
+                    }
+                    Some(ScreenshotUndoOutcome {
+                        restored: true,
+                        path: entry.path,
+                        before_sha256: current_sha,
+                        after_sha256: None,
+                        message: format!("Undid screenshot creation: removed '{rel}'."),
+                    })
+                } else {
+                    Some(ScreenshotUndoOutcome {
+                        restored: true,
+                        path: entry.path,
+                        before_sha256: None,
+                        after_sha256: None,
+                        message: format!("Screenshot '{rel}' was already removed."),
+                    })
+                }
+            }
+            Some(bytes) => {
+                if let Err(e) = std::fs::write(&entry.path, &bytes) {
+                    return Some(ScreenshotUndoOutcome {
+                        restored: false,
+                        path: entry.path,
+                        before_sha256: current_sha,
+                        after_sha256: None,
+                        message: format!("Error restoring screenshot '{rel}': {e}"),
+                    });
+                }
+                Some(ScreenshotUndoOutcome {
+                    restored: true,
+                    path: entry.path,
+                    before_sha256: current_sha,
+                    after_sha256: Some(sha256_hex(&bytes)),
+                    message: format!("Restored previous screenshot '{rel}'."),
+                })
+            }
+        }
+    }
+}
+
+fn paths_match(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
+    }
+}
+
+fn snapshot_screenshot_before(path: &Path) -> Option<Option<Vec<u8>>> {
+    if !path.exists() {
+        return Some(None);
+    }
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_SCREENSHOT_UNDO_BYTES {
+        return None;
+    }
+    Some(Some(std::fs::read(path).ok()?))
+}
 
 type EgressValidatorFn =
     Box<dyn Fn(&str, &[(String, String)], bool) -> Result<Vec<std::net::SocketAddr>, String> + Send + Sync>;
@@ -129,6 +287,7 @@ pub struct ServerRuntimeConfig {
     pub allow_domains: Vec<String>,
     pub allow_localhost: bool,
     pub browser_allow_localhost: bool,
+    pub browser_allow_external: bool,
     pub bound_http_port: Option<u16>,
     pub allow_network: bool,
     pub unsafe_no_sandbox: bool,
@@ -171,6 +330,7 @@ pub struct SharedServerState {
     pub allow_interpreters: bool,
     pub allow_localhost: bool,
     pub browser_allow_localhost: bool,
+    pub browser_allow_external: bool,
     pub allowed_domains: Vec<String>,
     pub strict_domains: bool,
     pub bound_http_port: Option<u16>,
@@ -179,6 +339,7 @@ pub struct SharedServerState {
     pub workspaces: RwLock<BTreeMap<PathBuf, Arc<WorkspaceHandle>>>,
     pub client_roots: RwLock<BTreeMap<String, PathBuf>>,
     pub client_undos: RwLock<BTreeMap<String, UndoHistory>>,
+    pub client_screenshot_undos: RwLock<BTreeMap<String, ScreenshotUndoHistory>>,
 }
 
 impl SharedServerState {
@@ -204,6 +365,7 @@ impl SharedServerState {
             allow_interpreters: config.allow_interpreters,
             allow_localhost: config.allow_localhost,
             browser_allow_localhost: config.browser_allow_localhost,
+            browser_allow_external: config.browser_allow_external,
             allowed_domains: config.allow_domains,
             strict_domains: config.strict_domains,
             bound_http_port: config.bound_http_port,
@@ -212,6 +374,7 @@ impl SharedServerState {
             workspaces: RwLock::new(workspaces),
             client_roots: RwLock::new(BTreeMap::new()),
             client_undos: RwLock::new(BTreeMap::new()),
+            client_screenshot_undos: RwLock::new(BTreeMap::new()),
         })
     }
 
@@ -323,6 +486,23 @@ impl SharedServerState {
         }
         session_undo.clone()
     }
+
+    pub fn screenshot_undo_for(
+        &self,
+        client_id: &str,
+        session_undo: &ScreenshotUndoHistory,
+    ) -> ScreenshotUndoHistory {
+        if Self::is_persistent_client_id(client_id) {
+            return self
+                .client_screenshot_undos
+                .write()
+                .expect("client_screenshot_undos lock poisoned")
+                .entry(client_id.to_string())
+                .or_default()
+                .clone();
+        }
+        session_undo.clone()
+    }
 }
 
 /// Cloneable per-session MCP server handler implementing `rmcp::ServerHandler`.
@@ -331,6 +511,7 @@ pub struct CodeCompanionServer {
     pub state: Arc<SharedServerState>,
     pub active_root: Arc<RwLock<PathBuf>>,
     pub undo: UndoHistory,
+    pub screenshot_undo: ScreenshotUndoHistory,
     pub session_id: String,
     pub client_id: String,
 }
@@ -346,6 +527,7 @@ impl CodeCompanionServer {
             state,
             active_root: Arc::new(RwLock::new(initial_root)),
             undo: UndoHistory::new(),
+            screenshot_undo: ScreenshotUndoHistory::new(),
             session_id: uuid::Uuid::new_v4().to_string(),
             client_id: "default".to_string(),
         }
@@ -362,6 +544,11 @@ impl CodeCompanionServer {
 
     fn current_undo_for(&self, client_id: &str) -> UndoHistory {
         self.state.undo_for(client_id, &self.undo)
+    }
+
+    fn current_screenshot_undo_for(&self, client_id: &str) -> ScreenshotUndoHistory {
+        self.state
+            .screenshot_undo_for(client_id, &self.screenshot_undo)
     }
 
     fn current_handle_for(&self, client_id: &str) -> Option<Arc<WorkspaceHandle>> {
@@ -469,6 +656,7 @@ impl CodeCompanionServer {
         let policy = self.current_policy_for(client_id);
         let root = policy.workspace_root.clone();
         let undo = self.current_undo_for(client_id);
+        let screenshot_undo = self.current_screenshot_undo_for(client_id);
         let blocked_ports = self.state.blocked_localhost_ports();
 
         match name {
@@ -741,6 +929,9 @@ impl CodeCompanionServer {
                     params.end_line,
                     Some(&undo),
                 );
+                if edit.changed {
+                    screenshot_undo.mark_text_edit();
+                }
                 self.edit_to_output(&root, &target, edit)
             }
 
@@ -770,6 +961,9 @@ impl CodeCompanionServer {
                     &params.replacement_content,
                     Some(&undo),
                 );
+                if edit.changed {
+                    screenshot_undo.mark_text_edit();
+                }
                 self.edit_to_output(&root, &target, edit)
             }
 
@@ -798,6 +992,9 @@ impl CodeCompanionServer {
                     &params.replacement_content,
                     Some(&undo),
                 );
+                if edit.changed {
+                    screenshot_undo.mark_text_edit();
+                }
                 self.edit_to_output(&root, &target, edit)
             }
 
@@ -820,6 +1017,9 @@ impl CodeCompanionServer {
                 };
                 self.record_checkpoint_for(client_id, "pre write_file", "write_file");
                 let edit = write_file(&root, &target, &params.content, Some(&undo));
+                if edit.changed {
+                    screenshot_undo.mark_text_edit();
+                }
                 self.edit_to_output(&root, &target, edit)
             }
 
@@ -846,7 +1046,29 @@ impl CodeCompanionServer {
                     None => None,
                 };
 
-                // 1. Try per-session in-memory undo first (covers modified AND newly created files).
+                // 1a. Handle in-memory screenshot undo when targeting a tracked screenshot
+                //     or when the most recent mutation was a screenshot capture.
+                let prefer_screenshot_undo = match target.as_deref() {
+                    Some(t) => screenshot_undo.contains_target(t),
+                    None => screenshot_undo.last_was_screenshot(),
+                };
+                if prefer_screenshot_undo {
+                    if let Some(shot) = screenshot_undo.undo(&root, target.as_deref()) {
+                        if !shot.restored {
+                            return ToolExecutionOutput::err_text(shot.message);
+                        }
+                        let mut result = ToolExecutionOutput::ok_text(shot.message);
+                        result.files_written.push(FileWriteRecord {
+                            path: Self::make_display_rel(&root, &shot.path),
+                            before_sha256: shot.before_sha256,
+                            after_sha256: shot.after_sha256,
+                            operation: "undo_screenshot".to_string(),
+                        });
+                        return result;
+                    }
+                }
+
+                // 1b. Try per-session in-memory undo (covers modified AND newly created text files).
                 let mem = undo.undo_last_edit(&root, target.as_deref());
                 if mem.restored {
                     let mut result = ToolExecutionOutput::ok_text(mem.message);
@@ -865,6 +1087,24 @@ impl CodeCompanionServer {
                         });
                     }
                     return result;
+                }
+
+                // 1c. If text undo was empty and no specific file was requested, undo the latest
+                //     tracked screenshot before falling back to shadow-git checkpoint restore.
+                if target.is_none() {
+                    if let Some(shot) = screenshot_undo.undo(&root, None) {
+                        if !shot.restored {
+                            return ToolExecutionOutput::err_text(shot.message);
+                        }
+                        let mut result = ToolExecutionOutput::ok_text(shot.message);
+                        result.files_written.push(FileWriteRecord {
+                            path: Self::make_display_rel(&root, &shot.path),
+                            before_sha256: shot.before_sha256,
+                            after_sha256: shot.after_sha256,
+                            operation: "undo_screenshot".to_string(),
+                        });
+                        return result;
+                    }
                 }
 
                 let Some(handle) = self.current_handle_for(client_id) else {
@@ -1302,6 +1542,7 @@ impl CodeCompanionServer {
                     None => None,
                 };
 
+                let screenshot_before = screenshot_out.as_deref().and_then(snapshot_screenshot_before);
                 let validator = self.build_egress_validator(&policy);
                 let opts = BrowserOptions {
                     wait_ms: params.wait_ms,
@@ -1316,6 +1557,7 @@ impl CodeCompanionServer {
                     timeout_secs: params.timeout,
                     include_dom_summary: params.include_dom_summary,
                     allow_localhost: browser_allow_localhost,
+                    allow_external: self.state.browser_allow_external,
                 };
 
                 let inspected = inspect_browser_page(
@@ -1339,9 +1581,16 @@ impl CodeCompanionServer {
 
                 let mut files_written = Vec::new();
                 if let Some(saved) = inspected.saved_screenshot {
+                    let before_sha256 = screenshot_before
+                        .as_ref()
+                        .and_then(|opt| opt.as_deref())
+                        .map(sha256_hex);
+                    if let Some(before_bytes) = screenshot_before {
+                        screenshot_undo.record(saved.clone(), before_bytes);
+                    }
                     files_written.push(FileWriteRecord {
                         path: Self::make_display_rel(&root, &saved),
-                        before_sha256: None,
+                        before_sha256,
                         after_sha256: cc_storage::sha256_file(&saved).ok(),
                         operation: "screenshot".to_string(),
                     });
@@ -1563,7 +1812,9 @@ impl CodeCompanionServer {
                 let _ = child.wait().await;
                 stdout_task.abort();
                 stderr_task.abort();
-                let timeout_msg = format!("Error: Command timed out after {timeout_secs} seconds.");
+                let timeout_msg = format!(
+                    "Error: Command timed out after {timeout_secs} seconds (override with CODE_COMPANION_COMMAND_TIMEOUT_SECS)."
+                );
                 if let Some(ref session) = cleanroom_session {
                     let hits = session.scan_workspace_writes(&before_text_digests);
                     if !hits.is_empty() {
@@ -1662,6 +1913,8 @@ fn is_security_block_output(text: &str) -> bool {
             || section.starts_with("Diagnostic execution error (cargo): Security Block:")
             || section.starts_with("Test diagnosis error (pytest): Security Block:")
             || section.starts_with("Test diagnosis error (cargo test): Security Block:")
+            || section.starts_with("Test diagnosis error (go test): Security Block:")
+            || section.starts_with("Test diagnosis error (npm test): Security Block:")
     })
 }
 
@@ -1680,14 +1933,34 @@ fn is_test_runner_crash_output(text: &str) -> bool {
         || text.starts_with("Test diagnosis error (")
         || text.starts_with("Pytest Failed (Exit code ")
         || text.starts_with("Cargo Test Failed (Exit code ")
+        || text.starts_with("Go Test Failed (Exit code ")
+        || text.starts_with("Npm Test Failed (Exit code ")
 }
 
 fn format_git_status_line(target_dir: &Path, policy: &WorkspacePolicy) -> Option<String> {
-    if !target_dir.join(".git").exists() {
-        return None;
-    }
     let git_bin = resolve_trusted_command_binary("git", policy).ok()?;
     let scrubbed = build_scrubbed_env(&policy.workspace_root);
+
+    let toplevel_argv = harden_git_argv(&[
+        "git".to_string(),
+        "rev-parse".to_string(),
+        "--show-toplevel".to_string(),
+    ]);
+    let toplevel_out = std::process::Command::new(&git_bin)
+        .args(&toplevel_argv[1..])
+        .current_dir(target_dir)
+        .env_clear()
+        .envs(&scrubbed)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !toplevel_out.status.success()
+        || String::from_utf8_lossy(&toplevel_out.stdout)
+            .trim()
+            .is_empty()
+    {
+        return None;
+    }
 
     let branch_argv = harden_git_argv(&[
         "git".to_string(),
@@ -1715,6 +1988,8 @@ fn format_git_status_line(target_dir: &Path, policy: &WorkspacePolicy) -> Option
         "git".to_string(),
         "status".to_string(),
         "--porcelain".to_string(),
+        "--".to_string(),
+        ".".to_string(),
     ]);
     let status_out = std::process::Command::new(&git_bin)
         .args(&status_argv[1..])

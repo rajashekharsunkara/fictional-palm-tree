@@ -22,14 +22,15 @@ const MAX_GIT_IDENTITY_LEN: usize = 256;
 pub const BOUNDED_COMMANDS: &[&str] = &["ruff", "ls", "cat", "echo"];
 
 /// Code-executing test runners gated behind `profile.can_run_tests()` (`edit-test` / `full`).
-pub const TEST_RUNNER_COMMANDS: &[&str] = &["pytest"];
+pub const TEST_RUNNER_COMMANDS: &[&str] = &["pytest", "cargo test", "npm test", "npm t", "go test"];
 
 /// Read-only `git` subcommands allowed in bounded mode.
 pub const READ_ONLY_GIT_SUBCOMMANDS: &[&str] =
     &["status", "diff", "log", "show", "branch", "rev-parse"];
 
 /// Interpreter / toolchain commands gated behind `allow_interpreters || profile == Full`.
-pub const INTERPRETER_COMMANDS: &[&str] = &["python", "python3", "node", "npm", "cargo", "uv"];
+pub const INTERPRETER_COMMANDS: &[&str] =
+    &["python", "python3", "node", "npm", "cargo", "go", "uv"];
 
 /// Safe baseline environment variables allowed to pass through into subprocesses.
 const SAFE_BASELINE_ENV_VARS: &[&str] = &[
@@ -310,9 +311,10 @@ fn find_unquoted_shell_operator(cmd: &str) -> Option<&'static str> {
 /// - Tiered command allowlisting:
 ///   - `BOUNDED_COMMANDS`: `ruff`, `ls`, `cat`, `echo`, and read-only `git` subcommands
 ///     (`status`, `diff`, `log`, `show`, `branch`, `rev-parse`).
-///   - `TEST_RUNNER_COMMANDS`: `pytest` (requires `profile.can_run_tests()`).
-///   - `INTERPRETER_COMMANDS`: `python`, `python3`, `node`, `npm`, `cargo`, mutating `git`, `uv`,
-///     gated behind `allow_interpreters || profile == PermissionProfile::Full`.
+///   - `TEST_RUNNER_COMMANDS`: `pytest`, `cargo test`, `npm test`/`npm t`, `go test`
+///     (requires `profile.can_run_tests()`).
+///   - `INTERPRETER_COMMANDS`: `python`, `python3`, `node`, non-test `npm`/`cargo`/`go`,
+///     mutating `git`, `uv`, gated behind `allow_interpreters || profile == PermissionProfile::Full`.
 ///   - Mutating `git` is NEVER allowed when `!profile.can_write()`.
 /// - Validation of path-like arguments (and `<rev>:<path>` git specs) through
 ///   `policy.resolve_safe_path(arg, false)`.
@@ -354,7 +356,7 @@ pub fn validate_and_split_command(
         return Ok(argv);
     }
 
-    if TEST_RUNNER_COMMANDS.contains(&program) {
+    if program == "pytest" {
         if !profile.can_run_tests() {
             return Err(SecurityError::PermissionDenied {
                 action: program.to_string(),
@@ -362,6 +364,21 @@ pub fn validate_and_split_command(
             });
         }
         validate_pytest_args(&argv[1..], policy)?;
+        return Ok(argv);
+    }
+
+    if program == "cargo" {
+        validate_cargo_command(&argv[1..], policy, profile, escalated)?;
+        return Ok(argv);
+    }
+
+    if program == "npm" {
+        validate_npm_command(&argv[1..], policy, profile, escalated)?;
+        return Ok(argv);
+    }
+
+    if program == "go" {
+        validate_go_command(&argv[1..], policy, profile, escalated)?;
         return Ok(argv);
     }
 
@@ -386,6 +403,476 @@ pub fn validate_and_split_command(
         reason: "command is not in BOUNDED_COMMANDS, TEST_RUNNER_COMMANDS, or INTERPRETER_COMMANDS"
             .to_string(),
     })
+}
+
+fn validate_cargo_command(
+    args: &[String],
+    policy: &WorkspacePolicy,
+    profile: PermissionProfile,
+    escalated: bool,
+) -> Result<(), SecurityError> {
+    let mut idx = 0;
+    let mut subcommand: Option<&str> = None;
+    let mut dangerous_leading_flag: Option<&str> = None;
+
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if arg == "--" {
+            break;
+        }
+        if matches!(
+            arg,
+            "-q" | "--quiet" | "-v" | "-vv" | "--verbose" | "--offline" | "--locked" | "--frozen"
+        ) {
+            idx += 1;
+            continue;
+        }
+        if arg == "--color" {
+            idx += 2;
+            continue;
+        }
+        if arg.starts_with("--color=") {
+            idx += 1;
+            continue;
+        }
+        if arg == "--manifest-path" {
+            let Some(val) = args.get(idx + 1) else {
+                return Err(SecurityError::CommandParseError(
+                    "cargo --manifest-path requires a path argument".to_string(),
+                ));
+            };
+            policy.resolve_safe_path(val, false)?;
+            idx += 2;
+            continue;
+        }
+        if let Some(val) = arg.strip_prefix("--manifest-path=") {
+            policy.resolve_safe_path(val, false)?;
+            idx += 1;
+            continue;
+        }
+        if arg.starts_with('+') || arg.starts_with('-') {
+            dangerous_leading_flag = Some(arg);
+            if matches!(arg, "--config" | "-Z" | "--target-dir" | "-C") {
+                idx += 2;
+            } else {
+                idx += 1;
+            }
+            continue;
+        }
+        subcommand = Some(arg);
+        idx += 1;
+        break;
+    }
+
+    if subcommand == Some("test") && dangerous_leading_flag.is_none() {
+        if !profile.can_run_tests() && !escalated {
+            return Err(SecurityError::PermissionDenied {
+                action: "cargo test".to_string(),
+                profile,
+            });
+        }
+        validate_cargo_test_args(&args[idx..], policy, escalated)?;
+        return Ok(());
+    }
+
+    if !escalated {
+        let cmd_label = match (dangerous_leading_flag, subcommand) {
+            (Some(flag), _) => format!("cargo {flag}"),
+            (None, Some(sub)) => format!("cargo {sub}"),
+            (None, None) => "cargo".to_string(),
+        };
+        return Err(SecurityError::CommandRequiresEscalation {
+            command: cmd_label,
+            reason: "only 'cargo test' is allowed without interpreter escalation".to_string(),
+        });
+    }
+
+    validate_cargo_path_args(args, policy)?;
+    Ok(())
+}
+
+fn validate_cargo_path_args(args: &[String], policy: &WorkspacePolicy) -> Result<(), SecurityError> {
+    let mut expect_path = false;
+    for arg in args {
+        if expect_path {
+            expect_path = false;
+            policy.resolve_safe_path(arg, false)?;
+            continue;
+        }
+        if matches!(arg.as_str(), "--manifest-path" | "--target-dir" | "--path") {
+            expect_path = true;
+            continue;
+        }
+        if let Some(val) = flag_path_value(arg) {
+            policy.resolve_safe_path(val, false)?;
+            continue;
+        }
+        if is_explicit_path_arg(arg) {
+            policy.resolve_safe_path(arg, false)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_cargo_test_args(
+    args: &[String],
+    policy: &WorkspacePolicy,
+    escalated: bool,
+) -> Result<(), SecurityError> {
+    let mut expect_path = false;
+    let mut after_double_dash = false;
+    for arg in args {
+        if expect_path {
+            expect_path = false;
+            policy.resolve_safe_path(arg, false)?;
+            continue;
+        }
+        if arg == "--" && !after_double_dash {
+            after_double_dash = true;
+            continue;
+        }
+        if !after_double_dash
+            && !escalated
+            && (arg == "--config"
+                || arg.starts_with("--config=")
+                || arg == "-Z"
+                || arg.starts_with("-Z"))
+        {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: format!("cargo test {arg}"),
+                reason: "cargo override flag is restricted without interpreter escalation"
+                    .to_string(),
+            });
+        }
+        if !after_double_dash
+            && matches!(arg.as_str(), "--manifest-path" | "--target-dir" | "--path")
+        {
+            expect_path = true;
+            continue;
+        }
+        if let Some(val) = flag_path_value(arg) {
+            policy.resolve_safe_path(val, false)?;
+            continue;
+        }
+        if is_explicit_path_arg(arg) {
+            policy.resolve_safe_path(arg, false)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_npm_command(
+    args: &[String],
+    policy: &WorkspacePolicy,
+    profile: PermissionProfile,
+    escalated: bool,
+) -> Result<(), SecurityError> {
+    let mut idx = 0;
+    let mut subcommand: Option<&str> = None;
+    let mut dangerous_leading_flag: Option<&str> = None;
+
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if arg == "--" {
+            break;
+        }
+        if matches!(
+            arg,
+            "--silent" | "-s" | "--quiet" | "-q" | "--no-audit" | "--no-fund"
+        ) || arg.starts_with("--color=")
+            || arg.starts_with("--loglevel=")
+        {
+            idx += 1;
+            continue;
+        }
+        if matches!(arg, "--prefix" | "-C" | "--cwd") {
+            let Some(val) = args.get(idx + 1) else {
+                return Err(SecurityError::CommandParseError(format!(
+                    "npm {arg} requires a path argument"
+                )));
+            };
+            policy.resolve_safe_path(val, false)?;
+            idx += 2;
+            continue;
+        }
+        if let Some(val) = arg
+            .strip_prefix("--prefix=")
+            .or_else(|| arg.strip_prefix("--cwd="))
+        {
+            policy.resolve_safe_path(val, false)?;
+            idx += 1;
+            continue;
+        }
+        if arg.starts_with('-') {
+            dangerous_leading_flag = Some(arg);
+            if matches!(
+                arg,
+                "--userconfig" | "--globalconfig" | "--script-shell" | "--cache" | "--registry"
+            ) {
+                idx += 2;
+            } else {
+                idx += 1;
+            }
+            continue;
+        }
+        subcommand = Some(arg);
+        idx += 1;
+        break;
+    }
+
+    if let Some(sub @ ("test" | "t")) = subcommand.filter(|_| dangerous_leading_flag.is_none()) {
+        if !profile.can_run_tests() && !escalated {
+            return Err(SecurityError::PermissionDenied {
+                action: format!("npm {sub}"),
+                profile,
+            });
+        }
+        validate_npm_test_args(&args[idx..], policy, escalated)?;
+        return Ok(());
+    }
+
+    if !escalated {
+        let cmd_label = match (dangerous_leading_flag, subcommand) {
+            (Some(flag), _) => format!("npm {flag}"),
+            (None, Some(sub)) => format!("npm {sub}"),
+            (None, None) => "npm".to_string(),
+        };
+        return Err(SecurityError::CommandRequiresEscalation {
+            command: cmd_label,
+            reason: "only 'npm test' / 'npm t' is allowed without interpreter escalation"
+                .to_string(),
+        });
+    }
+
+    validate_path_like_args("npm", args, policy)?;
+    Ok(())
+}
+
+fn validate_npm_test_args(
+    args: &[String],
+    policy: &WorkspacePolicy,
+    escalated: bool,
+) -> Result<(), SecurityError> {
+    let mut expect_path = false;
+    let mut after_double_dash = false;
+    for arg in args {
+        if expect_path {
+            expect_path = false;
+            policy.resolve_safe_path(arg, false)?;
+            continue;
+        }
+        if arg == "--" && !after_double_dash {
+            after_double_dash = true;
+            continue;
+        }
+        if !after_double_dash
+            && !escalated
+            && (matches!(
+                arg.as_str(),
+                "--global"
+                    | "-g"
+                    | "--script-shell"
+                    | "--userconfig"
+                    | "--globalconfig"
+                    | "--node-options"
+                    | "--registry"
+            ) || arg.starts_with("--script-shell=")
+                || arg.starts_with("--userconfig=")
+                || arg.starts_with("--globalconfig=")
+                || arg.starts_with("--node-options=")
+                || arg.starts_with("--registry="))
+        {
+            return Err(SecurityError::CommandRequiresEscalation {
+                command: format!("npm test {arg}"),
+                reason: "npm override flag is restricted without interpreter escalation"
+                    .to_string(),
+            });
+        }
+        if !after_double_dash
+            && matches!(
+                arg.as_str(),
+                "--prefix" | "-C" | "--cwd" | "--workspace" | "-w" | "--cache"
+            )
+        {
+            expect_path = true;
+            continue;
+        }
+        if let Some(val) = flag_path_value(arg) {
+            policy.resolve_safe_path(val, false)?;
+            continue;
+        }
+        if is_explicit_path_arg(arg) {
+            policy.resolve_safe_path(arg, false)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_go_command(
+    args: &[String],
+    policy: &WorkspacePolicy,
+    profile: PermissionProfile,
+    escalated: bool,
+) -> Result<(), SecurityError> {
+    let mut idx = 0;
+    let mut subcommand: Option<&str> = None;
+
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        if arg == "-C" {
+            let Some(val) = args.get(idx + 1) else {
+                return Err(SecurityError::CommandParseError(
+                    "go -C requires a directory argument".to_string(),
+                ));
+            };
+            policy.resolve_safe_path(val, false)?;
+            idx += 2;
+            continue;
+        }
+        if let Some(val) = arg.strip_prefix("-C=") {
+            policy.resolve_safe_path(val, false)?;
+            idx += 1;
+            continue;
+        }
+        if arg.starts_with('-') {
+            break;
+        }
+        subcommand = Some(arg);
+        idx += 1;
+        break;
+    }
+
+    if subcommand == Some("test") {
+        if !profile.can_run_tests() && !escalated {
+            return Err(SecurityError::PermissionDenied {
+                action: "go test".to_string(),
+                profile,
+            });
+        }
+        validate_go_test_args(&args[idx..], policy, escalated)?;
+        return Ok(());
+    }
+
+    if !escalated {
+        let cmd_label = match subcommand {
+            Some(sub) => format!("go {sub}"),
+            None => "go".to_string(),
+        };
+        return Err(SecurityError::CommandRequiresEscalation {
+            command: cmd_label,
+            reason: "only 'go test' is allowed without interpreter escalation".to_string(),
+        });
+    }
+
+    validate_path_like_args("go", args, policy)?;
+    Ok(())
+}
+
+fn validate_go_test_args(
+    args: &[String],
+    policy: &WorkspacePolicy,
+    escalated: bool,
+) -> Result<(), SecurityError> {
+    let mut expect_path = false;
+    let mut skip_value = false;
+    let mut after_double_dash = false;
+
+    for arg in args {
+        if expect_path {
+            expect_path = false;
+            policy.resolve_safe_path(arg, false)?;
+            continue;
+        }
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        if arg == "--" && !after_double_dash {
+            after_double_dash = true;
+            continue;
+        }
+        if !after_double_dash
+            && arg.starts_with('-')
+        {
+            let stripped = arg.strip_prefix("--").or_else(|| arg.strip_prefix('-')).unwrap_or(arg);
+            let (flag_name, inline_val) = match stripped.split_once('=') {
+                Some((f, v)) => (f, Some(v)),
+                None => (stripped, None),
+            };
+
+            if !escalated
+                && matches!(
+                    flag_name,
+                    "exec" | "toolexec" | "overlay" | "ldflags" | "gcflags" | "asmflags"
+                )
+            {
+                return Err(SecurityError::CommandRequiresEscalation {
+                    command: format!("go test -{flag_name}"),
+                    reason: "go compiler/execution override flag is restricted without interpreter escalation"
+                        .to_string(),
+                });
+            }
+
+            if matches!(
+                flag_name,
+                "modfile"
+                    | "C"
+                    | "o"
+                    | "coverprofile"
+                    | "cpuprofile"
+                    | "memprofile"
+                    | "blockprofile"
+                    | "mutexprofile"
+                    | "trace"
+                    | "outputdir"
+            ) {
+                if let Some(val) = inline_val {
+                    policy.resolve_safe_path(val, false)?;
+                } else {
+                    expect_path = true;
+                }
+                continue;
+            }
+
+            if matches!(
+                flag_name,
+                "run"
+                    | "bench"
+                    | "skip"
+                    | "fuzz"
+                    | "timeout"
+                    | "count"
+                    | "parallel"
+                    | "tags"
+                    | "cpu"
+                    | "fuzztime"
+                    | "benchtime"
+                    | "list"
+                    | "vet"
+                    | "mod"
+            ) {
+                if inline_val.is_none() {
+                    skip_value = true;
+                }
+                continue;
+            }
+        }
+
+        if let Some(val) = flag_path_value(arg) {
+            policy.resolve_safe_path(val, false)?;
+            continue;
+        }
+        if let Some(prefix) = arg.strip_suffix("/...") {
+            if !prefix.is_empty() {
+                policy.resolve_safe_path(prefix, false)?;
+            }
+            continue;
+        }
+        if is_explicit_path_arg(arg) {
+            policy.resolve_safe_path(arg, false)?;
+        }
+    }
+    Ok(())
 }
 
 fn validate_pytest_args(args: &[String], policy: &WorkspacePolicy) -> Result<(), SecurityError> {
@@ -883,7 +1370,8 @@ fn flag_path_value(arg: &str) -> Option<&str> {
     let (flag, val) = arg.split_once('=')?;
     match flag {
         "--config" | "--rootdir" | "--file" | "--output" | "--output-file" | "--override-ini"
-        | "--cache-dir" | "--basetemp" => Some(val),
+        | "--cache-dir" | "--basetemp" | "--manifest-path" | "--target-dir" | "--prefix"
+        | "--cwd" | "--workspace" => Some(val),
         _ if is_explicit_path_arg(val) => Some(val),
         _ => None,
     }
@@ -1414,5 +1902,121 @@ mod tests {
             env.get("PYTHONUSERBASE").map(String::as_str),
             Some(expected.as_str())
         );
+    }
+
+    #[test]
+    fn test_runner_tiering_allows_safe_tests_and_rejects_non_tests_or_escapes() {
+        let ws = TempDir::new().unwrap();
+        fs::create_dir_all(ws.path().join("sub")).unwrap();
+        fs::write(ws.path().join("Cargo.toml"), "[package]\nname=\"demo\"\n").unwrap();
+        fs::write(ws.path().join(".env"), "SECRET=1\n").unwrap();
+        let policy = WorkspacePolicy::new(ws.path()).unwrap();
+
+        assert!(TEST_RUNNER_COMMANDS.contains(&"pytest"));
+        assert!(TEST_RUNNER_COMMANDS.contains(&"cargo test"));
+        assert!(TEST_RUNNER_COMMANDS.contains(&"npm test"));
+        assert!(TEST_RUNNER_COMMANDS.contains(&"npm t"));
+        assert!(TEST_RUNNER_COMMANDS.contains(&"go test"));
+        assert!(INTERPRETER_COMMANDS.contains(&"go"));
+
+        for allowed in [
+            "cargo test",
+            "cargo test -p cc-core --lib",
+            "cargo test --manifest-path Cargo.toml",
+            "cargo test -- --nocapture",
+            "npm test",
+            "npm t",
+            "npm test -- --run",
+            "go test ./...",
+            "go test ./sub/...",
+            "go -C sub test -run TestFoo .",
+        ] {
+            assert!(
+                validate_and_split_command(allowed, &policy, PermissionProfile::EditTest, false)
+                    .is_ok(),
+                "expected '{allowed}' to be allowed under EditTest"
+            );
+            assert!(
+                matches!(
+                    validate_and_split_command(allowed, &policy, PermissionProfile::ReadOnly, false),
+                    Err(SecurityError::PermissionDenied { .. })
+                ),
+                "expected '{allowed}' to be denied under ReadOnly"
+            );
+            assert!(
+                matches!(
+                    validate_and_split_command(allowed, &policy, PermissionProfile::Edit, false),
+                    Err(SecurityError::PermissionDenied { .. })
+                ),
+                "expected '{allowed}' to be denied under Edit"
+            );
+        }
+
+        for escalated_only in [
+            "cargo build",
+            "cargo run",
+            "cargo install ripgrep",
+            "cargo publish",
+            "cargo +nightly test",
+            "cargo --config evil.toml test",
+            "cargo test --config build.rustc-wrapper=sh",
+            "cargo test -Z unstable-options",
+            "node -e 'console.log(1)'",
+            "npm run test",
+            "npm run build",
+            "npm exec vitest",
+            "npm install",
+            "npm publish",
+            "npm test --script-shell=/bin/sh",
+            "npm test --global",
+            "go run main.go",
+            "go build",
+            "go install ./...",
+            "go generate ./...",
+            "go test -exec=/bin/sh ./...",
+            "go test -toolexec=evil ./...",
+            "go test -overlay=/etc/overlay.json ./...",
+            "go test -ldflags=-extld=/bin/sh ./...",
+        ] {
+            assert!(
+                matches!(
+                    validate_and_split_command(
+                        escalated_only,
+                        &policy,
+                        PermissionProfile::EditTest,
+                        false
+                    ),
+                    Err(SecurityError::CommandRequiresEscalation { .. })
+                ),
+                "expected escalation error for '{escalated_only}'"
+            );
+        }
+
+        for path_escape in [
+            "cargo test --manifest-path ../outside/Cargo.toml",
+            "cargo test --manifest-path=/etc/Cargo.toml",
+            "cargo test --manifest-path .env",
+            "npm test --prefix ../outside",
+            "npm test -- ../outside/test.js",
+            "go test ../...",
+            "go test -modfile ../outside.mod ./...",
+            "go -C ../outside test ./...",
+            "go test -coverprofile=/tmp/evil.cov ./...",
+        ] {
+            let res_default =
+                validate_and_split_command(path_escape, &policy, PermissionProfile::EditTest, false);
+            assert!(res_default.is_err(), "expected path block for '{path_escape}'");
+        }
+
+        // Manifest-path escape remains blocked even with allow_interpreters = true.
+        assert!(matches!(
+            validate_and_split_command(
+                "cargo test --manifest-path ../outside/Cargo.toml",
+                &policy,
+                PermissionProfile::Full,
+                true
+            ),
+            Err(SecurityError::PathOutsideWorkspace { .. })
+        ));
     }
 }

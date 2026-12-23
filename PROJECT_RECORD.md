@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–11)
+# Code Companion — Living Project Record (Rounds 0–12)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -22,6 +22,7 @@
 | **Round 9** | 2026-12-23 | Rust `./code-companion-rs/` | **`140/140`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted | Persisted `switch_workspace`/undo per HTTP token `client_id` for stateless `claude.ai` reconnects, validated `cwd.is_dir()`, masked protected files inside `--allow-root` |
 | **Round 10** | 2026-12-23 | Rust `./code-companion-rs/` + docs | **`148/148`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted | Added OAuth 2.1 + PKCE (`S256`) + Client ID/Secret auth server & RFC 8414/9728 discovery for Gemini MCP connector (static Bearer auth preserved) |
 | **Round 11** | 2026-12-23 | Rust `./code-companion-rs/` + `action.yml` + `release.yml` + docs | **`168/168`** Rust tests + **`61/61`** live agent QA | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`d6061bb8...`) | Universal chatbot MCP/OAuth parity (RFC 9207/OIDC/7591/8252/8707/CORS/`Origin`/`Accept`), multi-OS & multi-distro Linux portability + `PRODUCT_PLAN.md` §4.1, and all live agent-user QA fixes |
+| **Round 12** | 2026-12-24 | Rust `./code-companion-rs/` + host `pytest` + docs | **`189/189`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`e712cdb4...`) | Fixed live connector review bugs: fuzzy symbol guard, Python indent & JSON rollback, `replace_symbol` disambiguation/indent, `cargo`/`npm`/`go test` runners, timeouts, subfolder git, browser exfil guard (`--allow-browser-external`), screenshot undo, MD/news/research polish, and host `pytest 9.2.0` via `uv tool` |
 
 ---
 
@@ -448,6 +449,41 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - Added `### 4.1 OS & Linux Distro Support Matrix`, clarified `bwrap` clean room vs Landlock primitive throughout, expanded Section 5 item 1 & added `#### Chatbot Connector Compatibility Notes (Round 11)`, split Section 7 step 2 into `2(a)` (Linux Tier 1+2) and `2(b)` (macOS/Windows), added Open Decision #6 (Windows native vs WSL2), updated `minimal` tool count to `11`, and synced verified test counts to `168/168`.
+
+---
+
+## Round 12 (`2026-12-24`) — Live MCP Review Bug Fixes, Multi-Language Test Runners & Host `pytest` Restoration (Board `#114`–`#130`)
+
+### Trigger / Goal
+- Two live reviews run through connected MCP clients surfaced 4 critical bugs (`replace_content` fuzzy-matching `price_gold` → `price_other`, Python `IndentationError` saved before rollback, `replace_symbol` silent ambiguity + unindented class method drop, missing host `pytest` blocking clean-room tripwire testing), 3 medium issues (`cargo` `15s`/`30s` timeouts, subfolder git repo detection, `inspect_browser_page` JS sending outbound query-string requests to `example.com`), Rust/Node/Go test-runner escalation blocking remote users, and 5 minor/UX polish items (`.json` syntax validation, bold-markdown spacing, `FileNotFound` vs `AccessDenied` for missing in-workspace files, dateless `news` search, verbose `deep_research` dumps, screenshot undo).
+
+### Options & Decisions
+- **Multi-language test runners in `TEST_RUNNER_COMMANDS`:** Allowed strictly `cargo test`, `npm test`/`npm t`, and `go test` under `edit-test` (all confined inside the fail-closed `bwrap` clean room with workspace-contained path flags); kept `cargo build`/`run`/`install`/`publish`, `npm run`/`exec`/`install`, `go run`/`build`/`install`/`generate`, `node`, `python`, mutating `git`, and `uv` gated behind `--allow-interpreters`/`--profile full`.
+- **Browser exfiltration guard default-closed:** `inspect_browser_page` now defaults `allow_external = false` (same-origin + loopback only; opt-in via `--allow-browser-external`), blocking cross-origin requests with `BlockedByClient` and omitting query strings from the blocked-origin summary so leaked data isn't echoed.
+- **Host `pytest` fix (user-local only):** Replaced broken pip shim (`#!/usr/bin/python` 3.15.2 vs `~/.local/lib/python3.14/`) with isolated `uv tool install --python 3.14 --force pytest` (`pytest 9.2.0` under `~/.local/share/uv/tools/pytest`, already ro-bound inside `CleanRoomSession`).
+- **Deliberately kept as-is:** Kept `--allow-root %h/Documents/code-companion` on `code-companion.service` (user-requested earlier for review); verified `tools/list` returns all `24` tools on both stdio and HTTP (`20` seen by Reviewer #1 came from client-side filtering, not the server); deferred adding a `delete_file` tool to keep the `11`/`19`/`24` profile surface narrow.
+
+### Code / Doc Changes
+- **`editor-fix` (`crates/cc-tools/src/{editor.rs,context.rs}`):** `check_fuzzy_match_symbols` blocking differing declared symbols/identifiers in Stage 3 fuzzy matches; `validate_file_syntax` adding CPython `(col8, col1)` indentation checker + clean-room `ruff --select E9` + `.json` `serde_json` validation before saving; `resolve_symbol_span` rejecting ambiguous bare symbols (supporting `Class.method` / `Type::method` / `Receiver.Method`) + `align_symbol_indentation`; `get_git_diff` resolving parent repo via `git rev-parse --show-toplevel` scoped strictly to `-- .` (`+4` unit tests).
+- **`sandbox-diag` (`crates/cc-core/src/commands.rs`, `crates/cc-core/tests/security_tests.rs`, `crates/cc-tools/src/diagnostics.rs`, `crates/cc-cli/src/{cli.rs,main.rs,server.rs}`):** added `cargo test`, `npm test`/`npm t`, `go test` to `TEST_RUNNER_COMMANDS` and `go` to `INTERPRETER_COMMANDS` with workspace-contained flag checks; raised timeouts to `60s` (`CODE_COMPANION_DIAG_TIMEOUT_SECS`) and `120s` (`CODE_COMPANION_TEST_TIMEOUT_SECS`); added `npm test`/`go test` detection in `diagnose_test_failure_with_options`; wired `--allow-browser-external`; added per-client `ScreenshotUndoHistory` (10MB cap) so `undo_last_edit` removes newly created/overwritten screenshots; updated `get_workspace_summary` subfolder git detection (`+3` unit tests; updated `security_tests.rs:666` `cargo test` → `cargo build`).
+- **`browser-web` (`crates/cc-tools/src/{browser.rs,web.rs}`):** `BrowserOptions::allow_external: bool` default `false` + `decide_browser_fetch` blocking cross-origin requests; `resolve_path_for_containment` returning `FileNotFound` for missing in-workspace files while keeping `AccessDenied` for outside/protected paths; inline markdown whitespace fix (`**SHOULD** and`); DDG news `df=w`/date parsing + honest dateless fallback note; concise extractive `deep_research` (`550` chars/source, `5500` total) (`+6` unit tests).
+- **`host-tests` (`crates/cc-cli/tests/round12_review_fixes.rs` + host `pytest`):** installed `pytest 9.2.0` via `uv tool install --python 3.14 --force pytest` (verified on host and inside `bwrap --clearenv --unshare-net`); added 8 E2E MCP regression tests including live decoy-secret/tripwire test with host `pytest`.
+- **Docs:** synced `PRODUCT_PLAN.md`, `code-companion-rs/README.md`, and `PROJECT_RECORD.md`.
+
+### Bugs Found & Fixed
+- All 4 critical, 3 medium, and 5 minor bugs from both external live MCP reviews (fuzzy wrong-function overwrite, Python `IndentationError` saved, `replace_symbol` ambiguity + unindented class method, host `pytest` missing, `cargo`/`npm`/`go test` blocked, Rust `15s`/`30s` timeouts, subfolder git detection, browser cross-origin query-string exfil, missing-file `AccessDenied`, invalid JSON saved, `**SHOULD**and` markdown spacing, dateless news search, verbose `deep_research`, screenshot undo).
+
+### Verification Evidence
+- `cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+- `cargo test --workspace`: **189 passed, 0 failed, 0 ignored** (`cc-core` 42/42, `cc-storage` 17/17, `cc-tools` 44/44, `cc-verify` 38/38, `cc-cli` 48/48 incl. all 8 `round12_review_fixes` tests)
+- Release binary promoted to `/home/rajashekharsunkara/.local/bin/code-companion` (SHA-256 `e712cdb4d1e0f360933b1135cf5e19322bae4a21f7ca659f8f2f725ab5736584`); `code-companion.service` and `code-companion-ngrok.service` `active`.
+- Live smoke checks (`127.0.0.1:8080` & `https://gangway-nacho-vineyard.ngrok-free.dev`): all 5 `GET` discovery/health endpoints `200`, `OPTIONS /mcp` `204`, unknown `Origin` `403`, unauth `POST /mcp` `401` (`scope="mcp"`).
+- Isolated `tools/list`: **24/24** tools on both stdio and HTTP.
+- `code-companion doctor --root /home/rajashekharsunkara/Documents/CodeCompanionWorkspace`: all `[OK]` (incl. `pytest 9.2.0`).
+- Zero edits to `zed-companion/` or `~/.cache/cc-review/`; zero secrets in diff.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Synced verified test counts (`189/189`), expanded `TEST_RUNNER_COMMANDS` (`pytest`, `cargo test`, `npm test`/`npm t`, `go test`), documented `--allow-browser-external` cross-origin exfil guard and `FileNotFound` vs `AccessDenied`, and noted deliberate deferral of `delete_file`.
 
 ---
 

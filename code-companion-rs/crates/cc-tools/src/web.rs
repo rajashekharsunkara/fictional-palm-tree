@@ -3,9 +3,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt};
+use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::{redirect::Policy, Client};
 use scraper::{ElementRef, Html, Node, Selector};
@@ -224,14 +226,16 @@ pub async fn web_search_raw(
     let cap = max_results.clamp(1, 20);
     let client = build_client(15)?;
 
+    let is_news = search_type.eq_ignore_ascii_case("news");
     let mut search_url = Url::parse("https://html.duckduckgo.com/html/")
         .map_err(|e| format!("URL build error: {e}"))?;
     {
         let mut qp = search_url.query_pairs_mut();
         qp.append_pair("q", clean_query);
-        if search_type.eq_ignore_ascii_case("news") {
+        if is_news {
             qp.append_pair("iar", "news");
             qp.append_pair("ia", "news");
+            qp.append_pair("df", "w");
         }
     }
 
@@ -250,7 +254,13 @@ pub async fn web_search_raw(
     if results.is_empty() {
         let mut lite_url = Url::parse("https://lite.duckduckgo.com/lite/")
             .map_err(|e| format!("URL build error: {e}"))?;
-        lite_url.query_pairs_mut().append_pair("q", clean_query);
+        {
+            let mut qp = lite_url.query_pairs_mut();
+            qp.append_pair("q", clean_query);
+            if is_news {
+                qp.append_pair("df", "w");
+            }
+        }
         if let Ok((_, _, lite_html)) = fetch_url_checked(
             &client,
             lite_url.as_str(),
@@ -269,6 +279,69 @@ pub async fn web_search_raw(
     Ok(results)
 }
 
+/// Format search results as Markdown, explicitly flagging missing publish dates for `news`.
+pub fn format_search_results(query: &str, search_type: &str, items: &[SearchResult]) -> String {
+    if items.is_empty() {
+        return format!("No results found for '{query}' (Search type: {search_type}).");
+    }
+
+    let is_news = search_type.eq_ignore_ascii_case("news");
+    let mut lines = if is_news {
+        let dated_count = items.iter().filter(|item| !item.date.is_empty()).count();
+        let mut header = vec![format!(
+            "### News Search Results for: \"{query}\" ({} found, filter: past week)\n",
+            items.len()
+        )];
+        if dated_count == 0 {
+            header.push(
+                "> *Note: No publish dates were returned by DuckDuckGo HTML search (applied `df=w` recency filter). Results below are recent web matches without verified news timestamps; fetch a URL to inspect its publish metadata.*\n"
+                    .to_string(),
+            );
+        } else if dated_count < items.len() {
+            header.push(format!(
+                "> *Note: Publish dates were available for {dated_count}/{} results (applied `df=w` recency filter).*\n",
+                items.len()
+            ));
+        }
+        header
+    } else {
+        vec![format!(
+            "### Web Search Results for: \"{query}\" ({} found)\n",
+            items.len()
+        )]
+    };
+
+    for (idx, item) in items.iter().enumerate() {
+        let mut meta = Vec::new();
+        let source = if !item.source.is_empty() {
+            item.source.clone()
+        } else if is_news {
+            Url::parse(&item.url)
+                .ok()
+                .and_then(|u| u.host_str().map(|h| h.to_string()))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if !source.is_empty() {
+            meta.push(format!("Source: {source}"));
+        }
+        if !item.date.is_empty() {
+            meta.push(format!("Date: {}", item.date));
+        } else if is_news {
+            meta.push("Date: unknown".to_string());
+        }
+        let meta_str = if meta.is_empty() {
+            String::new()
+        } else {
+            format!(" *({})*", meta.join(", "))
+        };
+        lines.push(format!("**{}. [{}]({})**{meta_str}", idx + 1, item.title, item.url));
+        lines.push(format!("> {}\n", item.snippet));
+    }
+    lines.join("\n")
+}
+
 /// Execute a DuckDuckGo search and return concise Markdown results.
 pub async fn web_search(
     query: &str,
@@ -280,31 +353,7 @@ pub async fn web_search(
         Ok(list) => list,
         Err(err) => return format!("Error searching '{query}': {err}"),
     };
-    if items.is_empty() {
-        return format!("No results found for '{query}' (Search type: {search_type}).");
-    }
-
-    let mut lines = vec![format!(
-        "### Web Search Results for: \"{query}\" ({} found)\n",
-        items.len()
-    )];
-    for (idx, item) in items.iter().enumerate() {
-        let mut meta = Vec::new();
-        if !item.source.is_empty() {
-            meta.push(format!("Source: {}", item.source));
-        }
-        if !item.date.is_empty() {
-            meta.push(format!("Date: {}", item.date));
-        }
-        let meta_str = if meta.is_empty() {
-            String::new()
-        } else {
-            format!(" *({})*", meta.join(", "))
-        };
-        lines.push(format!("**{}. [{}]({})**{meta_str}", idx + 1, item.title, item.url));
-        lines.push(format!("> {}\n", item.snippet));
-    }
-    lines.join("\n")
+    format_search_results(query, search_type, &items)
 }
 
 /// Fetch a web page and extract its core readable content as clean Markdown.
@@ -591,8 +640,281 @@ pub fn generate_research_subqueries(topic: &str) -> Vec<String> {
     ]
 }
 
+const DEEP_RESEARCH_PER_SOURCE_CHAR_LIMIT: usize = 550;
+const DEEP_RESEARCH_MAX_TOTAL_CHARS: usize = 5500;
+const DEEP_RESEARCH_MAX_BULLETS_PER_SOURCE: usize = 4;
+const DEEP_RESEARCH_MAX_SINGLE_EXCERPT_CHARS: usize = 240;
+
+fn extract_query_terms(topic: &str) -> Vec<String> {
+    const STOPWORDS: &[&str] = &[
+        "the", "and", "for", "with", "from", "that", "this", "what", "how", "are", "was",
+        "were", "into", "about", "your", "have", "been", "will", "can", "not", "but", "use",
+        "using", "guide", "latest", "overview", "best", "practices", "when", "where", "why",
+    ];
+    let mut terms = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in topic.split(|c: char| !c.is_alphanumeric()) {
+        let lower = raw.to_ascii_lowercase();
+        if lower.len() < 2 || STOPWORDS.contains(&lower.as_str()) {
+            continue;
+        }
+        if seen.insert(lower.clone()) {
+            terms.push(lower);
+        }
+    }
+    terms
+}
+
+fn is_boilerplate_segment(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.chars().count() < 25 {
+        return true;
+    }
+    if trimmed.starts_with("### [")
+        || trimmed.starts_with("*Site:")
+        || trimmed.starts_with("**Source**:")
+        || trimmed.starts_with("*[Notice:")
+        || trimmed.starts_with("*[Content truncated")
+        || trimmed.starts_with("```")
+    {
+        return true;
+    }
+    if trimmed.matches('|').count() >= 3 {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    const BOILERPLATE_MARKERS: &[&str] = &[
+        "accept cookies",
+        "cookie policy",
+        "privacy policy",
+        "terms of service",
+        "terms of use",
+        "all rights reserved",
+        "copyright ©",
+        "subscribe to our newsletter",
+        "sign up for our",
+        "log in to continue",
+        "create an account",
+        "skip to content",
+        "skip to main content",
+        "back to top",
+        "follow us on",
+        "share this article",
+        "table of contents",
+        "advertisement",
+    ];
+    BOILERPLATE_MARKERS.iter().any(|m| lower.contains(m))
+}
+
+fn split_into_sentences(paragraph: &str) -> Vec<String> {
+    let mut sentences = Vec::new();
+    let mut current = String::new();
+    let chars: Vec<char> = paragraph.chars().collect();
+    for (i, &ch) in chars.iter().enumerate() {
+        current.push(ch);
+        if matches!(ch, '.' | '!' | '?') {
+            let next_is_ws = chars.get(i + 1).is_some_and(|c| c.is_whitespace());
+            let at_end = i + 1 == chars.len();
+            if next_is_ws || at_end {
+                let s = current.trim();
+                if !s.is_empty() {
+                    sentences.push(s.to_string());
+                }
+                current.clear();
+            }
+        }
+    }
+    let tail = current.trim();
+    if !tail.is_empty() {
+        sentences.push(tail.to_string());
+    }
+    sentences
+}
+
+fn truncate_excerpt_word_boundary(text: &str, max_chars: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let target = max_chars.saturating_sub(3);
+    let prefix: String = trimmed.chars().take(target).collect();
+    let cut = prefix
+        .rfind(char::is_whitespace)
+        .map(|idx| prefix[..idx].trim_end())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(prefix.trim_end());
+    format!("{cut}...")
+}
+
+fn score_excerpt(segment: &str, terms: &[String]) -> i32 {
+    if terms.is_empty() {
+        return 0;
+    }
+    let words: Vec<String> = segment
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_ascii_lowercase())
+        .collect();
+    let mut distinct_hits = 0i32;
+    let mut total_hits = 0i32;
+    for term in terms {
+        let count = words.iter().filter(|w| *w == term).count() as i32;
+        if count > 0 {
+            distinct_hits += 1;
+            total_hits += count;
+        }
+    }
+    if distinct_hits == 0 {
+        return 0;
+    }
+    let mut score = distinct_hits * 10 + total_hits.min(4) * 2;
+    let len = segment.chars().count();
+    if (55..=240).contains(&len) {
+        score += 3;
+    }
+    if segment.chars().any(|c| c.is_ascii_digit()) {
+        score += 2;
+    }
+    score
+}
+
+/// Extract concise, query-relevant excerpts from extracted page content,
+/// skipping boilerplate nav/footer text and bounding total characters per source.
+pub fn extract_relevant_excerpts(topic: &str, content: &str, max_chars: usize) -> Vec<String> {
+    if max_chars < 40 {
+        return Vec::new();
+    }
+    let terms = extract_query_terms(topic);
+    let mut candidates: Vec<(usize, i32, String)> = Vec::new();
+    let mut order = 0usize;
+
+    for raw_line in content.lines() {
+        let line = raw_line
+            .trim()
+            .trim_start_matches("- ")
+            .trim_start_matches("* ")
+            .trim();
+        if line.is_empty() || line.starts_with('#') || is_boilerplate_segment(line) {
+            continue;
+        }
+        let pieces = if line.chars().count() > 260 {
+            split_into_sentences(line)
+        } else {
+            vec![line.to_string()]
+        };
+        for piece in pieces {
+            let clean = normalize_inline_text(&piece);
+            if is_boilerplate_segment(&clean) {
+                continue;
+            }
+            let score = score_excerpt(&clean, &terms);
+            candidates.push((order, score, clean));
+            order += 1;
+        }
+    }
+
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+
+    let has_positive = candidates.iter().any(|(_, score, _)| *score > 0);
+    if has_positive {
+        candidates.retain(|(_, score, _)| *score > 0);
+    }
+    candidates.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    let mut chosen: Vec<(usize, String)> = Vec::new();
+    let mut seen_keys: HashSet<String> = HashSet::new();
+    let mut used_chars = 0usize;
+
+    for (idx, _score, text) in candidates {
+        if chosen.len() >= DEEP_RESEARCH_MAX_BULLETS_PER_SOURCE {
+            break;
+        }
+        let remaining = max_chars.saturating_sub(used_chars);
+        if remaining < 40 {
+            break;
+        }
+        let capped_len = remaining.min(DEEP_RESEARCH_MAX_SINGLE_EXCERPT_CHARS);
+        let snippet = truncate_excerpt_word_boundary(&text, capped_len);
+        let dedup_key: String = snippet
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ')
+            .take(48)
+            .collect();
+        if !seen_keys.insert(dedup_key) {
+            continue;
+        }
+        used_chars += snippet.chars().count() + 3; // "- " + "\n"
+        chosen.push((idx, snippet));
+    }
+
+    chosen.sort_by_key(|(idx, _)| *idx);
+    chosen.into_iter().map(|(_, s)| s).collect()
+}
+
+/// Format a concise, budgeted deep-research briefing using extractive excerpts per source.
+pub fn format_deep_research_briefing(topic: &str, results: &[(SearchResult, String)]) -> String {
+    let clean_topic = topic.trim();
+    let mut refs = vec!["## References".to_string()];
+    for (idx, (item, _)) in results.iter().enumerate() {
+        refs.push(format!("{}. [{}]({})", idx + 1, item.title, item.url));
+    }
+    let refs_block = refs.join("\n");
+    let refs_len = refs_block.chars().count() + 2;
+
+    let mut lines = vec![
+        format!("# Deep Research Briefing: {clean_topic}\n"),
+        format!("**Sources Analyzed**: {} verified references\n", results.len()),
+        "## Key Findings by Source\n".to_string(),
+    ];
+    let mut total_chars = lines.iter().map(|l| l.chars().count() + 1).sum::<usize>();
+    let budget_for_sources = DEEP_RESEARCH_MAX_TOTAL_CHARS.saturating_sub(refs_len);
+    let mut omitted_any = false;
+
+    for (idx, (item, content)) in results.iter().enumerate() {
+        let heading = format!("### [{}] {}\n{}", idx + 1, item.title, item.url);
+        let heading_len = heading.chars().count() + 2;
+        let remaining_total = budget_for_sources.saturating_sub(total_chars);
+        if remaining_total <= heading_len + 40 {
+            omitted_any = true;
+            break;
+        }
+        let per_source_budget = DEEP_RESEARCH_PER_SOURCE_CHAR_LIMIT.min(remaining_total - heading_len);
+        let mut excerpts = extract_relevant_excerpts(clean_topic, content, per_source_budget);
+        if excerpts.is_empty() && !item.snippet.trim().is_empty() {
+            excerpts.push(truncate_excerpt_word_boundary(
+                &normalize_inline_text(&item.snippet),
+                per_source_budget.min(DEEP_RESEARCH_MAX_SINGLE_EXCERPT_CHARS),
+            ));
+        }
+        lines.push(heading);
+        total_chars += heading_len;
+        if excerpts.is_empty() {
+            let line = "- *(No concise excerpt available)*".to_string();
+            total_chars += line.chars().count() + 1;
+            lines.push(line);
+        } else {
+            for ex in excerpts {
+                let bullet = format!("- {ex}");
+                total_chars += bullet.chars().count() + 1;
+                lines.push(bullet);
+            }
+        }
+        lines.push(String::new());
+        total_chars += 1;
+    }
+
+    if omitted_any {
+        lines.push("*(Additional source excerpts omitted to stay within context budget.)*\n".to_string());
+    }
+    lines.push(refs_block);
+    lines.join("\n")
+}
+
 /// Autonomous multi-source deep research: 4 subqueries, domain-diversified candidate
-/// selection (max 2 per domain), concurrent extraction, and cited markdown briefing.
+/// selection (max 2 per domain), concurrent extraction, and concise extractive briefing.
 pub async fn run_deep_research(
     topic: &str,
     max_sources: usize,
@@ -646,7 +968,7 @@ pub async fn run_deep_research(
     // Concurrent extraction (up to 5 in flight) while borrowing `validator`.
     let extracted: Vec<(SearchResult, String)> = stream::iter(candidate_items.iter().cloned())
         .map(|item| async move {
-            let content = extract_page_content(&item.url, 3000, true, validator).await;
+            let content = extract_page_content(&item.url, 4000, false, validator).await;
             (item, content)
         })
         .buffer_unordered(5)
@@ -668,36 +990,34 @@ pub async fn run_deep_research(
             .collect();
     }
 
-    let mut lines = vec![
-        format!("# Deep Research Briefing: {clean_topic}\n"),
-        format!("**Sources Analyzed**: {} verified external references\n", results.len()),
-        "## Executive Summary".to_string(),
-        format!(
-            "An automated deep-dive was conducted across {} technical sources covering overview, architecture, updates, and ecosystem benchmarks for **{clean_topic}**.\n",
-            results.len()
-        ),
-        "## Comprehensive Findings & Source Excerpts\n".to_string(),
-    ];
+    format_deep_research_briefing(clean_topic, &results)
+}
 
-    for (idx, (item, content)) in results.iter().enumerate() {
-        lines.push(format!("### [{}] {}", idx + 1, item.title));
-        lines.push(format!("**Source URL**: {}", item.url));
-        if !item.snippet.is_empty() {
-            lines.push(format!("> **Context Snippet**: {}\n", item.snippet));
-        }
-        let body_lines: Vec<&str> = content
-            .lines()
-            .filter(|l| !l.starts_with("### ["))
-            .take(45)
-            .collect();
-        lines.push(format!("```markdown\n{}\n```\n", body_lines.join("\n").trim()));
-    }
+fn extract_date_from_text(text: &str) -> Option<String> {
+    static ISO_DATE_RE: OnceLock<Regex> = OnceLock::new();
+    static REL_DATE_RE: OnceLock<Regex> = OnceLock::new();
+    static MONTH_DATE_RE: OnceLock<Regex> = OnceLock::new();
 
-    lines.push("## References & Citations".to_string());
-    for (idx, (item, _)) in results.iter().enumerate() {
-        lines.push(format!("{}. [{}]({})", idx + 1, item.title, item.url));
+    let iso_re = ISO_DATE_RE.get_or_init(|| {
+        Regex::new(r"\b(20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))\b").unwrap()
+    });
+    if let Some(m) = iso_re.find(text) {
+        return Some(m.as_str().to_string());
     }
-    lines.join("\n")
+    let rel_re = REL_DATE_RE.get_or_init(|| {
+        Regex::new(r"(?i)\b(\d+\s+(?:minute|min|hour|hr|day|week|month|year)s?\s+ago|yesterday)\b")
+            .unwrap()
+    });
+    if let Some(m) = rel_re.find(text) {
+        return Some(m.as_str().to_string());
+    }
+    let month_re = MONTH_DATE_RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)\b((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}|\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+20\d{2})\b",
+        )
+        .unwrap()
+    });
+    month_re.find(text).map(|m| m.as_str().to_string())
 }
 
 /// Parse DuckDuckGo HTML search results (`html.duckduckgo.com/html/`).
@@ -708,6 +1028,8 @@ pub fn parse_ddg_html(html: &str, max_results: usize) -> Vec<SearchResult> {
     };
     let link_sel = Selector::parse("a.result__a").ok();
     let snippet_sel = Selector::parse(".result__snippet").ok();
+    let date_sel = Selector::parse(".result__timestamp, .result__date").ok();
+    let source_sel = Selector::parse(".result__source").ok();
 
     let mut out = Vec::new();
     for el in doc.select(&result_sel) {
@@ -726,13 +1048,25 @@ pub fn parse_ddg_html(html: &str, max_results: usize) -> Vec<SearchResult> {
             .and_then(|ss| el.select(ss).next())
             .map(|s| normalize_inline_text(&s.text().collect::<String>()))
             .unwrap_or_default();
+        let date = date_sel
+            .as_ref()
+            .and_then(|ds| el.select(ds).next())
+            .map(|d| normalize_inline_text(&d.text().collect::<String>()))
+            .filter(|d| !d.is_empty())
+            .or_else(|| extract_date_from_text(&snippet))
+            .unwrap_or_default();
+        let source = source_sel
+            .as_ref()
+            .and_then(|ss| el.select(ss).next())
+            .map(|s| normalize_inline_text(&s.text().collect::<String>()))
+            .unwrap_or_default();
 
         out.push(SearchResult {
             title: if title.is_empty() { "Untitled".to_string() } else { title },
             url,
             snippet,
-            date: String::new(),
-            source: String::new(),
+            date,
+            source,
         });
         if out.len() >= max_results {
             break;
@@ -763,11 +1097,13 @@ pub fn parse_ddg_lite(html: &str, max_results: usize) -> Vec<SearchResult> {
             continue;
         }
         let title = normalize_inline_text(&a.text().collect::<String>());
+        let snippet = snippets.get(idx).cloned().unwrap_or_default();
+        let date = extract_date_from_text(&snippet).unwrap_or_default();
         out.push(SearchResult {
             title: if title.is_empty() { "Untitled".to_string() } else { title },
             url,
-            snippet: snippets.get(idx).cloned().unwrap_or_default(),
-            date: String::new(),
+            snippet,
+            date,
             source: String::new(),
         });
         if out.len() >= max_results {
@@ -865,29 +1201,36 @@ fn render_element_md(el: ElementRef<'_>, include_links: bool, out: &mut String, 
         }
         "code" => {
             let txt = el.text().collect::<String>();
-            if !txt.is_empty() {
-                out.push_str(&format!("`{txt}`"));
-            }
+            push_inline_with_ws(out, &txt, "`", "`", false);
         }
         "strong" | "b" => {
             let txt = el.text().collect::<String>();
-            if !txt.trim().is_empty() {
-                out.push_str(&format!("**{}**", txt.trim()));
-            }
+            push_inline_with_ws(out, &txt, "**", "**", true);
         }
         "em" | "i" => {
             let txt = el.text().collect::<String>();
-            if !txt.trim().is_empty() {
-                out.push_str(&format!("*{}*", txt.trim()));
-            }
+            push_inline_with_ws(out, &txt, "*", "*", true);
         }
         "a" => {
-            let txt = normalize_inline_text(&el.text().collect::<String>());
+            let raw = el.text().collect::<String>();
+            let has_lead = raw.starts_with(char::is_whitespace);
+            let has_trail = raw.ends_with(char::is_whitespace);
+            let txt = normalize_inline_text(&raw);
             let href = el.value().attr("href").unwrap_or("");
-            if include_links && !href.is_empty() && !href.starts_with("javascript:") && !txt.is_empty() {
-                out.push_str(&format!("[{txt}]({href})"));
-            } else {
-                out.push_str(&txt);
+            if !txt.is_empty() {
+                if has_lead {
+                    push_leading_space_if_needed(out);
+                }
+                if include_links && !href.is_empty() && !href.starts_with("javascript:") {
+                    out.push_str(&format!("[{txt}]({href})"));
+                } else {
+                    out.push_str(&txt);
+                }
+                if has_trail {
+                    out.push(' ');
+                }
+            } else if has_lead || has_trail {
+                push_leading_space_if_needed(out);
             }
         }
         "br" => out.push('\n'),
@@ -932,15 +1275,56 @@ fn render_element_md(el: ElementRef<'_>, include_links: bool, out: &mut String, 
     }
 }
 
+fn push_leading_space_if_needed(out: &mut String) {
+    if !out.is_empty() && !out.ends_with([' ', '\n', '(', '[']) {
+        out.push(' ');
+    }
+}
+
+fn push_inline_with_ws(
+    out: &mut String,
+    raw: &str,
+    prefix: &str,
+    suffix: &str,
+    normalize_inner: bool,
+) {
+    let has_lead = raw.starts_with(char::is_whitespace);
+    let has_trail = raw.ends_with(char::is_whitespace);
+    let inner = if normalize_inner {
+        normalize_inline_text(raw)
+    } else {
+        raw.trim().to_string()
+    };
+    if inner.is_empty() {
+        if has_lead || has_trail {
+            push_leading_space_if_needed(out);
+        }
+        return;
+    }
+    if has_lead {
+        push_leading_space_if_needed(out);
+    }
+    out.push_str(prefix);
+    out.push_str(&inner);
+    out.push_str(suffix);
+    if has_trail {
+        out.push(' ');
+    }
+}
+
 fn render_children_md(el: ElementRef<'_>, include_links: bool, out: &mut String, list_depth: usize) {
     for child in el.children() {
         match child.value() {
             Node::Text(t) => {
                 let s = t.text.to_string();
                 let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
-                if !collapsed.is_empty() {
-                    if s.starts_with(char::is_whitespace) && !out.ends_with([' ', '\n', '(', '[', '*']) && !out.is_empty() {
-                        out.push(' ');
+                if collapsed.is_empty() {
+                    if !s.is_empty() {
+                        push_leading_space_if_needed(out);
+                    }
+                } else {
+                    if s.starts_with(char::is_whitespace) {
+                        push_leading_space_if_needed(out);
                     }
                     out.push_str(&collapsed);
                     if s.ends_with(char::is_whitespace) {
@@ -1185,5 +1569,96 @@ mod tests {
         let sq = generate_research_subqueries("wasm runtime");
         assert_eq!(sq.len(), 4);
         assert_eq!(sq[0], "wasm runtime");
+    }
+
+    #[test]
+    fn markdown_preserves_spacing_around_inline_elements() {
+        let html = r#"<main>
+            <p>Clients <strong>SHOULD</strong> and <b>MUST </b>send <em>valid</em> <i>tokens </i>with <code>auth</code> and <a href="https://example.com">docs </a><span>here</span> <span>now</span>.</p>
+        </main>"#;
+        let doc = Html::parse_document(html);
+        let md = extract_readable_markdown(&doc, true);
+        assert!(md.contains("**SHOULD** and"), "got: {md}");
+        assert!(md.contains("**MUST** send"), "got: {md}");
+        assert!(md.contains("*valid* *tokens* with"), "got: {md}");
+        assert!(md.contains("`auth` and [docs](https://example.com) here now."), "got: {md}");
+    }
+
+    #[test]
+    fn news_search_parses_dates_and_labels_dateless_fallback() {
+        let dated_html = r#"
+        <html><body>
+          <div class="result">
+            <a class="result__a" href="https://news.example/rust">Rust 1.90 Released</a>
+            <span class="result__timestamp">2 days ago</span>
+            <span class="result__source">Example News</span>
+            <a class="result__snippet">Release highlights for Rust developers.</a>
+          </div>
+          <div class="result">
+            <a class="result__a" href="https://blog.example/post">Cargo Update</a>
+            <a class="result__snippet">Published 2026-12-20 with faster resolver benchmarks.</a>
+          </div>
+        </body></html>"#;
+        let dated = parse_ddg_html(dated_html, 5);
+        assert_eq!(dated.len(), 2);
+        assert_eq!(dated[0].date, "2 days ago");
+        assert_eq!(dated[0].source, "Example News");
+        assert_eq!(dated[1].date, "2026-12-20");
+
+        let rendered_dated = format_search_results("rust", "news", &dated);
+        assert!(rendered_dated.contains("News Search Results"), "{rendered_dated}");
+        assert!(rendered_dated.contains("Date: 2 days ago"), "{rendered_dated}");
+        assert!(rendered_dated.contains("Date: 2026-12-20"), "{rendered_dated}");
+        assert!(!rendered_dated.contains("No publish dates were returned"), "{rendered_dated}");
+
+        let dateless = vec![SearchResult {
+            title: "Generic Guide".to_string(),
+            url: "https://example.org/guide".to_string(),
+            snippet: "An evergreen tutorial with no date.".to_string(),
+            date: String::new(),
+            source: String::new(),
+        }];
+        let rendered_dateless = format_search_results("rust", "news", &dateless);
+        assert!(rendered_dateless.contains("No publish dates were returned"), "{rendered_dateless}");
+        assert!(rendered_dateless.contains("Date: unknown"), "{rendered_dateless}");
+        assert!(rendered_dateless.contains("Source: example.org"), "{rendered_dateless}");
+    }
+
+    #[test]
+    fn deep_research_briefing_emits_concise_relevant_excerpts() {
+        let long_noise = "Cookie policy and privacy policy notice. Accept cookies to continue reading this site. ".repeat(40);
+        let relevant = "### [Wasm Guide](https://example.com/wasm)\n*Site: example.com*\n\nHome | Docs | Blog | Pricing | Contact\n\nAll rights reserved. Copyright © 2026 Example Corp.\n\nUnrelated filler paragraph discussing gardening tools and seasonal soil preparation methods.\n\nA Wasm runtime executes portable bytecode inside a memory-safe sandbox with near-native performance. Wasm runtime startup latency is often under 1 ms for cold serverless isolates.\n\n".to_string() + &long_noise;
+
+        let mut sources = Vec::new();
+        for i in 0..8 {
+            sources.push((
+                SearchResult {
+                    title: format!("Source {i}"),
+                    url: format!("https://s{i}.example/wasm"),
+                    snippet: "Fallback summary.".to_string(),
+                    date: String::new(),
+                    source: String::new(),
+                },
+                relevant.clone(),
+            ));
+        }
+
+        let excerpts = extract_relevant_excerpts("wasm runtime", &relevant, 550);
+        assert!(!excerpts.is_empty());
+        assert!(excerpts.iter().any(|e| e.contains("memory-safe sandbox")), "{excerpts:?}");
+        assert!(!excerpts.iter().any(|e| e.to_ascii_lowercase().contains("cookie policy")), "{excerpts:?}");
+        assert!(!excerpts.iter().any(|e| e.contains("Home | Docs")), "{excerpts:?}");
+        let joined_len: usize = excerpts.iter().map(|e| e.chars().count()).sum();
+        assert!(joined_len <= 550, "per-source excerpts exceeded 550 chars: {joined_len}");
+
+        let briefing = format_deep_research_briefing("wasm runtime", &sources);
+        assert!(briefing.contains("## Key Findings by Source"), "{briefing}");
+        assert!(briefing.contains("## References"), "{briefing}");
+        assert!(!briefing.contains("```markdown"), "should emit bullets, not raw fenced dumps: {briefing}");
+        assert!(
+            briefing.chars().count() <= DEEP_RESEARCH_MAX_TOTAL_CHARS + 200,
+            "briefing exceeded budget: {}",
+            briefing.chars().count()
+        );
     }
 }

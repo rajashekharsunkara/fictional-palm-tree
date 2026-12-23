@@ -163,6 +163,10 @@ pub struct ServeArgs {
     #[arg(long, default_value_t = false)]
     pub no_browser_localhost: bool,
 
+    /// Allow inspect_browser_page to make third-party non-loopback network requests (blocked by default to prevent JS query-string exfiltration).
+    #[arg(long, default_value_t = false)]
+    pub allow_browser_external: bool,
+
     /// Allow unauthenticated HTTP requests (NOT recommended; for local debugging only).
     #[arg(long, default_value_t = false)]
     pub unsafe_no_auth: bool,
