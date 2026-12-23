@@ -101,6 +101,20 @@ impl From<HookAgentArg> for AgentKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ServiceOsArg {
+    Linux,
+    Macos,
+    Windows,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum TunnelArg {
+    None,
+    Cloudflared,
+    Ngrok,
+}
+
 #[derive(Debug, Clone, Args)]
 pub struct ServeArgs {
     /// MCP transport protocol (stdio or http).
@@ -317,6 +331,38 @@ pub enum Commands {
         /// Output file path inside the workspace root (defaults to AGENTS.md when --write is set).
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+
+    /// Print ready-to-install OS autostart service configs (never writes files or modifies services).
+    Service {
+        #[command(subcommand)]
+        action: ServiceAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ServiceAction {
+    /// Print an autostart service configuration to stdout without modifying system files.
+    Print {
+        /// Target operating system service format.
+        #[arg(long, value_enum)]
+        os: ServiceOsArg,
+
+        /// Optional HTTPS tunnel helper service to include.
+        #[arg(long, value_enum, default_value_t = TunnelArg::None)]
+        tunnel: TunnelArg,
+
+        /// Optional explicit public HTTPS base URL for OAuth discovery metadata.
+        #[arg(long)]
+        public_url: Option<String>,
+
+        /// Workspace root path (overrides WORKSPACE_ROOT environment variable).
+        #[arg(long, env = "WORKSPACE_ROOT")]
+        root: Option<PathBuf>,
+
+        /// Local loopback port for HTTP MCP transport.
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
     },
 }
 

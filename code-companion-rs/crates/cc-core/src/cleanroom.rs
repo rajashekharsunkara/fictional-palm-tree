@@ -14,8 +14,11 @@
 //! - `*/.git/hooks`, `*/.claude`, `*/.codex`, `*/.cursor`, `*/.gemini`, and
 //!   `*/.code-companion` are masked with `--tmpfs` (re-binding only the primary
 //!   workspace's `sandbox_tmp`, `sandbox_home`, and optional `sandbox_cargo`).
-//! - On non-Linux targets, when `bwrap` is unavailable/blocked, or when
-//!   `CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL=1` or
+//! - On macOS, [`build_macos_seatbelt_profile`] builds a Seatbelt (`sandbox-exec` SBPL)
+//!   profile using hard `file-read*` / `file-write*` deny rules. Note: Apple deprecated
+//!   `sandbox-exec`, and SBPL cannot bind-mount decoy canary files over real secrets.
+//! - On other non-Linux/non-macOS targets (e.g. Windows), when `bwrap`/`sandbox-exec` is
+//!   unavailable/blocked, or when `CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL=1` or
 //!   `CODE_COMPANION_TEST_FORCE_LANDLOCK_FAIL=1` is set, [`CleanRoomSession::prepare`]
 //!   fails closed with `Err`.
 
@@ -153,11 +156,19 @@ impl StagingDir {
         file.write_all(content.as_bytes())?;
         Ok(decoy_path)
     }
+    #[cfg(target_os = "macos")]
+    fn empty() -> Self {
+        Self {
+            path: PathBuf::new(),
+        }
+    }
 }
 
 impl Drop for StagingDir {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
+        if !self.path.as_os_str().is_empty() {
+            let _ = fs::remove_dir_all(&self.path);
+        }
     }
 }
 
@@ -611,6 +622,311 @@ pub fn snapshot_text_digests(workspace_root: &Path) -> BTreeMap<String, String> 
     }
     walk_for_digests(&canon, &canon, &mut digests);
     digests
+}
+
+fn escape_sbpl_literal(raw: &str) -> io::Result<String> {
+    if raw.contains('\0') || raw.contains('\r') || raw.contains('\n') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SBPL string literal must not contain NUL, CR, or LF characters",
+        ));
+    }
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            c => out.push(c),
+        }
+    }
+    Ok(out)
+}
+
+fn escape_posix_ere(raw: &str) -> io::Result<String> {
+    if raw.contains('\0') || raw.contains('\r') || raw.contains('\n') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SBPL regex literal must not contain NUL, CR, or LF characters",
+        ));
+    }
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if matches!(
+            ch,
+            '.' | '^' | '$' | '*' | '+' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|' | '\\'
+        ) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    Ok(out)
+}
+
+fn normalize_sbpl_dir(raw: &Path) -> io::Result<String> {
+    let text = raw.to_string_lossy();
+    let trimmed = if text == "/" {
+        "/"
+    } else {
+        text.trim_end_matches('/')
+    };
+    if trimmed.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "SBPL directory path must not be empty",
+        ));
+    }
+    escape_sbpl_literal(trimmed)
+}
+
+fn is_forbidden_host_secret_path_macos(path: &Path, home: Option<&Path>) -> bool {
+    let Some(home) = home else {
+        return false;
+    };
+    for rel in [
+        ".ssh",
+        ".aws",
+        ".gnupg",
+        ".cargo/credentials",
+        ".cargo/credentials.toml",
+        ".config/code-companion",
+    ] {
+        let forbidden = home.join(rel);
+        if path.starts_with(&forbidden) || forbidden.starts_with(path) {
+            return true;
+        }
+    }
+    false
+}
+
+fn path_has_component(path: &Path, target: &str) -> bool {
+    path.components().any(|c| {
+        matches!(c, std::path::Component::Normal(s) if s.to_string_lossy().eq_ignore_ascii_case(target))
+    })
+}
+
+/// Fallible builder for a macOS Seatbelt (`sandbox-exec` SBPL `(version 1)`) profile.
+///
+/// Important limitations:
+/// - Apple formally deprecated `sandbox-exec`.
+/// - Unlike Linux `bwrap`, SBPL cannot bind-mount decoy canary files over real secrets, so
+///   macOS enforces hard `file-read*` / `file-write*` deny rules instead of decoy tokens.
+/// - When `opts.allow_network` is `false`, all network activity (including loopback) is denied
+///   via `(deny network*)`.
+/// - Paths containing NUL (`\0`), CR (`\r`), or LF (`\n`) are rejected with `InvalidInput`.
+pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<String> {
+    let ws = normalize_sbpl_dir(&opts.workspace_root)?;
+    let ws_cc_dir = normalize_sbpl_dir(&opts.workspace_root.join(".code-companion"))?;
+    let sandbox_tmp = normalize_sbpl_dir(
+        &opts
+            .workspace_root
+            .join(".code-companion")
+            .join("sandbox_tmp"),
+    )?;
+    let sandbox_home = normalize_sbpl_dir(
+        &opts
+            .workspace_root
+            .join(".code-companion")
+            .join("sandbox_home"),
+    )?;
+    let sandbox_cargo = normalize_sbpl_dir(
+        &opts
+            .workspace_root
+            .join(".code-companion")
+            .join("sandbox_cargo"),
+    )?;
+
+    let home = home_dir();
+    let mut out = String::with_capacity(2048);
+
+    out.push_str("(version 1)\n");
+    out.push_str(";; Note: Apple deprecated sandbox-exec; SBPL lacks bind-mount decoy canary masking,\n");
+    out.push_str(";; so protected paths use hard file-read*/file-write* deny rules instead.\n");
+    out.push_str("(deny default)\n\n");
+
+    // Process execution & IPC primitives required by CLI toolchains.
+    out.push_str("(allow process-exec)\n");
+    out.push_str("(allow process-fork)\n");
+    out.push_str("(allow signal (target self))\n");
+    out.push_str("(allow sysctl-read)\n");
+    out.push_str("(allow process-info* (target self))\n");
+    out.push_str("(allow mach-lookup)\n\n");
+
+    // Network isolation: hard-deny all networking when allow_network is false.
+    if opts.allow_network {
+        out.push_str("(allow network*)\n\n");
+    } else {
+        out.push_str("(deny network*)\n\n");
+    }
+
+    // System runtime reads & minimal /dev writes.
+    out.push_str("(allow file-read-metadata)\n");
+    out.push_str("(allow file-read*\n");
+    for sys_dir in [
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/lib",
+        "/System",
+        "/Library",
+        "/opt/homebrew",
+        "/usr/local",
+        "/private/etc",
+        "/etc",
+        "/private/var/db",
+        "/dev",
+    ] {
+        out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
+    }
+    if let Some(ref h) = home {
+        for rel in [
+            ".rustup",
+            ".cargo/bin",
+            ".cargo/registry",
+            ".cargo/git",
+            ".local/bin",
+            ".local/lib",
+            ".local/share/uv",
+            ".local/share/mise",
+            ".nvm",
+            ".pyenv",
+            ".cache/uv",
+            ".cache/ms-playwright",
+        ] {
+            let candidate = h.join(rel);
+            if !is_forbidden_host_secret_path_macos(&candidate, Some(h.as_path())) {
+                let escaped = normalize_sbpl_dir(&candidate)?;
+                out.push_str(&format!("  (subpath \"{escaped}\")\n"));
+            }
+        }
+    }
+    out.push_str(")\n");
+    out.push_str("(allow file-write*\n");
+    for dev in ["/dev/null", "/dev/zero", "/dev/tty", "/dev/dtracehelper"] {
+        out.push_str(&format!("  (literal \"{dev}\")\n"));
+    }
+    out.push_str(")\n\n");
+
+    // Workspace & explicit extra root read rules.
+    out.push_str(&format!("(allow file-read* (subpath \"{ws}\"))\n"));
+    let mut allowed_rw = Vec::new();
+    for rw in &opts.extra_rw_roots {
+        if !is_forbidden_host_secret_path_macos(rw, home.as_deref()) {
+            let escaped = normalize_sbpl_dir(rw)?;
+            out.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+            allowed_rw.push(escaped);
+        }
+    }
+    let mut allowed_ro = Vec::new();
+    for ro in &opts.extra_ro_roots {
+        if !is_forbidden_host_secret_path_macos(ro, home.as_deref()) {
+            let escaped = normalize_sbpl_dir(ro)?;
+            out.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+            allowed_ro.push(escaped);
+        }
+    }
+
+    // Write policy: only workspace (when allow_writes), extra_rw_roots, and sandbox_* dirs.
+    if opts.allow_writes {
+        out.push_str(&format!("(allow file-write* (subpath \"{ws}\"))\n"));
+    } else {
+        out.push_str(&format!("(deny file-write* (subpath \"{ws}\"))\n"));
+    }
+    for rw in &allowed_rw {
+        out.push_str(&format!("(allow file-write* (subpath \"{rw}\"))\n"));
+    }
+    for ro in &allowed_ro {
+        out.push_str(&format!("(deny file-write* (subpath \"{ro}\"))\n"));
+    }
+    out.push('\n');
+
+    // Deny `.code-companion` internals broadly, then re-allow only primary sandbox subdirs
+    // (handling nested workspaces located inside a parent `.code-companion/sandbox_tmp/` tree).
+    out.push_str("(deny file-read* file-write* (regex #\"/\\.code-companion(/|$)\"))\n");
+    if path_has_component(&opts.workspace_root, ".code-companion") {
+        out.push_str(&format!("(allow file-read* (subpath \"{ws}\"))\n"));
+        if opts.allow_writes {
+            out.push_str(&format!("(allow file-write* (subpath \"{ws}\"))\n"));
+        }
+        out.push_str(&format!(
+            "(deny file-read* file-write* (subpath \"{ws_cc_dir}\"))\n"
+        ));
+    }
+    out.push_str("(allow file-read* file-write*\n");
+    out.push_str(&format!("  (subpath \"{sandbox_tmp}\")\n"));
+    out.push_str(&format!("  (subpath \"{sandbox_home}\")\n"));
+    out.push_str(&format!("  (subpath \"{sandbox_cargo}\")\n"));
+    out.push_str(")\n\n");
+
+    // Protected workspace directories & files (applied after allow rules so denials always win).
+    out.push_str("(deny file-read* file-write*\n");
+    for pat in [
+        r#"/\.git/config$"#,
+        r#"/\.git/hooks(/|$)"#,
+        r#"/\.claude(/|$)"#,
+        r#"/\.codex(/|$)"#,
+        r#"/\.cursor(/|$)"#,
+        r#"/\.gemini(/|$)"#,
+        r#"/\.env(\.[^/]+)?$"#,
+        r#"/credentials\.json$"#,
+        r#"/creds\.json$"#,
+        r#"\.(key|pem|p12|pfx)$"#,
+        r#"/id_(rsa|ed25519|ecdsa)[^/]*$"#,
+        r#"/(\.npmrc|\.pypirc|\.netrc|\.git-credentials)$"#,
+        r#"/[^/]*(service-account|client_secret)[^/]*\.json$"#,
+    ] {
+        out.push_str(&format!("  (regex #\"{pat}\")\n"));
+    }
+    out.push_str(")\n\n");
+
+    // Explicit host secret path denials (both resolved HOME paths and /Users/* fallbacks).
+    out.push_str("(deny file-read* file-write*\n");
+    if let Some(ref h) = home {
+        let home_dir_escaped = normalize_sbpl_dir(h)?;
+        let home_ere = escape_sbpl_literal(&escape_posix_ere(
+            h.to_string_lossy().trim_end_matches('/'),
+        )?)?;
+        out.push_str(&format!("  (subpath \"{home_dir_escaped}/.ssh\")\n"));
+        out.push_str(&format!("  (subpath \"{home_dir_escaped}/.aws\")\n"));
+        out.push_str(&format!("  (subpath \"{home_dir_escaped}/.gnupg\")\n"));
+        out.push_str(&format!(
+            "  (literal \"{home_dir_escaped}/.cargo/credentials\")\n"
+        ));
+        out.push_str(&format!(
+            "  (literal \"{home_dir_escaped}/.cargo/credentials.toml\")\n"
+        ));
+        out.push_str(&format!(
+            "  (regex #\"^{home_ere}/\\.cargo/credentials[^/]*$\")\n"
+        ));
+        out.push_str(&format!(
+            "  (subpath \"{home_dir_escaped}/.config/code-companion\")\n"
+        ));
+    }
+    for pat in [
+        r#"^(/private)?/Users/[^/]+/\.ssh(/|$)"#,
+        r#"^(/private)?/Users/[^/]+/\.aws(/|$)"#,
+        r#"^(/private)?/Users/[^/]+/\.gnupg(/|$)"#,
+        r#"^(/private)?/Users/[^/]+/\.cargo/credentials[^/]*$"#,
+        r#"^(/private)?/Users/[^/]+/\.config/code-companion(/|$)"#,
+    ] {
+        out.push_str(&format!("  (regex #\"{pat}\")\n"));
+    }
+    out.push_str(")\n");
+
+    Ok(out)
+}
+
+/// Builds a macOS Seatbelt (`sandbox-exec` SBPL `(version 1)`) profile string.
+///
+/// Apple formally deprecated `sandbox-exec`, and SBPL cannot bind-mount decoy canary files
+/// (so macOS uses hard `file-read*` / `file-write*` deny rules instead of decoy tokens).
+///
+/// # Panics
+///
+/// Panics if any path in `opts` contains NUL (`\0`), CR (`\r`), or LF (`\n`) characters.
+/// Use [`try_build_macos_seatbelt_profile`] for a fallible `io::Result<String>` interface.
+pub fn build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> String {
+    try_build_macos_seatbelt_profile(opts)
+        .unwrap_or_else(|e| panic!("invalid path for macOS Seatbelt profile: {e}"))
 }
 
 #[cfg(target_os = "linux")]
@@ -1153,29 +1469,154 @@ mod linux {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
-mod non_linux {
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::*;
+
+    fn find_trusted_sandbox_exec(canon_workspace: &Path) -> io::Result<PathBuf> {
+        let candidate = PathBuf::from("/usr/bin/sandbox-exec");
+        if !is_executable_file(&candidate) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "macOS sandbox-exec not found at /usr/bin/sandbox-exec",
+            ));
+        }
+        let canon = canonicalize_with_existing_ancestor(&candidate, 0)?;
+        if canon.starts_with(canon_workspace) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "refusing to execute sandbox-exec located inside workspace",
+            ));
+        }
+        Ok(candidate)
+    }
+
+    fn probe_sandbox_exec(sandbox_exec: &Path, profile: &str) -> io::Result<()> {
+        let probe_bin = Path::new("/usr/bin/true");
+        if !is_executable_file(probe_bin) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "cannot locate /usr/bin/true for sandbox-exec probe",
+            ));
+        }
+        let out = Command::new(sandbox_exec)
+            .arg("-p")
+            .arg(profile)
+            .arg("--")
+            .arg(probe_bin)
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let detail = stderr.trim();
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                if detail.is_empty() {
+                    format!("sandbox-exec probe exited with status {}", out.status)
+                } else {
+                    format!("sandbox-exec probe failed: {detail}")
+                },
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn prepare_impl(opts: CleanRoomOptions) -> io::Result<CleanRoomSession> {
+        check_forced_cleanroom_fail()?;
+
+        let canon_workspace = fs::canonicalize(&opts.workspace_root).map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!(
+                    "clean-room workspace root '{}' is unavailable: {e}",
+                    opts.workspace_root.display()
+                ),
+            )
+        })?;
+        if !canon_workspace.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "clean-room workspace root '{}' is not a directory",
+                    canon_workspace.display()
+                ),
+            ));
+        }
+
+        let sandbox_exec = find_trusted_sandbox_exec(&canon_workspace)?;
+
+        // Ensure primary sandbox_tmp and sandbox_home exist without following symlinks.
+        let cc_dir = canon_workspace.join(".code-companion");
+        let cc_safe = match fs::symlink_metadata(&cc_dir) {
+            Ok(meta) => meta.file_type().is_dir(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => true,
+            Err(_) => false,
+        };
+        if cc_safe {
+            let _ = fs::create_dir_all(cc_dir.join("sandbox_tmp"));
+            let _ = fs::create_dir_all(cc_dir.join("sandbox_home"));
+        }
+
+        let canon_opts = CleanRoomOptions {
+            workspace_root: canon_workspace.clone(),
+            extra_rw_roots: opts
+                .extra_rw_roots
+                .iter()
+                .filter_map(|p| fs::canonicalize(p).ok())
+                .collect(),
+            extra_ro_roots: opts
+                .extra_ro_roots
+                .iter()
+                .filter_map(|p| fs::canonicalize(p).ok())
+                .collect(),
+            allow_writes: opts.allow_writes,
+            allow_network: opts.allow_network,
+        };
+        let profile = try_build_macos_seatbelt_profile(&canon_opts)?;
+        probe_sandbox_exec(&sandbox_exec, &profile)?;
+
+        Ok(CleanRoomSession {
+            bwrap_path: sandbox_exec,
+            canon_workspace,
+            mount_args: vec!["-p".to_string(), profile],
+            namespace_args: Vec::new(),
+            canaries: Vec::new(),
+            staging_dir: StagingDir::empty(),
+        })
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+mod unsupported {
     use super::*;
 
     pub(crate) fn prepare_impl(_opts: CleanRoomOptions) -> io::Result<CleanRoomSession> {
         check_forced_cleanroom_fail()?;
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "Clean-room bwrap sandbox is only supported on Linux",
+            "Clean-room sandbox is only supported on Linux (bwrap) and macOS (deprecated sandbox-exec); Windows requires WSL2 for clean-room isolation",
         ))
     }
 }
 
 impl CleanRoomSession {
-    /// Prepares a fail-closed clean-room bubblewrap session with fresh decoy secret files.
+    /// Prepares a fail-closed clean-room session (Linux `bwrap` with decoy secret files, or
+    /// macOS deprecated `sandbox-exec` SBPL with hard read/write denies).
     pub fn prepare(opts: CleanRoomOptions) -> io::Result<Self> {
         #[cfg(target_os = "linux")]
         {
             linux::prepare_impl(opts)
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
         {
-            non_linux::prepare_impl(opts)
+            macos::prepare_impl(opts)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            unsupported::prepare_impl(opts)
         }
     }
 
@@ -1193,27 +1634,41 @@ impl CleanRoomSession {
     ///
     /// Useful for callers using `tokio::process::Command::new(session.bwrap_path()).args(session.bwrap_args(...))`.
     pub fn bwrap_args(&self, trusted_bin: &Path, args: &[String], cwd: &Path) -> Vec<String> {
-        let canon_cwd = fs::canonicalize(cwd).unwrap_or_else(|_| {
-            if cwd.as_os_str().is_empty() {
-                self.canon_workspace.clone()
-            } else {
-                cwd.to_path_buf()
-            }
-        });
+        #[cfg(target_os = "macos")]
+        {
+            let _ = cwd;
+            let mut out = Vec::with_capacity(self.mount_args.len() + args.len() + 2);
+            out.extend(self.mount_args.iter().cloned());
+            out.push("--".to_string());
+            out.push(trusted_bin.to_string_lossy().into_owned());
+            out.extend(args.iter().cloned());
+            out
+        }
 
-        let mut out = Vec::with_capacity(
-            self.mount_args.len() + self.namespace_args.len() + args.len() + 6,
-        );
-        out.extend(self.mount_args.iter().cloned());
-        out.extend(self.namespace_args.iter().cloned());
-        out.push("--chdir".to_string());
-        out.push(canon_cwd.to_string_lossy().into_owned());
-        out.push("--".to_string());
-        // Preserve `trusted_bin` verbatim (not canonicalized) so multi-call symlinks like
-        // `~/.cargo/bin/cargo -> rustup` keep working via `argv[0]`.
-        out.push(trusted_bin.to_string_lossy().into_owned());
-        out.extend(args.iter().cloned());
-        out
+        #[cfg(not(target_os = "macos"))]
+        {
+            let canon_cwd = fs::canonicalize(cwd).unwrap_or_else(|_| {
+                if cwd.as_os_str().is_empty() {
+                    self.canon_workspace.clone()
+                } else {
+                    cwd.to_path_buf()
+                }
+            });
+
+            let mut out = Vec::with_capacity(
+                self.mount_args.len() + self.namespace_args.len() + args.len() + 6,
+            );
+            out.extend(self.mount_args.iter().cloned());
+            out.extend(self.namespace_args.iter().cloned());
+            out.push("--chdir".to_string());
+            out.push(canon_cwd.to_string_lossy().into_owned());
+            out.push("--".to_string());
+            // Preserve `trusted_bin` verbatim (not canonicalized) so multi-call symlinks like
+            // `~/.cargo/bin/cargo -> rustup` keep working via `argv[0]`.
+            out.push(trusted_bin.to_string_lossy().into_owned());
+            out.extend(args.iter().cloned());
+            out
+        }
     }
 
     /// Builds a `std::process::Command` invoking `trusted_bin` inside this clean room with a
@@ -1228,6 +1683,8 @@ impl CleanRoomSession {
         let _ = &self.staging_dir;
         let mut cmd = Command::new(&self.bwrap_path);
         cmd.args(self.bwrap_args(trusted_bin, args, cwd));
+        #[cfg(target_os = "macos")]
+        cmd.current_dir(cwd);
         cmd.env_clear();
         for (k, v) in env {
             cmd.env(k, v);
@@ -1875,5 +2332,113 @@ mod tests {
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(stdout.contains("CC_CANARY_"), "expected canary decoy: {stdout}");
         assert!(!stdout.contains("HOST_REAL_SECRET_12345"), "{stdout}");
+    }
+
+    #[test]
+    fn macos_seatbelt_profile_denies_secrets_and_toggles_writes_and_network() {
+        let ro_opts = CleanRoomOptions {
+            workspace_root: PathBuf::from("/Users/dev/my project"),
+            extra_rw_roots: vec![PathBuf::from("/tmp/extra rw")],
+            extra_ro_roots: vec![PathBuf::from("/Users/dev/my project/.venv")],
+            allow_writes: false,
+            allow_network: false,
+        };
+        let ro_profile = build_macos_seatbelt_profile(&ro_opts);
+        assert!(ro_profile.starts_with("(version 1)\n"), "{ro_profile}");
+        assert!(ro_profile.contains("(deny default)"), "{ro_profile}");
+        assert!(ro_profile.contains("deprecated sandbox-exec"), "{ro_profile}");
+        assert!(ro_profile.contains("(deny network*)"), "{ro_profile}");
+        assert!(!ro_profile.contains("(allow network*)"), "{ro_profile}");
+        assert!(
+            ro_profile.contains("(deny file-write* (subpath \"/Users/dev/my project\"))"),
+            "{ro_profile}"
+        );
+        assert!(
+            ro_profile.contains("(allow file-write* (subpath \"/tmp/extra rw\"))"),
+            "{ro_profile}"
+        );
+        assert!(
+            ro_profile.contains("(deny file-write* (subpath \"/Users/dev/my project/.venv\"))"),
+            "{ro_profile}"
+        );
+        assert!(
+            ro_profile.contains("(subpath \"/Users/dev/my project/.code-companion/sandbox_tmp\")"),
+            "{ro_profile}"
+        );
+        assert!(
+            ro_profile.contains("(subpath \"/Users/dev/my project/.code-companion/sandbox_home\")"),
+            "{ro_profile}"
+        );
+        for needle in [
+            r#"\.ssh"#,
+            r#"\.aws"#,
+            r#"\.gnupg"#,
+            r#"\.cargo/credentials"#,
+            r#"\.config/code-companion"#,
+            r#"\.git/config"#,
+            r#"\.git/hooks"#,
+            r#"\.code-companion"#,
+            r#"\.claude"#,
+            r#"\.codex"#,
+            r#"\.cursor"#,
+            r#"\.gemini"#,
+            r#"\.env"#,
+            r#"credentials\.json"#,
+            r#"creds\.json"#,
+            r#"key|pem"#,
+            r#"id_(rsa|ed25519|ecdsa)"#,
+        ] {
+            assert!(
+                ro_profile.contains(needle),
+                "missing SBPL rule containing {needle}:\n{ro_profile}"
+            );
+        }
+
+        // Deny rules for protected paths must appear AFTER workspace allow/re-allow rules.
+        let allow_ws_idx = ro_profile
+            .find("(allow file-read* (subpath \"/Users/dev/my project\"))")
+            .unwrap();
+        let deny_env_idx = ro_profile.find(r#"(regex #"/\.env(\.[^/]+)?$")"#).unwrap();
+        assert!(deny_env_idx > allow_ws_idx, "{ro_profile}");
+
+        let rw_opts = CleanRoomOptions {
+            workspace_root: PathBuf::from("/Users/dev/proj"),
+            extra_rw_roots: Vec::new(),
+            extra_ro_roots: vec![PathBuf::from("/Users/dev/proj/.venv")],
+            allow_writes: true,
+            allow_network: true,
+        };
+        let rw_profile = build_macos_seatbelt_profile(&rw_opts);
+        assert!(rw_profile.contains("(allow network*)"), "{rw_profile}");
+        assert!(!rw_profile.contains("(deny network*)"), "{rw_profile}");
+        let allow_write_idx = rw_profile
+            .find("(allow file-write* (subpath \"/Users/dev/proj\"))")
+            .unwrap();
+        let deny_ro_idx = rw_profile
+            .find("(deny file-write* (subpath \"/Users/dev/proj/.venv\"))")
+            .unwrap();
+        assert!(deny_ro_idx > allow_write_idx, "{rw_profile}");
+    }
+
+    #[test]
+    fn macos_seatbelt_profile_escapes_quotes_backslashes_and_rejects_control_chars() {
+        let opts = CleanRoomOptions {
+            workspace_root: PathBuf::from("/Users/dev/a\"b\\c"),
+            ..Default::default()
+        };
+        let profile = build_macos_seatbelt_profile(&opts);
+        assert!(
+            profile.contains(r#"(subpath "/Users/dev/a\"b\\c")"#),
+            "{profile}"
+        );
+
+        for bad in ["/tmp/a\nb", "/tmp/a\rb", "/tmp/a\0b"] {
+            let err = try_build_macos_seatbelt_profile(&CleanRoomOptions {
+                workspace_root: PathBuf::from(bad),
+                ..Default::default()
+            })
+            .unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{err}");
+        }
     }
 }

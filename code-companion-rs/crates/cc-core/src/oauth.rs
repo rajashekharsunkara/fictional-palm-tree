@@ -15,6 +15,7 @@ use crate::tokens::{
 
 const MAX_ACTIVE_REFRESH_TOKENS_PER_CLIENT: usize = 16;
 const MAX_DCR_REDIRECT_URIS: usize = 16;
+const MAX_CIMD_CLIENT_ID_LEN: usize = 2048;
 /// Maximum number of Dynamically Registered (RFC 7591) clients retained in `oauth_clients.json`.
 pub const MAX_DCR_CLIENTS: usize = 64;
 const OAUTH_STORE_FILENAME: &str = "oauth_clients.json";
@@ -225,6 +226,166 @@ pub fn validate_redirect_uri(raw: &str) -> Result<String, SecurityError> {
     }
 
     Ok(raw.to_string())
+}
+
+/// Returns `true` if `raw` is a syntactically valid OAuth Client ID Metadata Document (CIMD) URL
+/// per MCP `2025-11-25` / `draft-ietf-oauth-client-id-metadata-document`.
+///
+/// Requires strictly `https://`, a non-empty host, a non-root path (`!= "/"`), no dot segments
+/// (`.` / `..`, including percent-encoded), no userinfo, no query, no fragment, no backslashes,
+/// and no whitespace or control characters. Outbound SSRF/IP checks are enforced separately when
+/// fetching the document.
+pub fn is_cimd_client_id(raw: &str) -> bool {
+    if raw.is_empty()
+        || raw.len() > MAX_CIMD_CLIENT_ID_LEN
+        || !raw.starts_with("https://")
+        || raw.trim() != raw
+        || raw.chars().any(|c| c.is_whitespace() || c.is_control())
+        || raw.contains('\\')
+    {
+        return false;
+    }
+    let after_scheme = &raw["https://".len()..];
+    let Some(slash_idx) = after_scheme.find('/') else {
+        return false;
+    };
+    if slash_idx == 0 {
+        return false;
+    }
+    let path_part = &after_scheme[slash_idx..];
+    if path_part == "/" || path_part.contains('?') || path_part.contains('#') {
+        return false;
+    }
+    if path_part.split('/').any(|seg| {
+        matches!(seg, "." | "..")
+            || matches!(percent_decode_strict(seg).as_deref(), Some(".") | Some(".."))
+    }) {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(raw) else {
+        return false;
+    };
+    parsed.scheme() == "https"
+        && parsed.host_str().is_some_and(|h| !h.is_empty())
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.query().is_none()
+        && parsed.fragment().is_none()
+        && !matches!(parsed.path(), "" | "/")
+}
+
+#[derive(Debug, Deserialize)]
+struct CimdMetadataDocument {
+    client_id: String,
+    #[serde(default)]
+    client_name: Option<String>,
+    #[serde(default)]
+    redirect_uris: Vec<String>,
+    #[serde(default)]
+    token_endpoint_auth_method: Option<String>,
+    #[serde(default)]
+    grant_types: Option<Vec<String>>,
+    #[serde(default)]
+    response_types: Option<Vec<String>>,
+}
+
+/// Parses and validates a fetched Client ID Metadata Document JSON body against
+/// `expected_client_id`.
+///
+/// Enforces verbatim `client_id` match, 1..=16 validated `redirect_uris`,
+/// `token_endpoint_auth_method == "none"` (or omitted), mandatory `require_pkce = true`,
+/// `is_dcr = false`, and `client_name` sanitized/capped to 64 chars (falling back to URL host).
+pub fn parse_and_validate_cimd_document(
+    expected_client_id: &str,
+    json_body: &str,
+) -> Result<OAuthClientInfo, SecurityError> {
+    if !is_cimd_client_id(expected_client_id) {
+        return Err(SecurityError::TokenError(format!(
+            "invalid CIMD client_id URL '{expected_client_id}'"
+        )));
+    }
+    let doc: CimdMetadataDocument = serde_json::from_str(json_body).map_err(|e| {
+        SecurityError::TokenError(format!("invalid CIMD metadata JSON: {e}"))
+    })?;
+    if doc.client_id != expected_client_id {
+        return Err(SecurityError::TokenError(
+            "CIMD document client_id does not match requested client_id verbatim".to_string(),
+        ));
+    }
+    if doc.redirect_uris.is_empty() {
+        return Err(SecurityError::TokenError(
+            "CIMD document must declare at least one redirect_uri".to_string(),
+        ));
+    }
+    if doc.redirect_uris.len() > MAX_DCR_REDIRECT_URIS {
+        return Err(SecurityError::TokenError(format!(
+            "CIMD document declares too many redirect_uris (maximum {MAX_DCR_REDIRECT_URIS})"
+        )));
+    }
+    let mut normalized_uris = Vec::with_capacity(doc.redirect_uris.len());
+    for uri in &doc.redirect_uris {
+        let valid = validate_redirect_uri(uri)?;
+        if !normalized_uris.contains(&valid) {
+            normalized_uris.push(valid);
+        }
+    }
+
+    let auth_method = doc.token_endpoint_auth_method.as_deref().unwrap_or("none");
+    if auth_method != "none" {
+        return Err(SecurityError::TokenError(format!(
+            "unsupported CIMD token_endpoint_auth_method '{auth_method}'; only 'none' is supported"
+        )));
+    }
+    if let Some(ref grant_types) = doc.grant_types {
+        if grant_types.is_empty() || !grant_types.iter().any(|g| g == "authorization_code") {
+            return Err(SecurityError::TokenError(
+                "CIMD document grant_types must include 'authorization_code'".to_string(),
+            ));
+        }
+    }
+    if let Some(ref response_types) = doc.response_types {
+        if response_types.is_empty() || !response_types.iter().any(|r| r == "code") {
+            return Err(SecurityError::TokenError(
+                "CIMD document response_types must include 'code'".to_string(),
+            ));
+        }
+    }
+
+    let host_fallback: String = Url::parse(expected_client_id)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.chars().take(64).collect::<String>()))
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "cimd-client".to_string());
+    let sanitized_name: String = doc
+        .client_name
+        .as_deref()
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(64)
+        .collect();
+    let label = if sanitized_name.is_empty() {
+        host_fallback
+    } else {
+        sanitized_name
+    };
+
+    Ok(OAuthClientInfo {
+        client_id: expected_client_id.to_string(),
+        label,
+        secret_prefix: String::new(),
+        redirect_uris: normalized_uris,
+        require_pkce: true,
+        token_endpoint_auth_method: "none".to_string(),
+        is_dcr: false,
+        created_at: Utc::now().to_rfc3339(),
+        revoked_at: None,
+        active: true,
+        active_refresh_tokens: 0,
+    })
 }
 
 /// Matches a requested `redirect_uri` against a registered URI.
@@ -1194,5 +1355,123 @@ mod tests {
         assert!(full_mgr
             .create_dcr_client("overflow", &[String::from("https://example.com/cb")], "none")
             .is_err());
+    }
+
+    #[test]
+    fn cimd_client_id_validation_rules() {
+        assert!(is_cimd_client_id("https://claude.ai/oauth/mcp-client.json"));
+        assert!(is_cimd_client_id("https://cursor.com/oauth/client-metadata.json"));
+        assert!(is_cimd_client_id("https://client.example:8443/app/metadata"));
+        // IP literals pass syntax check and are blocked by outbound SSRF validation during fetch.
+        assert!(is_cimd_client_id("https://127.0.0.1/client.json"));
+        assert!(is_cimd_client_id("https://169.254.169.254/latest/meta-data"));
+
+        assert!(!is_cimd_client_id(""));
+        assert!(!is_cimd_client_id("cco_1234567890abcdef"));
+        assert!(!is_cimd_client_id("http://example.com/client.json"));
+        assert!(!is_cimd_client_id("HTTPS://example.com/client.json"));
+        assert!(!is_cimd_client_id("https://example.com"));
+        assert!(!is_cimd_client_id("https://example.com/"));
+        assert!(!is_cimd_client_id("https:///client.json"));
+        assert!(!is_cimd_client_id("https://example.com/client.json?a=1"));
+        assert!(!is_cimd_client_id("https://example.com/client.json?"));
+        assert!(!is_cimd_client_id("https://example.com/client.json#frag"));
+        assert!(!is_cimd_client_id("https://example.com/client.json#"));
+        assert!(!is_cimd_client_id("https://user:pass@example.com/client.json"));
+        assert!(!is_cimd_client_id("https://user@example.com/client.json"));
+        assert!(!is_cimd_client_id("https://example.com/a/../client.json"));
+        assert!(!is_cimd_client_id("https://example.com/./client.json"));
+        assert!(!is_cimd_client_id("https://example.com/%2e%2e/client.json"));
+        assert!(!is_cimd_client_id("https://example.com/client.json "));
+        assert!(!is_cimd_client_id("https://example.com/my client.json"));
+        assert!(!is_cimd_client_id("https://example.com\\evil/client.json"));
+        assert!(!is_cimd_client_id(&format!(
+            "https://example.com/{}",
+            "a".repeat(MAX_CIMD_CLIENT_ID_LEN)
+        )));
+    }
+
+    #[test]
+    fn cimd_document_parsing_and_hardening() {
+        let cid = "https://app.example/oauth/client.json";
+        let valid = r#"{
+            "client_id": "https://app.example/oauth/client.json",
+            "client_name": "  Example\n Client  ",
+            "redirect_uris": [
+                "https://app.example/callback",
+                "http://127.0.0.1:4321/cb",
+                "https://app.example/callback"
+            ],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"]
+        }"#;
+        let info = parse_and_validate_cimd_document(cid, valid).unwrap();
+        assert_eq!(info.client_id, cid);
+        assert_eq!(info.label, "Example Client");
+        assert_eq!(info.redirect_uris.len(), 2);
+        assert!(info.require_pkce);
+        assert!(info.is_public());
+        assert!(!info.is_dcr);
+        assert!(info.active);
+        assert_eq!(info.token_endpoint_auth_method, "none");
+        assert!(info.secret_prefix.is_empty());
+
+        // Fallback to URL host and cap overly long client_name to 64 chars.
+        let no_name = format!(
+            r#"{{"client_id":"{cid}","redirect_uris":["https://app.example/cb"],"token_endpoint_auth_method":"none"}}"#
+        );
+        assert_eq!(
+            parse_and_validate_cimd_document(cid, &no_name).unwrap().label,
+            "app.example"
+        );
+        let long_name = format!(
+            r#"{{"client_id":"{cid}","client_name":"{}","redirect_uris":["https://app.example/cb"]}}"#,
+            "Z".repeat(120)
+        );
+        assert_eq!(
+            parse_and_validate_cimd_document(cid, &long_name)
+                .unwrap()
+                .label
+                .chars()
+                .count(),
+            64
+        );
+
+        // Reject client_id mismatch, confidential auth methods, invalid/empty/excess redirect_uris.
+        let mismatch = r#"{"client_id":"https://other.example/c.json","redirect_uris":["https://app.example/cb"]}"#;
+        assert!(parse_and_validate_cimd_document(cid, mismatch).is_err());
+
+        for method in ["client_secret_post", "client_secret_basic", "private_key_jwt"] {
+            let doc = format!(
+                r#"{{"client_id":"{cid}","redirect_uris":["https://app.example/cb"],"token_endpoint_auth_method":"{method}"}}"#
+            );
+            let err = parse_and_validate_cimd_document(cid, &doc).unwrap_err().to_string();
+            assert!(err.contains(method), "unexpected error: {err}");
+        }
+
+        let empty_redir = format!(r#"{{"client_id":"{cid}","redirect_uris":[]}}"#);
+        assert!(parse_and_validate_cimd_document(cid, &empty_redir).is_err());
+
+        let bad_redir = format!(r#"{{"client_id":"{cid}","redirect_uris":["http://evil.example/cb"]}}"#);
+        assert!(parse_and_validate_cimd_document(cid, &bad_redir).is_err());
+
+        let many_redirs: Vec<String> = (0..17)
+            .map(|i| format!("\"https://app.example/cb/{i}\""))
+            .collect();
+        let too_many = format!(
+            r#"{{"client_id":"{cid}","redirect_uris":[{}]}}"#,
+            many_redirs.join(",")
+        );
+        assert!(parse_and_validate_cimd_document(cid, &too_many).is_err());
+
+        let bad_grant = format!(
+            r#"{{"client_id":"{cid}","redirect_uris":["https://app.example/cb"],"grant_types":["implicit"]}}"#
+        );
+        assert!(parse_and_validate_cimd_document(cid, &bad_grant).is_err());
+
+        let bad_resp = format!(
+            r#"{{"client_id":"{cid}","redirect_uris":["https://app.example/cb"],"response_types":["token"]}}"#
+        );
+        assert!(parse_and_validate_cimd_document(cid, &bad_resp).is_err());
     }
 }

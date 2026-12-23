@@ -1,4 +1,4 @@
-# Code Companion — Living Project Record (Rounds 0–14)
+# Code Companion — Living Project Record (Rounds 0–15)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
@@ -25,6 +25,7 @@
 | **Round 12** | 2026-12-24 | Rust `./code-companion-rs/` + host `pytest` + docs | **`189/189`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`e712cdb4...`) | Fixed live connector review bugs: fuzzy symbol guard, Python indent & JSON rollback, `replace_symbol` disambiguation/indent, `cargo`/`npm`/`go test` runners, timeouts, subfolder git, browser exfil guard (`--allow-browser-external`), screenshot undo, MD/news/research polish, and host `pytest 9.2.0` via `uv tool` |
 | **Round 13** | 2026-12-24 | Rust `cc-core` + docs | **`192/192`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`825b175e...`) | Fixed JSON/quoted/camelCase/escaped-JSON secret scrubbing + pytest-elided secret fragments (`AKI...FGHIJKLMNOP`, `AKIAABCDEFGH...`); verified & documented pre-existing-only `bwrap` decoy masking (`credentials.json` RO decoy test) |
 | **Round 14** | 2026-12-24 | Rust + CI/OSS + Launch docs | **`198/198`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`6e23ede1...`) | Progressed v0.2 roadmap: `stats` Saves summary + `handoff` managed-marker `AGENTS.md` writer, cross-OS `null_device_path`/trusted `git`/Windows hook quoting, `Cross.toml`/`ci.yml`/`action.yml` SHA-256 binary download/`LICENSE`/`CONTRIBUTING`/`CHANGELOG`, real `sample-pr-report-card.md` & `self-audit-launch.md` |
+| **Round 15** | 2026-12-24 | Rust + installers + fact-checked docs | **`212/212`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`52d93454...`) | Live fact-checked competitors/Paddle/Dodo/tiers/2026 hook worms, implemented public CIMD (`client_id_metadata_document_supported: true`), added `debug_print` & `claim_vs_diff_ci`, macOS Seatbelt SBPL builder, `service print`, `install.{sh,ps1}`, and `doctor` checkpoint cap parity (`29`) |
 
 ---
 
@@ -534,6 +535,29 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - Synced verified test counts (`198/198`), updated §5 Items 1, 3, and 4 status (Item 3 complete; Items 1 & 4 built/drafted pending GitHub push/tag & live fact-check), and updated crate table for `stats`, `handoff`, cross-OS helpers, and `trusted_git_command`.
+
+---
+
+## Round 15 (`2026-12-24`) — Live Fact-Check, CIMD OAuth, `verify` Polish, macOS Seatbelt SBPL, `service print` & Installers (Board `#148`–`#158`)
+
+### Trigger / Goal
+- Founder directed continuing all local engineering, fact-checking, and packaging tasks without waiting on GitHub push or live external accounts.
+
+### Code / Doc Changes
+- **`fact-check` (`PRODUCT_PLAN.md`, `code-companion-rs/docs/self-audit-launch.md`):** live-verified competitors, Paddle/Dodo India sole-prop eligibility & fees (plus Lemon Squeezy Mar 31, 2027 sunset confirmation), custom MCP tiers (Claude Free = 1 connector, ChatGPT paid-only, Grok OAuth 2.1/PKCE/DCR, Gemini Enterprise), and primary 2026 `SessionStart` hook-worm advisories (SonarSource *Mini Shai-Hulud* May 26, 2026; AIR Security *AI Hulud* Dec 10, 2026). Corrected 4 stale competitor prices (`VibeEval`, `CheckVibe`, `Vibe App Scanner`, `ChatShield Pro`), fixed `agent-tamper-guard`, and marked unverified names (`doneguard`, `shimlabs/undo`, `proof-of-work`, `goodhart`, `honest-tests`, `"Gemini Spark"`) explicitly for dropping/re-verification before public copy.
+- **`verify-polish` (`crates/cc-verify/src/checks.rs`):** added `debug_print` detection in `check_leftovers` (no duplicate `dbg!(`; skips comments/loggers/ordinary prints) and `claim_vs_diff_ci` (widening CI file matching to `.circleci/**` + `old_path`), resolving the 2 gaps seen in `sample-pr-report-card.md` (`+2` unit tests).
+- **`cimd-oauth` (`cc-tools/src/web.rs`, `cc-core/src/oauth.rs`, `cc-cli/src/oauth.rs`, `cc-cli/tests/round15_cimd_tests.rs`):** implemented MCP `2025-11-25`/`2026-07-28` public **CIMD** (`client_id_metadata_document_supported: true`, DNS-pinned HTTPS `fetch_validated_json` with `5s` timeout & `16 KiB` cap, mandatory PKCE `S256` & `token_endpoint_auth_method: "none"`, in-memory 5-min cache / 30-day refresh tokens never persisted to `oauth_clients.json`, mandatory static `cc_...` owner consent + CSRF). Added unit, mock-E2E, and live SSRF integration tests (`+7` tests).
+- **`platform-pkg` (`cc-core/src/cleanroom.rs`, `cc-cli/src/{cli.rs,commands.rs,main.rs}`, `install.{sh,ps1}`, `cc-cli/tests/round15_service_tests.rs`):** added cross-platform-tested `try_build_macos_seatbelt_profile` / `build_macos_seatbelt_profile` (`(deny default)` SBPL + `#[cfg(target_os = "macos")] mod macos`, Apple-deprecation & no-decoy caveats documented, Linux `bwrap` untouched), read-only `code-companion service print --os linux|macos|windows --tunnel none|cloudflared|ngrok`, standalone SHA-256-verifying `install.sh` (`bash -n`/`sh -n` OK) and `install.ps1`, and raised `doctor`'s `list_checkpoints(20)` to `1000` (matching `stats` at `29`). Added 5 tests.
+- **Docs:** synced `PRODUCT_PLAN.md` and `code-companion-rs/README.md`.
+
+### Verification Evidence
+- `cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+- `cargo test --workspace`: **212 passed, 0 failed, 0 ignored** (`cc-core` 50/50, `cc-storage` 17/17, `cc-tools` 46/46, `cc-verify` 41/41, `cc-cli` 58/58)
+- Release binary promoted to `/home/rajashekharsunkara/.local/bin/code-companion` (SHA-256 `52d934543678f0eb8838177b23a1b8a141cf168b3bf14e4eada4157300c9e7b4`); `code-companion.service` and `code-companion-ngrok.service` `active`.
+- Live smoke (`127.0.0.1:8080`): `/health` `200`, unauth `/mcp` `401`, `oauth-authorization-server` & `openid-configuration` `200` with `"client_id_metadata_document_supported":true`, `service print` OK, `doctor` and `stats` both report `29` checkpoints; `bash -n`/`sh -n install.sh` OK; zero edits to `zed-companion/` or `~/.cache/cc-review/`; zero plaintext secrets/personal paths in diff.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Replaced live-verified tags with current facts in §2/§6/Open Decision #5, updated CIMD status from unimplemented to implemented (public PKCE `S256`), synced crate map and verified test counts (`212/212`), and updated Stage 1 summary for Round 15 deliverables.
 
 ---
 

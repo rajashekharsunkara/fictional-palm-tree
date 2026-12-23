@@ -7,11 +7,28 @@
 
 ## Pre-Publish Checklist
 
-- [ ] **Verify every `[VERIFY LIVE BEFORE POSTING]` tag** inline below (external competitors, pricing, platform custom-connector limits, Paddle/Dodo status, and any 2026 hook-worm primary source) — remove the tag or cut the line if it cannot be verified live.
+- [x] **Verify every `[VERIFY LIVE BEFORE POSTING]` tag** inline below (live-checked 2026-12-23 via web search — see summary table below; remove any `(unverified — drop or re-verify before citing publicly)` items and confirm provisional pricing before publishing).
 - [ ] **Replace `<REPO_URL>` / `<ACTION_MARKETPLACE_URL>`** with live public URLs once `.github/workflows/release.yml` has completed its first CI run and binaries are published.
 - [ ] **Confirm live dogfooding** on real Claude Code CLI, Codex CLI, a real GitHub PR running `action.yml`, and any web-chat connector you mention by name.
 - [ ] **Double-check privacy:** confirm zero personal paths, usernames, tokens, or temporary tunnel URLs appear in any linked screenshot, gist, or PR example.
 - [ ] **Timing (optional):** `PRODUCT_PLAN.md` notes posting Show HN / Reddit around 7–9 PM IST for US/EU overlap (adjust as needed).
+
+### Live Fact-Check Summary (2026-12-23)
+
+| Claim / Item | Status | Verified Detail / Domain |
+| --- | --- | --- |
+| `Gryph` (SafeDep) | Verified | `github.com/safedep/gryph` — Apache-2.0, local SQLite audit trail + YAML policy hooks |
+| `fakegreen` | Verified | `github.com/fitzyracing1/fakegreen` — MIT, deterministic diff scanner |
+| `agent-tamper-guard` (formerly written `tamperguard`) | Corrected | Verified as `agent-tamper-guard` (AST diff-aware guard + MCP); plain `tamperguard` unverified |
+| `slopgate` | Verified | `github.com/al1prahman/slopgate` (slopsquatting/secrets) & `github.com/CTAGRAM/slopgate` |
+| `doneguard` | **Unverified** | Drop or re-verify before citing publicly (no matching AI-agent gate found) |
+| `shimlabs/undo` | **Unverified** | Drop or re-verify before citing publicly (no matching public GitHub repo found) |
+| `stepback` | Verified | `github.com/Archerkattri/stepback` — MIT, git time-travel wrapper for coding agents |
+| `CodeRabbit` pricing | Verified | `coderabbit.ai` — Essentials/Pro `$30/dev/mo` monthly (`$24/dev/mo` annual) |
+| 2026 `SessionStart` hook worms | Verified | SonarSource *"Mini Shai-Hulud"* (May 26, 2026, `sonarsource.com`) & AIR Security *"AI Hulud"* (Dec 10, 2026, `air.security`) |
+| Paddle / Dodo Payments | Verified | `paddle.com` (MoR, 5% + `$0.50`, `$100` min, India sole traders accepted); `dodopayments.com` (MoR, 4% + `$0.40` + 1.5% intl + 0.5% sub, `$50` configurable min, India KYC/KYB) |
+| Web-chat custom MCP limits | Verified (except Gemini "Spark" name) | `claude.com` (Free: 1 custom connector); `help.openai.com` (Plus/Pro/Business/Enterprise/Edu, not Free); `grok.com/connectors` (public HTTPS, paid/Business/Enterprise); Gemini Enterprise custom MCP (`cloud.google.com`) |
+| `ngrok` free `ERR_NGROK_6024` | Verified | `ngrok.com/pricing` & docs — free tier gives 1 static dev domain with browser interstitial (`ngrok-skip-browser-warning` bypass) |
 
 ## Headline Options (Zero Jargon)
 
@@ -62,7 +79,7 @@ I also realized two things while rethinking the product:
 1. **CI already re-runs tests.** If a PR verifier only runs `pytest` again, it doesn't add much. What actually slips past CI is **tampering** — deleted or skipped tests, assertions weakened from `==` to `is not None`, `|| true` appended to a workflow step, out-of-scope edits, and PR descriptions that contradict the diff.
 2. **Stop hooks aren't a magical cage.** A completion hook should be described honestly: it sends the agent back with real errors up to a retry cap (default: `3` retries per session/diff) so it can fix bugs without looping forever or burning unbounded tokens.
 
-And I am not going to pretend nobody else builds fake-green linters, stop hooks, or shadow-git undo. Individual pieces already exist — tools like `Gryph` `[VERIFY LIVE BEFORE POSTING]`, `fakegreen` / `tamperguard` / `slopgate` / `doneguard` `[VERIFY LIVE BEFORE POSTING]`, and `shimlabs/undo` / `stepback` `[VERIFY LIVE BEFORE POSTING]` cover slices of the space, and teams already pay around `$30/mo` for PR review tools like `CodeRabbit` `[VERIFY LIVE BEFORE POSTING]`. The bet here is putting the hardened core, clean-room reruns, tamper detection, undo, and PR report card in one small binary instead of pretending any single check is exclusive.
+And I am not going to pretend nobody else builds fake-green linters, stop hooks, or shadow-git undo. Individual pieces already exist — tools like `Gryph` (`github.com/safedep/gryph`, Apache-2.0), `fakegreen` (`github.com/fitzyracing1/fakegreen`, MIT) / `agent-tamper-guard` / `slopgate` / `doneguard` *(unverified — drop or re-verify before citing publicly)*, and `shimlabs/undo` *(unverified — drop or re-verify before citing publicly)* / `stepback` (`github.com/Archerkattri/stepback`, MIT) cover slices of the space, and teams already pay `$30/dev/mo` monthly (`$24/dev/mo` annual) for PR review tools like `CodeRabbit` (`coderabbit.ai`). The bet here is putting the hardened core, clean-room reruns, tamper detection, undo, and PR report card in one small binary instead of pretending any single check is exclusive.
 
 So I froze `zed-companion/` as a historical baseline and built a 5-crate Rust workspace (`code-companion-rs/`: `cc-core`, `cc-storage`, `cc-tools`, `cc-verify`, `cc-cli`) on `rmcp` v3.16.0:
 
@@ -159,9 +176,9 @@ I don't want to write a launch post that hides the rough edges:
 - **Ubuntu 24.04 AppArmor** restricts unprivileged user namespaces by default (`kernel.apparmor_restrict_unprivileged_userns=1`), requiring `sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` or a local AppArmor profile (`action.yml` diagnoses/relaxes this conditionally on Linux).
 - **macOS & Windows fail closed today.** Native clean-room backends aren't shipped yet: macOS Seatbelt (`sandbox-exec`, formally deprecated by Apple and lacking bind-mount decoy masking) and Windows (**WSL2** recommended for full `bwrap` clean-room isolation; native Job Objects cover tree-kill only) are planned, not built.
 - **Still pending before calling it v1:** Our cross-platform `.github/workflows/release.yml` (static Linux `musl`, macOS, Windows + checksums) hasn't had its first live CI run yet, and live account testing across some external web-chat connectors is still pending.
-- **Stop-hook limits:** `hook scan` flags unsigned or suspicious hooks (a concern amplified by discussions of 2026 SessionStart hook worms `[VERIFY LIVE BEFORE POSTING]`), and stop hooks cap retries rather than locking the agent in forever.
+- **Stop-hook limits:** `hook scan` flags unsigned or suspicious hooks (a concern amplified by 2026 `SessionStart` hook-worm advisories such as SonarSource's *"Mini Shai-Hulud"*, May 26, 2026, `sonarsource.com`, and AIR Security's *"AI Hulud"*, Dec 10, 2026, `air.security`), and stop hooks cap retries rather than locking the agent in forever.
 - **Local misses in the sample report card:** As noted in `sample-pr-report-card.md`, the leftover `print("DEBUG add:", a, b)` wasn't flagged by `leftovers` (only the `# TODO` was), and the claim check flagged `"did not touch tests"` without adding a separate row for `"or CI"` (caught by `ci_error_swallowed` and `out_of_scope_edit`).
-- **Zero telemetry; no free cloud sandbox:** Everything runs locally or inside your own GitHub Action runner. Any future paid tier / billing (planned via Paddle or Dodo Payments `[VERIFY LIVE BEFORE POSTING]`, provisional `$10/mo · $96/yr` Pro / `$20/mo · $192/yr` Studio `[VERIFY LIVE BEFORE POSTING]`) won't include free cloud compute.
+- **Zero telemetry; no free cloud sandbox:** Everything runs locally or inside your own GitHub Action runner. Any future paid tier / billing (planned via Paddle — `paddle.com`, MoR, 5% + `$0.50` — or Dodo Payments — `dodopayments.com`, MoR, 4% + `$0.40` base + 1.5% intl + 0.5% sub — with provisional `$10/mo · $96/yr` Pro / `$20/mo · $192/yr` Studio pricing, confirm before announcing) won't include free cloud compute.
 
 ---
 
@@ -197,7 +214,7 @@ Honest caveats:
 - Ubuntu 24.04 AppArmor blocks unprivileged userns by default (needs sysctl or profile; `action.yml` handles/diagnoses this on Linux).
 - macOS and Windows fail closed today (WSL2 is the recommended Windows path for the full clean room; native Seatbelt/Job Objects are planned).
 - Cross-platform release binaries (`release.yml`) are pending their first CI run.
-- Zero telemetry. Not claiming exclusivity — parts overlap with tools like Gryph `[VERIFY LIVE BEFORE POSTING]` and fake-green linters `[VERIFY LIVE BEFORE POSTING]`.
+- Zero telemetry. Not claiming exclusivity — parts overlap with tools like `Gryph` (`github.com/safedep/gryph`, Apache-2.0) and fake-green linters like `fakegreen` (`github.com/fitzyracing1/fakegreen`, MIT).
 
 Would love feedback on bypasses, false positives, or whether the PR Report Card format is actually readable on a busy pull request.
 
@@ -221,7 +238,7 @@ Biggest honest gotchas right now:
 - Only pre-existing protected files get read-only decoy masking on run #1; newly created `.env`/`credentials.json` files get masked starting run #2+.
 - Ubuntu 24.04 AppArmor needs `kernel.apparmor_restrict_unprivileged_userns=0` or a local AppArmor profile.
 - Windows/macOS fail closed today (WSL2 recommended on Windows until native backends land).
-- If you connect web chats directly (Claude Web, ChatGPT Dev Mode, Gemini Spark, Grok), note platform connector limits vary widely `[VERIFY LIVE BEFORE POSTING]` and free `ngrok` interstitials (`ERR_NGROK_6024`) break automated connectors `[VERIFY LIVE BEFORE POSTING]`.
+- If you connect web chats directly (Claude Web allows 1 custom connector on Free; ChatGPT custom MCP requires paid Plus/Pro/Business/Enterprise/Edu plans; Grok custom connectors require public HTTPS and typically paid/team tiers; Gemini Enterprise supports custom MCP), note platform connector limits vary widely (`"Gemini Spark"` naming unverified — drop or re-verify before citing publicly) and free `ngrok` browser interstitials (`ERR_NGROK_6024`, bypassed only with `ngrok-skip-browser-warning`, non-browser User-Agent, or a paid plan per `ngrok.com` docs) break automated browser/connector flows.
 
 192/192 Rust tests, zero `clippy` warnings, zero telemetry. Repo: `<REPO_URL>`. Full self-audit write-up (including every red-team bypass we missed before fixing it): `<DEV_TO_OR_DOCS_URL>`. Curious what sneaky test-cheating patterns you've seen agents pull in your repos.
 
@@ -241,7 +258,7 @@ Live verbatim example (where `pytest` on the weakened suite passed `3 passed in 
 
 I also wrote up the embarrassing self-audit of the Python v0.1 prototype (`shell=True` default, `0.0.0.0` unauth HTTP, `pytest` escaping the workspace, fuzzy edits matching the wrong function, and JSON/pytest-truncated secrets leaking past our regex): `<DEV_TO_OR_DOCS_URL>`.
 
-Honest caveats: Linux-only clean room today (macOS/Windows fail closed; WSL2 recommended on Windows), Ubuntu 24.04 AppArmor needs a sysctl or profile, and brand-new weak tests have no git baseline to compare against. If you use PR bots like CodeRabbit `[VERIFY LIVE BEFORE POSTING]`, I'd love feedback on whether a compact tamper-focused PR comment like this is signal or noise.
+Honest caveats: Linux-only clean room today (macOS/Windows fail closed; WSL2 recommended on Windows), Ubuntu 24.04 AppArmor needs a sysctl or profile, and brand-new weak tests have no git baseline to compare against. If you use PR bots like CodeRabbit (`$30/dev/mo` monthly, `$24/dev/mo` annual, `coderabbit.ai`), I'd love feedback on whether a compact tamper-focused PR comment like this is signal or noise.
 
 ---
 

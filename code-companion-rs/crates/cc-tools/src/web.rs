@@ -20,6 +20,9 @@ pub const DEFAULT_USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const MAX_REDIRECTS: usize = 5;
+const DEFAULT_ACCEPT: &str =
+    "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8";
+const JSON_ACCEPT: &str = "application/json, application/*+json;q=0.9";
 
 /// Optional outbound URL/header validation callback supplied by `cc-cli` (wrapping
 /// `cc_core::resolve_and_validate_outbound_request`).
@@ -88,41 +91,66 @@ fn normalize_url(raw: &str) -> Result<String, String> {
     }
 }
 
-fn build_client(timeout_secs: u64) -> Result<Client, String> {
+fn build_client_with_timeout(timeout: Duration) -> Result<Client, String> {
     Client::builder()
         .redirect(Policy::none())
-        .timeout(Duration::from_secs(timeout_secs.clamp(2, 60)))
+        .timeout(timeout)
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {e}"))
 }
 
-fn build_pinned_client(
-    timeout_secs: u64,
+fn build_client(timeout_secs: u64) -> Result<Client, String> {
+    build_client_with_timeout(Duration::from_secs(timeout_secs.clamp(2, 60)))
+}
+
+fn build_pinned_client_with_timeout(
+    timeout: Duration,
     domain: &str,
     addrs: &[SocketAddr],
 ) -> Result<Client, String> {
     Client::builder()
         .redirect(Policy::none())
-        .timeout(Duration::from_secs(timeout_secs.clamp(2, 60)))
+        .timeout(timeout)
         .resolve_to_addrs(domain, addrs)
         .build()
         .map_err(|e| format!("Failed to build pinned HTTP client: {e}"))
 }
 
-async fn fetch_url_checked(
+fn is_json_content_type(content_type: &str) -> bool {
+    let media_type = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    media_type == "application/json"
+        || media_type
+            .strip_prefix("application/")
+            .and_then(|rest| rest.strip_suffix("+json"))
+            .is_some_and(|subtype| !subtype.is_empty())
+}
+
+struct RawFetchConfig {
+    timeout: Duration,
+    allow_localhost: bool,
+    max_bytes: Option<usize>,
+    require_json: bool,
+    accept: &'static str,
+}
+
+async fn fetch_url_checked_inner(
     client: &Client,
     initial_url: &str,
     headers: &[(String, String)],
     user_agent: &str,
-    timeout_secs: u64,
-    allow_localhost: bool,
+    cfg: RawFetchConfig,
     validator: Option<UrlValidator<'_>>,
 ) -> Result<(String, String, String), String> {
     let mut current_url = initial_url.to_string();
 
     for hop in 0..=MAX_REDIRECTS {
         let pinned_addrs = if let Some(check) = validator {
-            check(&current_url, headers, allow_localhost)?
+            check(&current_url, headers, cfg.allow_localhost)?
         } else {
             Vec::new()
         };
@@ -131,7 +159,11 @@ async fn fetch_url_checked(
             if let Ok(parsed) = Url::parse(&current_url) {
                 if let Some(Host::Domain(domain)) = parsed.host() {
                     let host = parsed.host_str().unwrap_or(domain);
-                    Some(build_pinned_client(timeout_secs, host, &pinned_addrs)?)
+                    Some(build_pinned_client_with_timeout(
+                        cfg.timeout,
+                        host,
+                        &pinned_addrs,
+                    )?)
                 } else {
                     None
                 }
@@ -147,12 +179,7 @@ async fn fetch_url_checked(
         if let Ok(ua) = HeaderValue::from_str(user_agent) {
             hmap.insert(reqwest::header::USER_AGENT, ua);
         }
-        hmap.insert(
-            reqwest::header::ACCEPT,
-            HeaderValue::from_static(
-                "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8",
-            ),
-        );
+        hmap.insert(reqwest::header::ACCEPT, HeaderValue::from_static(cfg.accept));
         hmap.insert(
             reqwest::header::ACCEPT_LANGUAGE,
             HeaderValue::from_static("en-US,en;q=0.9"),
@@ -202,14 +229,112 @@ async fn fetch_url_checked(
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_ascii_lowercase();
-        let body = resp
-            .text()
-            .await
-            .map_err(|e| format!("Failed reading response body from '{current_url}': {e}"))?;
+        if cfg.require_json && !is_json_content_type(&content_type) {
+            return Err(format!(
+                "Unexpected Content-Type '{content_type}' fetching '{current_url}'; expected application/json or +json."
+            ));
+        }
+
+        let body = if let Some(limit) = cfg.max_bytes {
+            if let Some(len) = resp.content_length() {
+                if len > limit as u64 {
+                    return Err(format!(
+                        "Response body exceeded {limit} byte limit for '{current_url}'."
+                    ));
+                }
+            }
+            let mut resp = resp;
+            let mut buf = Vec::with_capacity(limit.min(8192));
+            while let Some(chunk) = resp
+                .chunk()
+                .await
+                .map_err(|e| format!("Failed reading response body from '{current_url}': {e}"))?
+            {
+                if chunk.len() > limit || buf.len() > limit - chunk.len() {
+                    return Err(format!(
+                        "Response body exceeded {limit} byte limit for '{current_url}'."
+                    ));
+                }
+                buf.extend_from_slice(&chunk);
+            }
+            String::from_utf8(buf).map_err(|e| {
+                format!("Response body from '{current_url}' is not valid UTF-8: {e}")
+            })?
+        } else {
+            resp.text()
+                .await
+                .map_err(|e| format!("Failed reading response body from '{current_url}': {e}"))?
+        };
         return Ok((current_url, content_type, body));
     }
 
     Err(format!("Too many redirects fetching '{initial_url}'."))
+}
+
+async fn fetch_url_checked(
+    client: &Client,
+    initial_url: &str,
+    headers: &[(String, String)],
+    user_agent: &str,
+    timeout_secs: u64,
+    allow_localhost: bool,
+    validator: Option<UrlValidator<'_>>,
+) -> Result<(String, String, String), String> {
+    fetch_url_checked_inner(
+        client,
+        initial_url,
+        headers,
+        user_agent,
+        RawFetchConfig {
+            timeout: Duration::from_secs(timeout_secs.clamp(2, 60)),
+            allow_localhost,
+            max_bytes: None,
+            require_json: false,
+            accept: DEFAULT_ACCEPT,
+        },
+        validator,
+    )
+    .await
+}
+
+/// Fetches a JSON document with per-hop SSRF/DNS-pinning validation, strict
+/// `application/json` / `+json` `Content-Type` enforcement, timeout, and streaming byte cap.
+pub async fn fetch_validated_json(
+    url: &str,
+    max_bytes: usize,
+    timeout: Duration,
+    validator: UrlValidator<'_>,
+) -> Result<String, String> {
+    if max_bytes == 0 {
+        return Err("max_bytes must be greater than zero.".to_string());
+    }
+    if timeout.is_zero() {
+        return Err("timeout must be greater than zero.".to_string());
+    }
+    if url.is_empty() || url.trim() != url || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(format!("Invalid URL '{url}'."));
+    }
+    Url::parse(url).map_err(|e| format!("Invalid URL '{url}': {e}"))?;
+
+    let client = build_client_with_timeout(timeout)?;
+    let ua = format!("code-companion/{}", env!("CARGO_PKG_VERSION"));
+    let (_, _, body) = fetch_url_checked_inner(
+        &client,
+        url,
+        &[],
+        &ua,
+        RawFetchConfig {
+            timeout,
+            allow_localhost: false,
+            max_bytes: Some(max_bytes),
+            require_json: true,
+            accept: JSON_ACCEPT,
+        },
+        Some(validator),
+    )
+    .await?;
+    Ok(body)
 }
 
 /// Execute a DuckDuckGo web search and return structured results.
@@ -1660,5 +1785,197 @@ mod tests {
             "briefing exceeded budget: {}",
             briefing.chars().count()
         );
+    }
+
+    #[test]
+    fn json_content_type_matching() {
+        assert!(is_json_content_type("application/json"));
+        assert!(is_json_content_type("application/json; charset=utf-8"));
+        assert!(is_json_content_type(
+            "APPLICATION/OAUTH-CLIENT-METADATA+JSON; charset=utf-8"
+        ));
+        assert!(!is_json_content_type("application/+json"));
+        assert!(!is_json_content_type("text/html; charset=utf-8"));
+        assert!(!is_json_content_type("text/plain"));
+        assert!(!is_json_content_type(""));
+    }
+
+    #[tokio::test]
+    async fn fetch_validated_json_enforces_pinning_content_type_cap_redirect_and_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (shutdown_tx, mut shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+
+        let server = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut shutdown_rx => break,
+                    accepted = listener.accept() => {
+                        let Ok((mut sock, _)) = accepted else { break };
+                        tokio::spawn(async move {
+                            let mut buf = [0u8; 2048];
+                            let Ok(n) = sock.read(&mut buf).await else { return };
+                            let req = String::from_utf8_lossy(&buf[..n]);
+                            let path = req
+                                .lines()
+                                .next()
+                                .and_then(|l| l.split_whitespace().nth(1))
+                                .unwrap_or("/");
+                            let resp = match path {
+                                "/ok.json" => {
+                                    let body = r#"{"ok":true}"#;
+                                    format!(
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                        body.len()
+                                    )
+                                }
+                                "/plus.json" => {
+                                    let body = r#"{"kind":"cimd"}"#;
+                                    format!(
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/oauth-client-metadata+json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                        body.len()
+                                    )
+                                }
+                                "/html" => {
+                                    let body = "<html>not json</html>";
+                                    format!(
+                                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                        body.len()
+                                    )
+                                }
+                                "/big-cl" => {
+                                    let body = format!("{{\"pad\":\"{}\"}}", "x".repeat(256));
+                                    format!(
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                        body.len()
+                                    )
+                                }
+                                "/big-stream" => {
+                                    let body = format!("{{\"pad\":\"{}\"}}", "y".repeat(256));
+                                    format!(
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}"
+                                    )
+                                }
+                                "/redirect-ssrf" => {
+                                    "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/meta-data\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                                }
+                                "/slow" => {
+                                    tokio::time::sleep(Duration::from_millis(400)).await;
+                                    let body = r#"{"slow":true}"#;
+                                    format!(
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                        body.len()
+                                    )
+                                }
+                                _ => {
+                                    "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                                }
+                            };
+                            let _ = sock.write_all(resp.as_bytes()).await;
+                            let _ = sock.shutdown().await;
+                        });
+                    }
+                }
+            }
+        });
+
+        let pinned_addr = SocketAddr::from(([127, 0, 0, 1], port));
+        let validator =
+            move |u: &str, _h: &[(String, String)], allow_local: bool| -> Result<Vec<SocketAddr>, String> {
+                assert!(!allow_local, "fetch_validated_json must pass allow_localhost=false");
+                if u.contains("169.254.169.254") {
+                    return Err("metadata blocked".to_string());
+                }
+                Ok(vec![pinned_addr])
+            };
+
+        let ok = fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/ok.json"),
+            64,
+            Duration::from_secs(2),
+            &validator,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ok, r#"{"ok":true}"#);
+
+        let plus = fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/plus.json"),
+            64,
+            Duration::from_secs(2),
+            &validator,
+        )
+        .await
+        .unwrap();
+        assert_eq!(plus, r#"{"kind":"cimd"}"#);
+
+        let bad_ct = fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/html"),
+            64,
+            Duration::from_secs(2),
+            &validator,
+        )
+        .await
+        .unwrap_err();
+        assert!(bad_ct.contains("Content-Type"), "got: {bad_ct}");
+
+        let big_cl = fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/big-cl"),
+            64,
+            Duration::from_secs(2),
+            &validator,
+        )
+        .await
+        .unwrap_err();
+        assert!(big_cl.contains("byte limit"), "got: {big_cl}");
+
+        let big_stream = fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/big-stream"),
+            64,
+            Duration::from_secs(2),
+            &validator,
+        )
+        .await
+        .unwrap_err();
+        assert!(big_stream.contains("byte limit"), "got: {big_stream}");
+
+        let redir_err = fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/redirect-ssrf"),
+            64,
+            Duration::from_secs(2),
+            &validator,
+        )
+        .await
+        .unwrap_err();
+        assert!(redir_err.contains("metadata blocked"), "got: {redir_err}");
+
+        let timeout_err = fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/slow"),
+            64,
+            Duration::from_millis(80),
+            &validator,
+        )
+        .await;
+        assert!(timeout_err.is_err(), "expected timeout error");
+
+        assert!(fetch_validated_json(
+            "bare.example/client.json",
+            64,
+            Duration::from_secs(1),
+            &validator
+        )
+        .await
+        .is_err());
+        assert!(fetch_validated_json(
+            &format!("http://cimd-pin.invalid:{port}/ok.json"),
+            0,
+            Duration::from_secs(1),
+            &validator
+        )
+        .await
+        .is_err());
+
+        let _ = shutdown_tx.send(());
+        let _ = server.await;
     }
 }

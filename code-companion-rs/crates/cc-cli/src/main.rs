@@ -14,7 +14,7 @@ use rmcp::ServiceExt;
 use crate::cli::{Cli, Commands, ServeArgs, TransportArg};
 use crate::commands::{
     resolve_workspace_root, run_checkpoint, run_doctor, run_handoff, run_hook, run_oauth,
-    run_report, run_stats, run_token, run_verify,
+    run_report, run_service, run_stats, run_token, run_verify,
 };
 use crate::http::{run_http_server, ManagedTokenVerifier};
 use crate::oauth::{OAuthConfig, OAuthService};
@@ -173,6 +173,10 @@ async fn main() -> anyhow::Result<()> {
         }
         Some(Commands::Handoff { root, write, out }) => {
             run_handoff(root, write, out)?;
+            0
+        }
+        Some(Commands::Service { action }) => {
+            run_service(action)?;
             0
         }
     };

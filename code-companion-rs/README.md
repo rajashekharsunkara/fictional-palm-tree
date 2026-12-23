@@ -26,7 +26,7 @@ CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --bin code-companion
 CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --release --bin code-companion
 ```
 
-Verified baseline: **0 clippy warnings** (`-D warnings`) and **198/198 workspace tests passing** (Round 14).
+Verified baseline: **0 clippy warnings** (`-D warnings`) and **212/212 workspace tests passing** (Round 15).
 
 ### Promoting the Release Binary (`~/.local/bin/code-companion`)
 
@@ -144,9 +144,15 @@ code-companion stats --root /path/to/repo --format markdown
 # Opt-in AGENTS.md handoff writer (stdout dry-run by default; --write updates only managed markers)
 code-companion handoff --root /path/to/repo
 code-companion handoff --root /path/to/repo --write
+
+# Print autostart service templates (read-only; never modifies your system units)
+code-companion service print --os linux --tunnel cloudflared --root /path/to/repo
+code-companion service print --os macos --tunnel cloudflared --root /path/to/repo
+code-companion service print --os windows --tunnel none --root C:\path\to\repo
 ```
 
 ## Release, Contributing & Launch Docs
+- Standalone installers: [`install.sh`](./install.sh) (Linux `musl` / macOS, SHA-256 verified) and [`install.ps1`](./install.ps1) (Windows MSVC `.zip`, SHA-256 verified)
 - [`LICENSE`](./LICENSE) (MIT), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CHANGELOG.md`](./CHANGELOG.md), [`Cross.toml`](./Cross.toml)
 - CI & Release workflows: [`.github/workflows/ci.yml`](./.github/workflows/ci.yml), [`.github/workflows/release.yml`](./.github/workflows/release.yml), [`action.yml`](./action.yml) (supports optional `release-repo` + `version` SHA-256-verified binary download)
 - Launch assets: [`docs/sample-pr-report-card.md`](./docs/sample-pr-report-card.md) (live-generated PR comment) and [`docs/self-audit-launch.md`](./docs/self-audit-launch.md) (drafts for dev.to / Show HN / Reddit)
@@ -171,7 +177,7 @@ Remote OAuth 2.1 / Streamable HTTP interoperability added in Round 11 *(verify o
 
 **Honest connector limits & tunnel guidance:**
 - **Free `ngrok` warning (`ERR_NGROK_6024`):** Web connectors (ChatGPT, Claude Web, Grok, Gemini) cannot send `ngrok-skip-browser-warning`, so the free ngrok interstitial page breaks them. Use **Cloudflare Tunnel (`cloudflared`)**, **paid ngrok**, **Tailscale Funnel**, or a real HTTPS reverse proxy with `--public-url` instead.
-- **CIMD not yet implemented:** `client_id_metadata_document_supported` is not advertised; clients use DCR (`POST /oauth/register`) or static pre-registration (`code-companion oauth create`).
+- **CIMD supported (public PKCE `S256`):** `client_id_metadata_document_supported: true` is advertised; URL `client_id` metadata documents are fetched over HTTPS strictly via the DNS-pinning SSRF guard (`5s` timeout, `16 KiB` cap, in-memory cache/refresh tokens only). Confidential CIMD (`private_key_jwt`) is not yet supported.
 - **ChatGPT Deep Research `search` / `fetch` not implemented:** Code Companion is an interactive coding and verification MCP server, not a Deep Research document corpus connector (no `search`/`fetch` alias tools or `structuredContent`/`outputSchema`).
 - **Concurrent refresh race:** Strict single-use rotating refresh tokens have no grace window, so simultaneous refreshes from multi-worker cloud connectors can invalidate a token.
 - **Root-origin `--public-url` required:** Always pass `--public-url https://your-domain.example` (no path prefix) behind real reverse proxies so forwarded headers cannot spoof issuer/redirect URLs. Path-prefixed AS metadata is not yet supported.

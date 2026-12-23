@@ -17,6 +17,9 @@
 //! - Refresh tokens are SHA-256 hashed on disk (`0o600`) and rotated on every use.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -28,11 +31,14 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::engine::general_purpose::{STANDARD as BASE64_STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
+use cc_core::oauth::{is_cimd_client_id, parse_and_validate_cimd_document};
 use cc_core::{
     append_query_params, constant_time_eq, parse_form_urlencoded, percent_decode_strict,
-    random_hex, redirect_uri_matches, sha256_bytes, sha256_hex, validate_redirect_uri,
-    validate_resource_param, OAuthClientInfo, OAuthClientManager, RefreshRotation, TokenManager,
+    random_hex, redirect_uri_matches, resolve_and_validate_outbound_request, sha256_bytes,
+    sha256_hex, validate_redirect_uri, validate_resource_param, OAuthClientInfo,
+    OAuthClientManager, RefreshRotation, SecurityError, TokenManager,
 };
+use cc_tools::web::fetch_validated_json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
@@ -41,6 +47,11 @@ const ACCESS_TOKEN_TTL_SECS: i64 = 3600;
 const REFRESH_TOKEN_TTL_SECS: i64 = 30 * 24 * 3600;
 const AUTH_CODE_TTL_SECS: u64 = 60;
 const CSRF_TTL_SECS: u64 = 600;
+const CIMD_CACHE_TTL_SECS: u64 = 300;
+const MAX_CIMD_CACHE_ENTRIES: usize = 64;
+const CIMD_FETCH_TIMEOUT_SECS: u64 = 5;
+const CIMD_MAX_BODY_BYTES: usize = 16 * 1024;
+const MAX_CIMD_REFRESH_TOKENS: usize = 128;
 const MAX_AUTH_CODES: usize = 128;
 const MAX_CSRF_TOKENS: usize = 256;
 const MAX_FORM_BODY_BYTES: usize = 16 * 1024;
@@ -48,6 +59,44 @@ const MAX_DCR_REQUEST_URIS: usize = 16;
 const INVALID_OWNER_DELAY_MS: u64 = 250;
 const DEFAULT_SCOPE: &str = "mcp";
 const CSRF_COOKIE_NAME: &str = "cc_oauth_csrf";
+
+type CimdFetchFuture = Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
+type CimdFetcher = Arc<dyn Fn(String) -> CimdFetchFuture + Send + Sync>;
+
+fn validate_cimd_url(
+    url: &str,
+    headers: &[(String, String)],
+    _allow_localhost: bool,
+) -> Result<Vec<SocketAddr>, String> {
+    if !url.starts_with("https://") {
+        return Err("Security Block: CIMD metadata URL must use https://".to_string());
+    }
+    resolve_and_validate_outbound_request(url, headers, false, &[], false, &[])
+        .map(|target| target.resolved_addrs)
+        .map_err(|e| format!("Security Block: {e}"))
+}
+
+fn default_cimd_fetcher() -> CimdFetcher {
+    Arc::new(|url: String| {
+        Box::pin(async move {
+            fetch_validated_json(
+                &url,
+                CIMD_MAX_BODY_BYTES,
+                Duration::from_secs(CIMD_FETCH_TIMEOUT_SECS),
+                &validate_cimd_url,
+            )
+            .await
+        })
+    })
+}
+
+fn cimd_error_message(raw_err: &str) -> &'static str {
+    if raw_err.starts_with("Security Block:") {
+        "Client metadata URL is blocked by outbound security policy."
+    } else {
+        "Unable to load or validate client metadata document."
+    }
+}
 
 /// Public URL configuration used when rendering OAuth discovery metadata and
 /// `WWW-Authenticate: ... resource_metadata="..."` headers.
@@ -85,16 +134,28 @@ struct CsrfRecord {
     expires_at: Instant,
 }
 
+#[derive(Debug, Clone)]
+struct CimdRefreshRecord {
+    client_id: String,
+    scope: String,
+    resource: Option<String>,
+    expires_at: Instant,
+}
+
 #[derive(Default)]
 struct EphemeralState {
     auth_codes: HashMap<String, AuthCodeRecord>,
     csrf_tokens: HashMap<String, CsrfRecord>,
+    cimd_cache: HashMap<String, (OAuthClientInfo, Instant)>,
+    cimd_refresh_tokens: HashMap<String, CimdRefreshRecord>,
 }
 
 impl EphemeralState {
     fn prune(&mut self, now: Instant) {
         self.auth_codes.retain(|_, v| v.expires_at > now);
         self.csrf_tokens.retain(|_, v| v.expires_at > now);
+        self.cimd_cache.retain(|_, (_, exp)| *exp > now);
+        self.cimd_refresh_tokens.retain(|_, v| v.expires_at > now);
         while self.auth_codes.len() >= MAX_AUTH_CODES {
             if let Some(oldest_key) = self
                 .auth_codes
@@ -120,6 +181,118 @@ impl EphemeralState {
             }
         }
     }
+
+    fn insert_cimd_cache(&mut self, client_id: String, info: OAuthClientInfo, now: Instant) {
+        if !self.cimd_cache.contains_key(&client_id) {
+            while self.cimd_cache.len() >= MAX_CIMD_CACHE_ENTRIES {
+                if let Some(oldest_key) = self
+                    .cimd_cache
+                    .iter()
+                    .min_by_key(|(_, (_, exp))| *exp)
+                    .map(|(k, _)| k.clone())
+                {
+                    self.cimd_cache.remove(&oldest_key);
+                } else {
+                    break;
+                }
+            }
+        }
+        self.cimd_cache.insert(
+            client_id,
+            (info, now + Duration::from_secs(CIMD_CACHE_TTL_SECS)),
+        );
+    }
+
+    fn insert_cimd_refresh_token(
+        &mut self,
+        client_id: &str,
+        scope: &str,
+        resource: Option<&str>,
+        now: Instant,
+    ) -> Result<String, SecurityError> {
+        let raw_refresh = format!("ccr_{}", random_hex(24)?);
+        let token_hash = sha256_hex(&raw_refresh);
+        while self.cimd_refresh_tokens.len() >= MAX_CIMD_REFRESH_TOKENS {
+            if let Some(oldest_key) = self
+                .cimd_refresh_tokens
+                .iter()
+                .min_by_key(|(_, v)| v.expires_at)
+                .map(|(k, _)| k.clone())
+            {
+                self.cimd_refresh_tokens.remove(&oldest_key);
+            } else {
+                break;
+            }
+        }
+        self.cimd_refresh_tokens.insert(
+            token_hash,
+            CimdRefreshRecord {
+                client_id: client_id.to_string(),
+                scope: scope.to_string(),
+                resource: resource.map(str::to_string),
+                expires_at: now + Duration::from_secs(REFRESH_TOKEN_TTL_SECS as u64),
+            },
+        );
+        Ok(raw_refresh)
+    }
+
+    fn rotate_cimd_refresh_token(
+        &mut self,
+        client_id: &str,
+        raw_refresh: &str,
+        requested_resource: Option<&str>,
+        now: Instant,
+    ) -> Result<RefreshRotation, SecurityError> {
+        if !raw_refresh.starts_with("ccr_") {
+            return Ok(RefreshRotation::InvalidGrant);
+        }
+        let candidate_hash = sha256_hex(raw_refresh);
+        let Some(entry) = self.cimd_refresh_tokens.get(&candidate_hash) else {
+            return Ok(RefreshRotation::InvalidGrant);
+        };
+        if entry.expires_at <= now || entry.client_id != client_id {
+            return Ok(RefreshRotation::InvalidGrant);
+        }
+        if let (Some(expected), Some(actual)) = (entry.resource.as_deref(), requested_resource) {
+            if expected != actual {
+                return Ok(RefreshRotation::ResourceMismatch);
+            }
+        }
+        let Some(old) = self.cimd_refresh_tokens.remove(&candidate_hash) else {
+            return Ok(RefreshRotation::InvalidGrant);
+        };
+        let effective_resource = old
+            .resource
+            .or_else(|| requested_resource.map(str::to_string));
+        let new_refresh = self.insert_cimd_refresh_token(
+            client_id,
+            &old.scope,
+            effective_resource.as_deref(),
+            now,
+        )?;
+        Ok(RefreshRotation::Rotated {
+            refresh_token: new_refresh,
+            scope: old.scope,
+            resource: effective_resource,
+        })
+    }
+
+    fn revoke_cimd_refresh_token(&mut self, client_id: &str, raw_refresh: &str) -> bool {
+        if !raw_refresh.starts_with("ccr_") {
+            return false;
+        }
+        let hash = sha256_hex(raw_refresh);
+        let matches = self
+            .cimd_refresh_tokens
+            .get(&hash)
+            .is_some_and(|rec| rec.client_id == client_id);
+        if matches {
+            self.cimd_refresh_tokens.remove(&hash);
+            true
+        } else {
+            false
+        }
+    }
 }
 
 /// Shared runtime state for OAuth 2.1 endpoints.
@@ -128,6 +301,7 @@ pub struct OAuthService {
     oauth_mgr: OAuthClientManager,
     config: OAuthConfig,
     ephemeral: Mutex<EphemeralState>,
+    cimd_fetcher: CimdFetcher,
 }
 
 impl OAuthService {
@@ -137,6 +311,23 @@ impl OAuthService {
             oauth_mgr,
             config,
             ephemeral: Mutex::new(EphemeralState::default()),
+            cimd_fetcher: default_cimd_fetcher(),
+        }
+    }
+
+    #[cfg(test)]
+    fn with_cimd_fetcher(
+        token_mgr: TokenManager,
+        oauth_mgr: OAuthClientManager,
+        config: OAuthConfig,
+        cimd_fetcher: CimdFetcher,
+    ) -> Self {
+        Self {
+            token_mgr,
+            oauth_mgr,
+            config,
+            ephemeral: Mutex::new(EphemeralState::default()),
+            cimd_fetcher,
         }
     }
 
@@ -467,6 +658,7 @@ async fn authorization_server_metadata(
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic", "none"],
         "authorization_response_iss_parameter_supported": true,
+        "client_id_metadata_document_supported": true,
         "scopes_supported": [DEFAULT_SCOPE],
     });
     if oauth.config.enable_dcr {
@@ -603,6 +795,33 @@ async fn register_post(State(oauth): State<Arc<OAuthService>>, body: Bytes) -> R
     no_store_json(StatusCode::CREATED, payload)
 }
 
+async fn resolve_cimd_client(
+    oauth: &OAuthService,
+    client_id: &str,
+) -> Result<OAuthClientInfo, String> {
+    {
+        let now = Instant::now();
+        let mut eph = oauth.ephemeral.lock().await;
+        eph.prune(now);
+        if let Some((info, expires_at)) = eph.cimd_cache.get(client_id) {
+            if *expires_at > now {
+                return Ok(info.clone());
+            }
+        }
+    }
+
+    let json_body = (oauth.cimd_fetcher)(client_id.to_string()).await?;
+    let info = parse_and_validate_cimd_document(client_id, &json_body)
+        .map_err(|e| e.to_string())?;
+    {
+        let now = Instant::now();
+        let mut eph = oauth.ephemeral.lock().await;
+        eph.prune(now);
+        eph.insert_cimd_cache(client_id.to_string(), info.clone(), now);
+    }
+    Ok(info)
+}
+
 async fn authorize_get(
     State(oauth): State<Arc<OAuthService>>,
     headers: HeaderMap,
@@ -625,23 +844,38 @@ async fn authorize_get(
         );
     };
 
-    let client: OAuthClientInfo = match oauth.oauth_mgr.get_active_client(&client_id) {
-        Ok(Some(c)) => c,
-        Ok(None) => {
-            tracing::warn!(client_id = %client_id, "OAuth authorize rejected: unknown or revoked client_id");
-            return error_page(
-                StatusCode::BAD_REQUEST,
-                "Unknown OAuth Client",
-                "This client_id is not registered or has been revoked.",
-            );
+    let is_cimd = is_cimd_client_id(&client_id);
+    let client: OAuthClientInfo = if is_cimd {
+        match resolve_cimd_client(&oauth, &client_id).await {
+            Ok(c) => c,
+            Err(err) => {
+                tracing::warn!(client_id = %client_id, error = %err, "OAuth authorize rejected: CIMD lookup/validation failed");
+                return error_page(
+                    StatusCode::BAD_REQUEST,
+                    "Invalid Client Metadata Document",
+                    cimd_error_message(&err),
+                );
+            }
         }
-        Err(e) => {
-            tracing::error!(error = %e, "Failed to load OAuth client store");
-            return error_page(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server Error",
-                "Unable to load OAuth client registry.",
-            );
+    } else {
+        match oauth.oauth_mgr.get_active_client(&client_id) {
+            Ok(Some(c)) => c,
+            Ok(None) => {
+                tracing::warn!(client_id = %client_id, "OAuth authorize rejected: unknown or revoked client_id");
+                return error_page(
+                    StatusCode::BAD_REQUEST,
+                    "Unknown OAuth Client",
+                    "This client_id is not registered or has been revoked.",
+                );
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "Failed to load OAuth client store");
+                return error_page(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Server Error",
+                    "Unable to load OAuth client registry.",
+                );
+            }
         }
     };
 
@@ -716,10 +950,15 @@ async fn authorize_get(
         }
         None if client.require_pkce || client.is_public() => {
             tracing::warn!(client_id = %client_id, "OAuth authorize rejected: missing PKCE code_challenge");
+            let detail = if is_cimd {
+                "Missing PKCE code_challenge (S256). PKCE is mandatory for CIMD public clients."
+            } else {
+                "Missing PKCE code_challenge (S256). Re-create client with --allow-no-pkce if your confidential client cannot send PKCE."
+            };
             return redirect_with_error(
                 &redirect_uri,
                 "invalid_request",
-                "Missing PKCE code_challenge (S256). Re-create client with --allow-no-pkce if your confidential client cannot send PKCE.",
+                detail,
                 state.as_deref(),
                 &base,
             );
@@ -894,8 +1133,23 @@ async fn authorize_post(
     }
 
     // Re-check client & redirect URI are still active before issuing an authorization code.
-    match oauth.oauth_mgr.get_active_client(&record.client_id) {
-        Ok(Some(c))
+    let rechecked_client = if is_cimd_client_id(&record.client_id) {
+        match resolve_cimd_client(&oauth, &record.client_id).await {
+            Ok(c) => Some(c),
+            Err(err) => {
+                tracing::warn!(client_id = %record.client_id, error = %err, "OAuth authorize POST rejected: CIMD re-check failed");
+                None
+            }
+        }
+    } else {
+        oauth
+            .oauth_mgr
+            .get_active_client(&record.client_id)
+            .ok()
+            .flatten()
+    };
+    match rechecked_client {
+        Some(c)
             if c.redirect_uris
                 .iter()
                 .any(|u| redirect_uri_matches(u, &record.redirect_uri)) => {}
@@ -999,7 +1253,7 @@ fn extract_client_auth(
     }
 }
 
-fn authenticate_client(
+async fn authenticate_client(
     oauth: &OAuthService,
     headers: &HeaderMap,
     params: &[(String, String)],
@@ -1021,35 +1275,56 @@ fn authenticate_client(
     };
 
     match client_secret {
-        Some(secret) => match oauth.oauth_mgr.verify_client_secret(&client_id, &secret) {
-            Ok(Some(c)) if !c.is_public() => Ok(c),
-            Ok(_) => Err(invalid_client_response(
-                "Invalid or revoked client credentials.",
-            )),
-            Err(e) => {
-                tracing::error!(error = %e, "Failed to verify OAuth client secret");
-                Err(oauth_error_json(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "server_error",
-                    "Unable to verify client credentials.",
-                ))
+        Some(secret) => {
+            if is_cimd_client_id(&client_id) {
+                return Err(invalid_client_response(
+                    "CIMD clients must use token_endpoint_auth_method 'none' without a client_secret.",
+                ));
             }
-        },
-        None => match oauth.oauth_mgr.get_active_client(&client_id) {
-            Ok(Some(c)) if c.is_public() => Ok(c),
-            Ok(Some(_)) => Err(invalid_client_response("Client authentication required.")),
-            Ok(None) => Err(invalid_client_response(
-                "Invalid or revoked client credentials.",
-            )),
-            Err(e) => {
-                tracing::error!(error = %e, "Failed to load OAuth client");
-                Err(oauth_error_json(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "server_error",
-                    "Unable to verify client credentials.",
-                ))
+            match oauth.oauth_mgr.verify_client_secret(&client_id, &secret) {
+                Ok(Some(c)) if !c.is_public() => Ok(c),
+                Ok(_) => Err(invalid_client_response(
+                    "Invalid or revoked client credentials.",
+                )),
+                Err(e) => {
+                    tracing::error!(error = %e, "Failed to verify OAuth client secret");
+                    Err(oauth_error_json(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "server_error",
+                        "Unable to verify client credentials.",
+                    ))
+                }
             }
-        },
+        }
+        None => {
+            if is_cimd_client_id(&client_id) {
+                return match resolve_cimd_client(oauth, &client_id).await {
+                    Ok(c) if c.is_public() => Ok(c),
+                    Ok(_) => Err(invalid_client_response(
+                        "CIMD clients must use token_endpoint_auth_method 'none'.",
+                    )),
+                    Err(err) => {
+                        tracing::warn!(client_id = %client_id, error = %err, "OAuth client auth rejected: CIMD lookup/validation failed");
+                        Err(invalid_client_response(cimd_error_message(&err)))
+                    }
+                };
+            }
+            match oauth.oauth_mgr.get_active_client(&client_id) {
+                Ok(Some(c)) if c.is_public() => Ok(c),
+                Ok(Some(_)) => Err(invalid_client_response("Client authentication required.")),
+                Ok(None) => Err(invalid_client_response(
+                    "Invalid or revoked client credentials.",
+                )),
+                Err(e) => {
+                    tracing::error!(error = %e, "Failed to load OAuth client");
+                    Err(oauth_error_json(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "server_error",
+                        "Unable to verify client credentials.",
+                    ))
+                }
+            }
+        }
     }
 }
 
@@ -1067,10 +1342,11 @@ async fn token_post(
     }
 
     let params = parse_form_urlencoded(&body);
-    let client = match authenticate_client(&oauth, &headers, &params) {
+    let client = match authenticate_client(&oauth, &headers, &params).await {
         Ok(c) => c,
         Err(resp) => return resp,
     };
+    let is_cimd = is_cimd_client_id(&client.client_id);
     let base = public_base_url(&headers, &oauth.config);
 
     let grant_type = param_value(&params, "grant_type").unwrap_or_default();
@@ -1169,7 +1445,7 @@ async fn token_post(
                 (None, None) => None,
             };
 
-            let _guard = oauth.ephemeral.lock().await;
+            let mut eph = oauth.ephemeral.lock().await;
             let access = match oauth.token_mgr.create_oauth_access_token_with_resource(
                 &client.client_id,
                 &client.label,
@@ -1186,12 +1462,24 @@ async fn token_post(
                     );
                 }
             };
-            let refresh = match oauth.oauth_mgr.issue_refresh_token_with_resource(
-                &client.client_id,
-                &record.scope,
-                REFRESH_TOKEN_TTL_SECS,
-                bound_resource.as_deref(),
-            ) {
+            let refresh_res = if is_cimd {
+                let now = Instant::now();
+                eph.prune(now);
+                eph.insert_cimd_refresh_token(
+                    &client.client_id,
+                    &record.scope,
+                    bound_resource.as_deref(),
+                    now,
+                )
+            } else {
+                oauth.oauth_mgr.issue_refresh_token_with_resource(
+                    &client.client_id,
+                    &record.scope,
+                    REFRESH_TOKEN_TTL_SECS,
+                    bound_resource.as_deref(),
+                )
+            };
+            let refresh = match refresh_res {
                 Ok(tok) => tok,
                 Err(e) => {
                     let _ = oauth.token_mgr.revoke_token(&access.info.id);
@@ -1237,15 +1525,25 @@ async fn token_post(
                 None => None,
             };
 
-            let _guard = oauth.ephemeral.lock().await;
-            let (new_refresh, scope, bound_resource) = match oauth
-                .oauth_mgr
-                .rotate_refresh_token_with_resource(
+            let mut eph = oauth.ephemeral.lock().await;
+            let rotation_res = if is_cimd {
+                let now = Instant::now();
+                eph.prune(now);
+                eph.rotate_cimd_refresh_token(
+                    &client.client_id,
+                    &raw_refresh,
+                    req_resource.as_deref(),
+                    now,
+                )
+            } else {
+                oauth.oauth_mgr.rotate_refresh_token_with_resource(
                     &client.client_id,
                     &raw_refresh,
                     REFRESH_TOKEN_TTL_SECS,
                     req_resource.as_deref(),
-                ) {
+                )
+            };
+            let (new_refresh, scope, bound_resource) = match rotation_res {
                 Ok(RefreshRotation::Rotated {
                     refresh_token,
                     scope,
@@ -1283,9 +1581,13 @@ async fn token_post(
             ) {
                 Ok(tok) => tok,
                 Err(e) => {
-                    let _ = oauth
-                        .oauth_mgr
-                        .revoke_refresh_token(&client.client_id, &new_refresh);
+                    if is_cimd {
+                        eph.revoke_cimd_refresh_token(&client.client_id, &new_refresh);
+                    } else {
+                        let _ = oauth
+                            .oauth_mgr
+                            .revoke_refresh_token(&client.client_id, &new_refresh);
+                    }
                     tracing::error!(error = %e, "Failed to mint refreshed OAuth access token");
                     return oauth_error_json(
                         StatusCode::INTERNAL_SERVER_ERROR,
@@ -1328,15 +1630,19 @@ async fn revoke_post(
     }
 
     let params = parse_form_urlencoded(&body);
-    let client = match authenticate_client(&oauth, &headers, &params) {
+    let client = match authenticate_client(&oauth, &headers, &params).await {
         Ok(c) => c,
         Err(resp) => return resp,
     };
 
     if let Some(tok) = param_value(&params, "token") {
-        let _guard = oauth.ephemeral.lock().await;
+        let mut eph = oauth.ephemeral.lock().await;
         if tok.starts_with("ccr_") {
-            let _ = oauth.oauth_mgr.revoke_refresh_token(&client.client_id, &tok);
+            if is_cimd_client_id(&client.client_id) {
+                eph.revoke_cimd_refresh_token(&client.client_id, &tok);
+            } else {
+                let _ = oauth.oauth_mgr.revoke_refresh_token(&client.client_id, &tok);
+            }
         } else if tok.starts_with("cc_") {
             if let Ok(Some(info)) = oauth.token_mgr.verify_token(&tok) {
                 if info.oauth_client_id.as_deref() == Some(client.client_id.as_str()) {
@@ -1394,5 +1700,458 @@ mod tests {
         assert!(verify_pkce_s256(verifier, challenge));
         assert!(!verify_pkce_s256("wrong_verifier_with_valid_length_01234567890123", challenge));
         assert!(!verify_pkce_s256("too-short", challenge));
+    }
+
+    #[test]
+    fn cimd_url_validator_blocks_http_and_private_targets() {
+        assert!(validate_cimd_url("http://example.com/client.json", &[], true).is_err());
+        for blocked in [
+            "https://127.0.0.1/client.json",
+            "https://[::1]/client.json",
+            "https://169.254.169.254/latest/meta-data",
+            "https://10.0.0.1/client.json",
+            "https://user:pass@example.com/client.json",
+        ] {
+            let err = validate_cimd_url(blocked, &[], true).unwrap_err();
+            assert!(err.starts_with("Security Block:"), "unexpected error for {blocked}: {err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cimd_end_to_end_authorize_consent_pkce_refresh_revoke_and_cache() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use tempfile::TempDir;
+
+        const CIMD_A: &str = "https://client-a.example/oauth/mcp-client.json";
+        const CIMD_B: &str = "https://client-b.example/oauth/mcp-client.json";
+        const REDIR_A: &str = "https://client-a.example/oauth/callback";
+        const REDIR_B: &str = "https://client-b.example/oauth/callback";
+
+        let cfg = TempDir::new().unwrap();
+        let token_mgr = TokenManager::with_config_dir(cfg.path()).unwrap();
+        let oauth_mgr = OAuthClientManager::with_config_dir(cfg.path()).unwrap();
+        let owner = token_mgr.create_token("owner").unwrap();
+
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let drop_redir_a = Arc::new(AtomicBool::new(false));
+        let fc = fetch_calls.clone();
+        let drop_flag = drop_redir_a.clone();
+        let fetcher: CimdFetcher = Arc::new(move |url: String| {
+            let fc = fc.clone();
+            let drop_flag = drop_flag.clone();
+            Box::pin(async move {
+                fc.fetch_add(1, Ordering::SeqCst);
+                if url == CIMD_A {
+                    let redir = if drop_flag.load(Ordering::SeqCst) {
+                        "https://client-a.example/rotated-callback"
+                    } else {
+                        REDIR_A
+                    };
+                    Ok(json!({
+                        "client_id": CIMD_A,
+                        "client_name": "Client <A>",
+                        "redirect_uris": [redir],
+                        "token_endpoint_auth_method": "none"
+                    })
+                    .to_string())
+                } else if url == CIMD_B {
+                    Ok(json!({
+                        "client_id": CIMD_B,
+                        "client_name": "Client B",
+                        "redirect_uris": [REDIR_B],
+                        "token_endpoint_auth_method": "none"
+                    })
+                    .to_string())
+                } else {
+                    Err("Security Block: unexpected URL".to_string())
+                }
+            })
+        });
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base_url = format!("http://127.0.0.1:{port}");
+        let service = Arc::new(OAuthService::with_cimd_fetcher(
+            token_mgr.clone(),
+            oauth_mgr.clone(),
+            OAuthConfig {
+                public_url: Some(base_url.clone()),
+                local_host: "127.0.0.1".to_string(),
+                local_port: port,
+                enable_dcr: false,
+            },
+            fetcher,
+        ));
+        let app = service.clone().router();
+        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+        let server_task = tokio::spawn(async move {
+            let _ = axum::serve(listener, app)
+                .with_graceful_shutdown(async move {
+                    let _ = shutdown_rx.await;
+                })
+                .await;
+        });
+
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+
+        let extract_csrf = |html: &str| -> String {
+            let marker = "name=\"csrf\" value=\"";
+            let start = html.find(marker).unwrap() + marker.len();
+            let rest = &html[start..];
+            rest[..rest.find('"').unwrap()].to_string()
+        };
+        let extract_cookie = |resp: &reqwest::Response| -> String {
+            resp.headers()
+                .get(reqwest::header::SET_COOKIE)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .to_string()
+        };
+        let query_param = |loc: &str, key: &str| -> Option<String> {
+            let q = loc.split_once('?')?.1;
+            parse_form_urlencoded(q.as_bytes())
+                .into_iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v)
+        };
+        let form_post = |url: String, cookie: Option<String>, pairs: &[(&str, &str)]| {
+            let encoded = append_query_params("http://x/", pairs).unwrap();
+            let body = encoded.split_once('?').map(|(_, q)| q).unwrap_or("").to_string();
+            let mut req = client
+                .post(url)
+                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(body);
+            if let Some(c) = cookie {
+                req = req.header(reqwest::header::COOKIE, c);
+            }
+            req.send()
+        };
+
+        // 1. Metadata advertises CIMD even with DCR disabled.
+        let asm: Value = client
+            .get(format!("{base_url}/.well-known/oauth-authorization-server"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(asm["client_id_metadata_document_supported"], true);
+        assert!(asm.get("registration_endpoint").is_none());
+
+        // 2. Reject missing PKCE, plain PKCE, and unregistered redirect_uri.
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let challenge = URL_SAFE_NO_PAD.encode(sha256_bytes(verifier));
+        let resource_mcp = format!("{base_url}/mcp");
+
+        let no_pkce_url = append_query_params(
+            &format!("{base_url}/oauth/authorize"),
+            &[
+                ("response_type", "code"),
+                ("client_id", CIMD_A),
+                ("redirect_uri", REDIR_A),
+            ],
+        )
+        .unwrap();
+        let no_pkce = client.get(no_pkce_url).send().await.unwrap();
+        assert_eq!(no_pkce.status(), reqwest::StatusCode::SEE_OTHER);
+        let np_loc = no_pkce.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap();
+        assert_eq!(query_param(np_loc, "error").as_deref(), Some("invalid_request"));
+        assert_eq!(query_param(np_loc, "iss").as_deref(), Some(base_url.as_str()));
+
+        let plain_url = append_query_params(
+            &format!("{base_url}/oauth/authorize"),
+            &[
+                ("response_type", "code"),
+                ("client_id", CIMD_A),
+                ("redirect_uri", REDIR_A),
+                ("code_challenge", &challenge),
+                ("code_challenge_method", "plain"),
+            ],
+        )
+        .unwrap();
+        let plain = client.get(plain_url).send().await.unwrap();
+        assert_eq!(plain.status(), reqwest::StatusCode::SEE_OTHER);
+
+        let bad_redir_url = append_query_params(
+            &format!("{base_url}/oauth/authorize"),
+            &[
+                ("response_type", "code"),
+                ("client_id", CIMD_A),
+                ("redirect_uri", "https://evil.example/cb"),
+                ("code_challenge", &challenge),
+                ("code_challenge_method", "S256"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            client.get(bad_redir_url).send().await.unwrap().status(),
+            reqwest::StatusCode::BAD_REQUEST
+        );
+
+        // 3. Valid consent -> approve -> client_secret rejection -> client mismatch burns code.
+        let auth_url = append_query_params(
+            &format!("{base_url}/oauth/authorize"),
+            &[
+                ("response_type", "code"),
+                ("client_id", CIMD_A),
+                ("redirect_uri", REDIR_A),
+                ("state", "st1"),
+                ("resource", &resource_mcp),
+                ("code_challenge", &challenge),
+                ("code_challenge_method", "S256"),
+            ],
+        )
+        .unwrap();
+        let get_c1 = client.get(&auth_url).send().await.unwrap();
+        assert_eq!(get_c1.status(), reqwest::StatusCode::OK);
+        let ck1 = extract_cookie(&get_c1);
+        let html1 = get_c1.text().await.unwrap();
+        assert!(html1.contains("Connect Client &lt;A&gt;"), "client_name must be HTML-escaped");
+        let csrf1 = extract_csrf(&html1);
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 1, "CIMD fetch should be cached");
+
+        let app1 = form_post(
+            format!("{base_url}/oauth/authorize"),
+            Some(ck1),
+            &[
+                ("csrf", &csrf1),
+                ("owner_token", &owner.raw_token),
+                ("decision", "approve"),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(app1.status(), reqwest::StatusCode::SEE_OTHER);
+        let loc1 = app1.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap();
+        assert_eq!(query_param(loc1, "iss").as_deref(), Some(base_url.as_str()));
+        assert_eq!(query_param(loc1, "state").as_deref(), Some("st1"));
+        let code1 = query_param(loc1, "code").unwrap();
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 1, "POST re-check should hit cache");
+
+        let with_secret = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code1),
+                ("redirect_uri", REDIR_A),
+                ("client_id", CIMD_A),
+                ("client_secret", "ccs_unexpected"),
+                ("code_verifier", verifier),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(with_secret.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        let mismatch_client = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code1),
+                ("redirect_uri", REDIR_A),
+                ("client_id", CIMD_B),
+                ("code_verifier", verifier),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(mismatch_client.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // Code1 was burned by client_id mismatch.
+        let replay_burned = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code1),
+                ("redirect_uri", REDIR_A),
+                ("client_id", CIMD_A),
+                ("code_verifier", verifier),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(replay_burned.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // 4. Full valid authorize -> token -> refresh -> resource mismatch -> revoke!
+        let get_c2 = client.get(&auth_url).send().await.unwrap();
+        let ck2 = extract_cookie(&get_c2);
+        let csrf2 = extract_csrf(&get_c2.text().await.unwrap());
+        let app2 = form_post(
+            format!("{base_url}/oauth/authorize"),
+            Some(ck2),
+            &[
+                ("csrf", &csrf2),
+                ("owner_token", &owner.raw_token),
+                ("decision", "approve"),
+            ],
+        )
+        .await
+        .unwrap();
+        let code2 = query_param(
+            app2.headers().get(reqwest::header::LOCATION).unwrap().to_str().unwrap(),
+            "code",
+        )
+        .unwrap();
+
+        let tok_resp = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code2),
+                ("redirect_uri", REDIR_A),
+                ("client_id", CIMD_A),
+                ("code_verifier", verifier),
+                ("resource", &resource_mcp),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(tok_resp.status(), reqwest::StatusCode::OK);
+        let tok_json: Value = tok_resp.json().await.unwrap();
+        let access_1 = tok_json["access_token"].as_str().unwrap().to_string();
+        let refresh_1 = tok_json["refresh_token"].as_str().unwrap().to_string();
+        assert!(!oauth_mgr.store_path().exists(), "CIMD must never persist to oauth_clients.json");
+
+        let access_info = token_mgr.verify_token(&access_1).unwrap().unwrap();
+        assert_eq!(access_info.oauth_client_id.as_deref(), Some(CIMD_A));
+        assert_eq!(access_info.resource.as_deref(), Some(resource_mcp.as_str()));
+        assert!(token_mgr.verify_static_token(&access_1).unwrap().is_none());
+
+        // Code replay fails.
+        let replay_code2 = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code2),
+                ("redirect_uri", REDIR_A),
+                ("client_id", CIMD_A),
+                ("code_verifier", verifier),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(replay_code2.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // Resource mismatch does NOT burn refresh_1.
+        let bad_res = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", &refresh_1),
+                ("client_id", CIMD_A),
+                ("resource", &base_url),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(bad_res.status(), reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(bad_res.json::<Value>().await.unwrap()["error"], "invalid_target");
+
+        // Rotate refresh_1 -> refresh_2.
+        let ref_resp = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", &refresh_1),
+                ("client_id", CIMD_A),
+                ("resource", &resource_mcp),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(ref_resp.status(), reqwest::StatusCode::OK);
+        let ref_json: Value = ref_resp.json().await.unwrap();
+        let access_2 = ref_json["access_token"].as_str().unwrap().to_string();
+        let refresh_2 = ref_json["refresh_token"].as_str().unwrap().to_string();
+        assert_ne!(refresh_1, refresh_2);
+
+        // Replay of rotated refresh_1 fails.
+        let old_ref = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", &refresh_1),
+                ("client_id", CIMD_A),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(old_ref.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // Revoke refresh_2 and access_2.
+        let rvk_r = form_post(
+            format!("{base_url}/oauth/revoke"),
+            None,
+            &[("client_id", CIMD_A), ("token", &refresh_2)],
+        )
+        .await
+        .unwrap();
+        assert_eq!(rvk_r.status(), reqwest::StatusCode::OK);
+        let after_rvk_r = form_post(
+            format!("{base_url}/oauth/token"),
+            None,
+            &[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", &refresh_2),
+                ("client_id", CIMD_A),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(after_rvk_r.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        let rvk_a = form_post(
+            format!("{base_url}/oauth/revoke"),
+            None,
+            &[("client_id", CIMD_A), ("token", &access_2)],
+        )
+        .await
+        .unwrap();
+        assert_eq!(rvk_a.status(), reqwest::StatusCode::OK);
+        assert!(token_mgr.verify_token(&access_2).unwrap().is_none());
+
+        // 5. Cache expiry forces re-fetch; removed redirect_uri blocks POST /oauth/authorize.
+        let get_c3 = client.get(&auth_url).send().await.unwrap();
+        let ck3 = extract_cookie(&get_c3);
+        let csrf3 = extract_csrf(&get_c3.text().await.unwrap());
+        drop_redir_a.store(true, Ordering::SeqCst);
+        {
+            let mut eph = service.ephemeral.lock().await;
+            if let Some(entry) = eph.cimd_cache.get_mut(CIMD_A) {
+                entry.1 = Instant::now() - Duration::from_secs(1);
+            }
+        }
+        let stale_post = form_post(
+            format!("{base_url}/oauth/authorize"),
+            Some(ck3),
+            &[
+                ("csrf", &csrf3),
+                ("owner_token", &owner.raw_token),
+                ("decision", "approve"),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(stale_post.status(), reqwest::StatusCode::BAD_REQUEST);
+        assert!(!oauth_mgr.store_path().exists(), "CIMD must never persist to oauth_clients.json");
+
+        let _ = shutdown_tx.send(());
+        let _ = server_task.await;
     }
 }

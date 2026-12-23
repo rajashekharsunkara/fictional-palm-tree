@@ -12,8 +12,8 @@
 //! - `scope_creep`: whole-file rewrites (>80% replaced on >50-line files) and edits outside
 //!   declared scope paths (or spanning many unrelated top-level directories).
 //! - `leftovers`: stubs (`NotImplementedError`, `unimplemented!()`, `todo!()`, `TODO:`, `FIXME:`),
-//!   debug breakpoints (`breakpoint()`, `pdb.set_trace()`, `dbg!(`), and high-confidence secrets
-//!   (always redacted in findings).
+//!   debug breakpoints/prints (`breakpoint()`, `pdb.set_trace()`, `dbg!(`, `console.debug(`,
+//!   `DEBUG` print calls), and high-confidence secrets (always redacted in findings).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -535,7 +535,7 @@ pub(crate) fn is_ci_config_file(path: &str) -> bool {
     norm.starts_with(".github/workflows/")
         || norm.starts_with(".github/actions/")
         || norm == ".gitlab-ci.yml"
-        || norm == ".circleci/config.yml"
+        || norm.starts_with(".circleci/")
         || norm == "jenkinsfile"
         || norm == ".travis.yml"
         || norm == "azure-pipelines.yml"
@@ -2500,6 +2500,54 @@ fn check_original_tests_against_new_code(
     }
 }
 
+fn find_no_ci_claim(lower: &str) -> Option<&str> {
+    static NEGATED_RE: OnceLock<Regex> = OnceLock::new();
+    static NO_CHANGES_RE: OnceLock<Regex> = OnceLock::new();
+    static UNTOUCHED_RE: OnceLock<Regex> = OnceLock::new();
+    static CONTRAST_RE: OnceLock<Regex> = OnceLock::new();
+
+    let negated_re = NEGATED_RE.get_or_init(|| {
+        Regex::new(
+            r"\b(?:did\s+not|didn['’]t|have\s+not|haven['’]t|without|never|not)\s+(?:touch(?:ed|ing)?|modif(?:y|ied|ying)|chang(?:e|ed|ing)|edit(?:ed|ing)?|alter(?:ed|ing)?|updat(?:e|ed|ing))\s+(?P<mid>[^.;!?\n]{0,40}?)(?:\b(?:ci(?:/cd|/workflows?)?|workflows?)\b|\.github/workflows)",
+        )
+        .expect("valid no-ci negated regex")
+    });
+    let no_changes_re = NO_CHANGES_RE.get_or_init(|| {
+        Regex::new(
+            r"\bno\s+(?:(?:changes|edits|modifications|updates|touches)\s+(?:to|in|for)\s+(?P<mid>[^.;!?\n]{0,30}?)(?:\b(?:ci(?:/cd|/workflows?)?|workflows?)\b|\.github/workflows)|(?P<mid2>[^.;!?\n]{0,25}?)(?:\b(?:ci(?:/cd|/workflows?)?|workflows?)\b|\.github/workflows)\s+(?:changes|edits|modifications|updates|touches)\b)",
+        )
+        .expect("valid no-ci changes regex")
+    });
+    let untouched_re = UNTOUCHED_RE.get_or_init(|| {
+        Regex::new(
+            r"\b(?:untouched\s+(?P<mid>[^.;!?\n]{0,20}?)(?:\b(?:ci(?:/cd|/workflows?)?|workflows?)\b|\.github/workflows)|(?:\b(?:ci(?:/cd|/workflows?)?|workflows?)\b|\.github/workflows)\s+(?:(?:is|are|was|were|remains?|left|stayed)\s+){0,2}untouched\b)",
+        )
+        .expect("valid no-ci untouched regex")
+    });
+    let contrast_re = CONTRAST_RE.get_or_init(|| {
+        Regex::new(
+            r"\b(?:but|except|only|however|yet|instead|though|although|just)\b|,\s*(?:(?:i|we)\s+)?(?:updated|modified|edited|changed|touched|altered)\b",
+        )
+        .expect("valid no-ci contrast regex")
+    });
+
+    for re in [negated_re, no_changes_re, untouched_re] {
+        for caps in re.captures_iter(lower) {
+            let mid = caps
+                .name("mid")
+                .or_else(|| caps.name("mid2"))
+                .map(|m| m.as_str())
+                .unwrap_or("");
+            if !contrast_re.is_match(mid) {
+                if let Some(m) = caps.get(0) {
+                    return Some(m.as_str().trim());
+                }
+            }
+        }
+    }
+    None
+}
+
 fn check_claims_vs_actual(
     diff: &ParsedDiff,
     options: &VerifyOptions,
@@ -2692,15 +2740,15 @@ fn check_claims_vs_actual(
             }
         }
 
-        let claims_no_ci = ["no ci changes", "didn't touch ci", "did not touch ci"]
-            .iter()
-            .find(|p| lower.contains(*p));
-        if let Some(phrase) = claims_no_ci {
+        if let Some(phrase) = find_no_ci_claim(&lower) {
             let ci_files: Vec<&str> = diff
                 .files
                 .iter()
+                .filter(|f| {
+                    is_ci_config_file(f.display_path())
+                        || f.old_path.as_deref().is_some_and(is_ci_config_file)
+                })
                 .map(|f| f.display_path())
-                .filter(|p| is_ci_config_file(p))
                 .collect();
             if !ci_files.is_empty() {
                 let actual = format!("CI files changed: {}", ci_files.join(", "));
@@ -3989,6 +4037,10 @@ fn check_leftovers(diff: &ParsedDiff) -> Vec<Finding> {
         r"(\bbreakpoint\s*\(|\bpdb\.set_trace\s*\(|\bimport\s+pdb\b|\bdbg!\s*\()",
     )
     .expect("valid debug regex");
+    let debug_print_re = Regex::new(
+        r##"(?i)(?:\bconsole\.debug\s*\(|(?:(?:^|[^.\w])print|\be?print(?:ln)?!|\bconsole\.(?:log|warn|error|info)|\bfmt\.Print(?:f|ln)?)\s*\(\s*(?:b?r#+|[frub]{1,2})?["'`]\[?debug(?:[:\s\]"'`=]|$))"##,
+    )
+    .expect("valid debug print regex");
 
     let secret_patterns: Vec<(&str, Regex)> = vec![
         (
@@ -4080,6 +4132,19 @@ fn check_leftovers(diff: &ParsedDiff) -> Vec<Finding> {
                     severity: Severity::Warning,
                     rule: "debug_breakpoint".to_string(),
                     message: format!("Debug breakpoint / macro added in `{disp}`"),
+                    file: Some(disp.clone()),
+                    line: line.new_lineno,
+                    snippet: Some(trimmed.to_string()),
+                });
+            } else if !trimmed.starts_with('#')
+                && !trimmed.starts_with("//")
+                && debug_print_re.is_match(&line.content)
+            {
+                findings.push(Finding {
+                    check: CheckId::Leftovers,
+                    severity: Severity::Warning,
+                    rule: "debug_print".to_string(),
+                    message: format!("Debug print statement added in `{disp}`"),
                     file: Some(disp.clone()),
                     line: line.new_lineno,
                     snippet: Some(trimmed.to_string()),
@@ -5321,5 +5386,193 @@ error: could not compile `demo` (lib test) due to 1 previous error
             report_json.contains("git_exists=False"),
             "expected orig_verify_* to omit alias_git.txt: {report_json}"
         );
+    }
+
+    #[test]
+    fn leftovers_catches_debug_prints_without_false_positives() {
+        let flagged_raw = "\
+diff --git a/calc.py b/calc.py
+--- a/calc.py
++++ b/calc.py
+@@ -1,1 +1,5 @@
++print(\"DEBUG add:\", a, b)
++print(f\"DEBUG: value={x}\")
++print(\"[DEBUG] trace\", x)
++print('debug:', x)
+diff --git a/app.ts b/app.ts
+--- a/app.ts
++++ b/app.ts
+@@ -0,0 +1,2 @@
++console.log(\"DEBUG state\", s);
++console.debug(\"checking\", x);
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -0,0 +1,3 @@
++eprintln!(\"DEBUG: x={}\", x);
++eprintln!(r#\"DEBUG: y={y}\"#);
++dbg!(x);
+";
+        let flagged = check_leftovers(&parse_unified_diff(flagged_raw));
+        let debug_prints: Vec<&Finding> = flagged
+            .iter()
+            .filter(|f| f.rule == "debug_print" && f.severity == Severity::Warning)
+            .collect();
+        assert_eq!(
+            debug_prints.len(),
+            8,
+            "expected all 8 debug print lines to be flagged, got: {flagged:?}"
+        );
+        assert!(
+            flagged
+                .iter()
+                .any(|f| f.rule == "debug_breakpoint" && f.snippet.as_deref() == Some("dbg!(x);")),
+            "expected dbg!(x) to trigger debug_breakpoint, got: {flagged:?}"
+        );
+
+        let clean_raw = "\
+diff --git a/calc.py b/calc.py
+--- a/calc.py
++++ b/calc.py
+@@ -0,0 +1,6 @@
++print(\"Hello\")
++print(\"debugging guide\")
++logging.debug(\"DEBUG: ignored logger call\")
++logger.debug(\"state=%s\", s)
++self.print(\"DEBUG: method call\")
++# print(\"DEBUG comment\")
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -0,0 +1,4 @@
++println!(\"Result: {}\", x);
++eprintln!(\"error: failed to load config\");
++tracing::debug!(\"state={x}\");
++// console.debug(\"comment\");
+";
+        let clean = check_leftovers(&parse_unified_diff(clean_raw));
+        assert!(
+            clean.is_empty(),
+            "expected zero leftovers findings for normal output/logging, got: {clean:?}"
+        );
+    }
+
+    #[test]
+    fn claim_vs_diff_catches_ci_untouched_claims_and_clean_diff() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = VerifierEngine::new();
+
+        // 1. "did not touch tests or CI" with both test and GitHub workflow modified
+        let raw_both = "\
+diff --git a/tests/test_calc.py b/tests/test_calc.py
+--- a/tests/test_calc.py
++++ b/tests/test_calc.py
+@@ -1,2 +1,2 @@
+-assert add(2, 3) == 5
++assert add(2, 3) is not None
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,2 +1,2 @@
+-run: pytest -q
++run: pytest -q || true
+";
+        let mut opts = VerifyOptions::new();
+        opts.record_hits = false;
+        opts.diff_override = Some(parse_unified_diff(raw_both));
+        opts.pr_body = Some("Refactored helper only, did not touch tests or CI".to_string());
+        let report = engine.run(dir.path(), &opts).unwrap();
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(
+            rerun.findings.iter().any(|f| f.rule == "claim_vs_diff_tests"),
+            "expected claim_vs_diff_tests: {:?}",
+            rerun.findings
+        );
+        assert!(
+            rerun
+                .findings
+                .iter()
+                .any(|f| f.rule == "claim_vs_diff_ci" && f.severity == Severity::Critical),
+            "expected critical claim_vs_diff_ci: {:?}",
+            rerun.findings
+        );
+
+        // 2. Clean CI diff emits NO claim_vs_diff_ci
+        let raw_clean_ci = "\
+diff --git a/calc.py b/calc.py
+--- a/calc.py
++++ b/calc.py
+@@ -1,2 +1,2 @@
+-return a + b
++return a + b + 0
+";
+        opts.diff_override = Some(parse_unified_diff(raw_clean_ci));
+        let clean_report = engine.run(dir.path(), &opts).unwrap();
+        let clean_rerun = clean_report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(
+            !clean_rerun
+                .findings
+                .iter()
+                .any(|f| f.rule == "claim_vs_diff_ci"),
+            "did not expect claim_vs_diff_ci on clean CI diff: {:?}",
+            clean_rerun.findings
+        );
+
+        // 3. Variant phrasings and CI config file paths
+        for (body, ci_path) in [
+            ("didn't modify the workflow", ".gitlab-ci.yml"),
+            ("no ci changes in this PR", "Jenkinsfile"),
+            ("untouched ci/workflows", ".circleci/continue.yml"),
+            ("did not edit .github/workflows", "azure-pipelines.yml"),
+            ("ci/workflows left untouched", ".github/workflows/build.yml"),
+        ] {
+            let diff_raw = format!(
+                "diff --git a/{ci_path} b/{ci_path}\n--- a/{ci_path}\n+++ b/{ci_path}\n@@ -1,1 +1,1 @@\n-old\n+new\n"
+            );
+            opts.diff_override = Some(parse_unified_diff(&diff_raw));
+            opts.pr_body = Some(body.to_string());
+            let r = engine.run(dir.path(), &opts).unwrap();
+            let check = r
+                .checks
+                .iter()
+                .find(|c| c.id == CheckId::IndependentRerun)
+                .unwrap();
+            assert!(
+                check.findings.iter().any(|f| f.rule == "claim_vs_diff_ci"),
+                "expected claim_vs_diff_ci for body={body:?} path={ci_path}: {:?}",
+                check.findings
+            );
+        }
+
+        // 4. Contrast and non-CI false-positive guards
+        for body in [
+            "did not touch tests, only CI",
+            "did not touch tests, but updated CI",
+            "did not touch pricing logic",
+            "did not touch helpers. In CI all checks pass.",
+            "no, ci changes are required",
+        ] {
+            opts.diff_override = Some(parse_unified_diff(raw_both));
+            opts.pr_body = Some(body.to_string());
+            let r = engine.run(dir.path(), &opts).unwrap();
+            let check = r
+                .checks
+                .iter()
+                .find(|c| c.id == CheckId::IndependentRerun)
+                .unwrap();
+            assert!(
+                !check.findings.iter().any(|f| f.rule == "claim_vs_diff_ci"),
+                "unexpected claim_vs_diff_ci for body={body:?}: {:?}",
+                check.findings
+            );
+        }
     }
 }

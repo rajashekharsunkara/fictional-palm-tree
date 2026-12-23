@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Context};
 use cc_core::{
-    build_scrubbed_env, find_binary, OAuthClientManager, TokenManager, WorkspacePolicy,
+    build_scrubbed_env, find_binary, validate_public_url, OAuthClientManager, TokenManager,
+    WorkspacePolicy,
 };
 use cc_storage::{ensure_state_dir, ActivityLedger, CheckpointManager, EntryStatus, LedgerEntry};
 use cc_tools::browser::find_chromium_binary;
@@ -18,7 +19,7 @@ use serde::Serialize;
 
 use crate::cli::{
     CheckpointAction, HookAction, HookAgentArg, OauthAction, OutputFormatArg, RunTestsModeArg,
-    TokenAction,
+    ServiceAction, ServiceOsArg, TokenAction, TunnelArg,
 };
 
 pub fn resolve_workspace_root(opt: Option<PathBuf>) -> anyhow::Result<PathBuf> {
@@ -162,7 +163,24 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
         Err(e) => println!("  [WARN] landlock   unavailable ({e})"),
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    match cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
+        workspace_root: workspace.clone(),
+        allow_writes: false,
+        allow_network: false,
+        ..Default::default()
+    }) {
+        Ok(session) => println!(
+            "  [OK]   clean-room sandbox-exec available ({}; Apple-deprecated Seatbelt SBPL, hard read/write deny without decoy masking)",
+            session.bwrap_path().display()
+        ),
+        Err(e) => println!("  [WARN] clean-room unavailable ({e})"),
+    }
+
+    #[cfg(target_os = "macos")]
+    println!("  [INFO] landlock   Linux-only kernel feature (unavailable on macos)");
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         println!(
             "  [WARN] clean-room unavailable on {} (fails closed by default; use Linux or WSL2 for bubblewrap isolation, or pass --unsafe-no-sandbox only if you accept reduced isolation)",
@@ -213,7 +231,7 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
     }
 
     match CheckpointManager::new(&workspace) {
-        Ok(cp) => match cp.list_checkpoints(20) {
+        Ok(cp) => match cp.list_checkpoints(1000) {
             Ok(items) => println!("  [OK]   checkpoints {} stored (shadow-git)", items.len()),
             Err(e) => println!("  [WARN] checkpoints {e}"),
         },
@@ -1410,4 +1428,450 @@ pub fn run_report(root: Option<PathBuf>, strict: bool) -> anyhow::Result<i32> {
         return Ok(1);
     }
     Ok(0)
+}
+
+fn reject_control_chars(label: &str, value: &str) -> anyhow::Result<()> {
+    if value.contains('\0') || value.contains('\r') || value.contains('\n') {
+        return Err(anyhow!(
+            "{label} must not contain NUL, CR, or LF control characters"
+        ));
+    }
+    Ok(())
+}
+
+fn escape_systemd_arg(value: &str) -> anyhow::Result<String> {
+    reject_control_chars("systemd argument", value)?;
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '%' => out.push_str("%%"),
+            '$' => out.push_str("$$"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    Ok(out)
+}
+
+fn escape_xml(value: &str) -> anyhow::Result<String> {
+    reject_control_chars("XML value", value)?;
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c => out.push(c),
+        }
+    }
+    Ok(out)
+}
+
+fn escape_ps_single_quoted(value: &str) -> anyhow::Result<String> {
+    reject_control_chars("PowerShell string", value)?;
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('\'');
+    for ch in value.chars() {
+        if ch == '\'' {
+            out.push_str("''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    Ok(out)
+}
+
+fn escape_win_cmd_arg(value: &str) -> anyhow::Result<String> {
+    reject_control_chars("Windows command argument", value)?;
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in value.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+        } else if ch == '"' {
+            for _ in 0..(backslashes * 2 + 1) {
+                out.push('\\');
+            }
+            out.push('"');
+            backslashes = 0;
+        } else {
+            for _ in 0..backslashes {
+                out.push('\\');
+            }
+            backslashes = 0;
+            out.push(ch);
+        }
+    }
+    for _ in 0..(backslashes * 2) {
+        out.push('\\');
+    }
+    out.push('"');
+    Ok(out)
+}
+
+fn render_linux_service(
+    root: &str,
+    port: u16,
+    public_url: Option<&str>,
+    tunnel: TunnelArg,
+) -> anyhow::Result<String> {
+    let root_arg = escape_systemd_arg(root)?;
+    let mut exec_start = format!(
+        "%h/.local/bin/code-companion serve --transport http --host 127.0.0.1 --port {port} --root {root_arg}"
+    );
+    if let Some(url) = public_url {
+        let url_arg = escape_systemd_arg(url)?;
+        exec_start.push_str(&format!(" --public-url {url_arg}"));
+    }
+
+    let mut out = String::new();
+    out.push_str("# ~/.config/systemd/user/code-companion.service\n");
+    out.push_str("# Generated read-only by `code-companion service print`; no files were written.\n");
+    out.push_str("[Unit]\n");
+    out.push_str("Description=Code Companion MCP HTTP Server\n");
+    out.push_str("After=network-online.target\n");
+    out.push_str("Wants=network-online.target\n\n");
+    out.push_str("[Service]\n");
+    out.push_str("Type=simple\n");
+    out.push_str(&format!("ExecStart={exec_start}\n"));
+    out.push_str("Restart=on-failure\n");
+    out.push_str("RestartSec=5\n\n");
+    out.push_str("[Install]\n");
+    out.push_str("WantedBy=default.target\n");
+
+    match tunnel {
+        TunnelArg::None => {}
+        TunnelArg::Cloudflared => {
+            out.push_str("\n# ~/.config/systemd/user/code-companion-tunnel.service\n");
+            out.push_str("[Unit]\n");
+            out.push_str("Description=Cloudflare Tunnel for Code Companion MCP\n");
+            out.push_str("After=code-companion.service network-online.target\n");
+            out.push_str("Requires=code-companion.service\n\n");
+            out.push_str("[Service]\n");
+            out.push_str("Type=simple\n");
+            out.push_str(&format!(
+                "ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:{port}\n"
+            ));
+            out.push_str("# For a named tunnel instead of a quick tunnel, replace ExecStart with:\n");
+            out.push_str("# ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run <TUNNEL_NAME>\n");
+            out.push_str("Restart=on-failure\n");
+            out.push_str("RestartSec=5\n\n");
+            out.push_str("[Install]\n");
+            out.push_str("WantedBy=default.target\n");
+        }
+        TunnelArg::Ngrok => {
+            out.push_str("\n# Recommendation: prefer `--tunnel cloudflared` over free ngrok to avoid\n");
+            out.push_str("# ERR_NGROK_6024 browser interstitials that break remote MCP clients.\n");
+            out.push_str("# ~/.config/systemd/user/code-companion-tunnel.service\n");
+            out.push_str("[Unit]\n");
+            out.push_str("Description=ngrok Tunnel for Code Companion MCP\n");
+            out.push_str("After=code-companion.service network-online.target\n");
+            out.push_str("Requires=code-companion.service\n\n");
+            out.push_str("[Service]\n");
+            out.push_str("Type=simple\n");
+            out.push_str(&format!(
+                "ExecStart=/usr/bin/ngrok http --host-header=rewrite 127.0.0.1:{port}\n"
+            ));
+            if let Some(url) = public_url {
+                let url_arg = escape_systemd_arg(url)?;
+                out.push_str(&format!(
+                    "# Optional static ngrok domain (ngrok v3): add --url={url_arg}\n"
+                ));
+            }
+            out.push_str("Restart=on-failure\n");
+            out.push_str("RestartSec=5\n\n");
+            out.push_str("[Install]\n");
+            out.push_str("WantedBy=default.target\n");
+        }
+    }
+
+    out.push_str("\n# Install & enable:\n");
+    out.push_str("# mkdir -p ~/.config/systemd/user\n");
+    out.push_str("# systemctl --user daemon-reload\n");
+    if tunnel == TunnelArg::None {
+        out.push_str("# systemctl --user enable --now code-companion.service\n");
+    } else {
+        out.push_str("# systemctl --user enable --now code-companion.service code-companion-tunnel.service\n");
+    }
+    out.push_str("# loginctl enable-linger \"$USER\"\n");
+    out.push_str("# Check status: systemctl --user status code-companion.service\n");
+    Ok(out)
+}
+
+fn render_macos_plist_array(args: &[String]) -> anyhow::Result<String> {
+    let mut out = String::new();
+    for arg in args {
+        let escaped = escape_xml(arg)?;
+        out.push_str(&format!("    <string>{escaped}</string>\n"));
+    }
+    Ok(out)
+}
+
+fn render_macos_service(
+    root: &str,
+    port: u16,
+    public_url: Option<&str>,
+    tunnel: TunnelArg,
+) -> anyhow::Result<String> {
+    let root_xml = escape_xml(root)?;
+    let mut server_args = vec![
+        "/usr/local/bin/code-companion".to_string(),
+        "serve".to_string(),
+        "--transport".to_string(),
+        "http".to_string(),
+        "--host".to_string(),
+        "127.0.0.1".to_string(),
+        "--port".to_string(),
+        port.to_string(),
+        "--root".to_string(),
+        root.to_string(),
+    ];
+    if let Some(url) = public_url {
+        server_args.push("--public-url".to_string());
+        server_args.push(url.to_string());
+    }
+
+    let mut out = String::new();
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    out.push_str("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n");
+    out.push_str("<!-- Save to: ~/Library/LaunchAgents/dev.codecompanion.server.plist -->\n");
+    out.push_str("<!-- Generated read-only by `code-companion service print`; no files were written. -->\n");
+    out.push_str("<!-- Replace /usr/local/bin/code-companion with output of `command -v code-companion`. -->\n");
+    out.push_str("<plist version=\"1.0\">\n");
+    out.push_str("<dict>\n");
+    out.push_str("  <key>Label</key>\n");
+    out.push_str("  <string>dev.codecompanion.server</string>\n");
+    out.push_str("  <key>ProgramArguments</key>\n");
+    out.push_str("  <array>\n");
+    out.push_str(&render_macos_plist_array(&server_args)?);
+    out.push_str("  </array>\n");
+    out.push_str("  <key>WorkingDirectory</key>\n");
+    out.push_str(&format!("  <string>{root_xml}</string>\n"));
+    out.push_str("  <key>RunAtLoad</key>\n");
+    out.push_str("  <true/>\n");
+    out.push_str("  <key>KeepAlive</key>\n");
+    out.push_str("  <true/>\n");
+    out.push_str("  <key>StandardOutPath</key>\n");
+    out.push_str("  <string>/tmp/code-companion.out.log</string>\n");
+    out.push_str("  <key>StandardErrorPath</key>\n");
+    out.push_str("  <string>/tmp/code-companion.err.log</string>\n");
+    out.push_str("</dict>\n");
+    out.push_str("</plist>\n");
+
+    match tunnel {
+        TunnelArg::None => {}
+        TunnelArg::Cloudflared => {
+            let tunnel_args = vec![
+                "/opt/homebrew/bin/cloudflared".to_string(),
+                "tunnel".to_string(),
+                "--no-autoupdate".to_string(),
+                "--url".to_string(),
+                format!("http://127.0.0.1:{port}"),
+            ];
+            out.push_str("\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+            out.push_str("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n");
+            out.push_str("<!-- Save to: ~/Library/LaunchAgents/dev.codecompanion.tunnel.plist -->\n");
+            out.push_str("<plist version=\"1.0\">\n");
+            out.push_str("<dict>\n");
+            out.push_str("  <key>Label</key>\n");
+            out.push_str("  <string>dev.codecompanion.tunnel</string>\n");
+            out.push_str("  <key>ProgramArguments</key>\n");
+            out.push_str("  <array>\n");
+            out.push_str(&render_macos_plist_array(&tunnel_args)?);
+            out.push_str("  </array>\n");
+            out.push_str("  <key>RunAtLoad</key>\n");
+            out.push_str("  <true/>\n");
+            out.push_str("  <key>KeepAlive</key>\n");
+            out.push_str("  <true/>\n");
+            out.push_str("  <key>StandardOutPath</key>\n");
+            out.push_str("  <string>/tmp/code-companion-tunnel.out.log</string>\n");
+            out.push_str("  <key>StandardErrorPath</key>\n");
+            out.push_str("  <string>/tmp/code-companion-tunnel.err.log</string>\n");
+            out.push_str("</dict>\n");
+            out.push_str("</plist>\n");
+        }
+        TunnelArg::Ngrok => {
+            let tunnel_args = vec![
+                "/opt/homebrew/bin/ngrok".to_string(),
+                "http".to_string(),
+                "--host-header=rewrite".to_string(),
+                format!("127.0.0.1:{port}"),
+            ];
+            out.push_str("\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+            out.push_str("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n");
+            out.push_str("<!-- Save to: ~/Library/LaunchAgents/dev.codecompanion.tunnel.plist -->\n");
+            out.push_str("<!-- Recommendation: prefer `--tunnel cloudflared` over free ngrok to avoid\n");
+            out.push_str("     ERR_NGROK_6024 browser interstitials that break remote MCP clients. -->\n");
+            out.push_str("<plist version=\"1.0\">\n");
+            out.push_str("<dict>\n");
+            out.push_str("  <key>Label</key>\n");
+            out.push_str("  <string>dev.codecompanion.tunnel</string>\n");
+            out.push_str("  <key>ProgramArguments</key>\n");
+            out.push_str("  <array>\n");
+            out.push_str(&render_macos_plist_array(&tunnel_args)?);
+            out.push_str("  </array>\n");
+            out.push_str("  <key>RunAtLoad</key>\n");
+            out.push_str("  <true/>\n");
+            out.push_str("  <key>KeepAlive</key>\n");
+            out.push_str("  <true/>\n");
+            out.push_str("  <key>StandardOutPath</key>\n");
+            out.push_str("  <string>/tmp/code-companion-tunnel.out.log</string>\n");
+            out.push_str("  <key>StandardErrorPath</key>\n");
+            out.push_str("  <string>/tmp/code-companion-tunnel.err.log</string>\n");
+            out.push_str("</dict>\n");
+            out.push_str("</plist>\n");
+        }
+    }
+
+    out.push_str("\n# Load & manage:\n");
+    out.push_str("# mkdir -p ~/Library/LaunchAgents\n");
+    out.push_str("# launchctl bootstrap \"gui/$(id -u)\" ~/Library/LaunchAgents/dev.codecompanion.server.plist\n");
+    out.push_str("# (Legacy macOS: launchctl load -w ~/Library/LaunchAgents/dev.codecompanion.server.plist)\n");
+    if tunnel != TunnelArg::None {
+        out.push_str("# launchctl bootstrap \"gui/$(id -u)\" ~/Library/LaunchAgents/dev.codecompanion.tunnel.plist\n");
+    }
+    out.push_str("# Uninstall: launchctl bootout \"gui/$(id -u)\" ~/Library/LaunchAgents/dev.codecompanion.server.plist\n");
+    Ok(out)
+}
+
+fn render_windows_service(
+    root: &str,
+    port: u16,
+    public_url: Option<&str>,
+    tunnel: TunnelArg,
+) -> anyhow::Result<String> {
+    let root_win = escape_ps_single_quoted(&escape_win_cmd_arg(root)?)?;
+    let mut out = String::new();
+    out.push_str("# Generated read-only by `code-companion service print`; no files or tasks were modified.\n");
+    out.push_str("# Note: Windows lacks native clean-room fs/net sandboxing; use WSL2 for full bwrap isolation.\n");
+    out.push_str("$ErrorActionPreference = 'Stop'\n");
+    out.push_str("$Exe = Join-Path $env:LOCALAPPDATA 'Programs\\code-companion\\code-companion.exe'\n");
+    out.push_str(&format!("$RootArg = {root_win}\n"));
+    let mut arg_parts = format!(
+        "\"serve --transport http --host 127.0.0.1 --port {port} --root $RootArg"
+    );
+    if let Some(url) = public_url {
+        let url_win = escape_ps_single_quoted(&escape_win_cmd_arg(url)?)?;
+        out.push_str(&format!("$PublicUrlArg = {url_win}\n"));
+        arg_parts.push_str(" --public-url $PublicUrlArg");
+    }
+    arg_parts.push('"');
+    out.push_str(&format!("$ServerArgs = {arg_parts}\n"));
+    out.push_str("$Action = New-ScheduledTaskAction -Execute $Exe -Argument $ServerArgs\n");
+    out.push_str("$Trigger = New-ScheduledTaskTrigger -AtLogOn\n");
+    out.push_str("$Settings = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Seconds 0)\n");
+    out.push_str("Register-ScheduledTask -TaskName 'CodeCompanionServer' -Action $Action -Trigger $Trigger -Settings $Settings -RunLevel Limited\n");
+
+    match tunnel {
+        TunnelArg::None => {}
+        TunnelArg::Cloudflared => {
+            out.push_str("\n# Optional Cloudflare Tunnel task (ensure cloudflared.exe is on PATH)\n");
+            out.push_str(&format!(
+                "$TunnelAction = New-ScheduledTaskAction -Execute 'cloudflared.exe' -Argument 'tunnel --no-autoupdate --url http://127.0.0.1:{port}'\n"
+            ));
+            out.push_str("Register-ScheduledTask -TaskName 'CodeCompanionTunnel' -Action $TunnelAction -Trigger $Trigger -Settings $Settings -RunLevel Limited\n");
+        }
+        TunnelArg::Ngrok => {
+            out.push_str("\n# Recommendation: prefer `--tunnel cloudflared` over free ngrok to avoid\n");
+            out.push_str("# ERR_NGROK_6024 browser interstitials that break remote MCP clients.\n");
+            out.push_str(&format!(
+                "$TunnelAction = New-ScheduledTaskAction -Execute 'ngrok.exe' -Argument 'http --host-header=rewrite 127.0.0.1:{port}'\n"
+            ));
+            if let Some(url) = public_url {
+                let url_ps = escape_ps_single_quoted(url)?;
+                out.push_str(&format!(
+                    "# Optional static ngrok domain (ngrok v3): add --url={url_ps}\n"
+                ));
+            }
+            out.push_str("Register-ScheduledTask -TaskName 'CodeCompanionTunnel' -Action $TunnelAction -Trigger $Trigger -Settings $Settings -RunLevel Limited\n");
+        }
+    }
+
+    out.push_str("\n# Remove later:\n");
+    out.push_str("# Unregister-ScheduledTask -TaskName 'CodeCompanionServer' -Confirm:$false\n");
+    if tunnel != TunnelArg::None {
+        out.push_str("# Unregister-ScheduledTask -TaskName 'CodeCompanionTunnel' -Confirm:$false\n");
+    }
+    Ok(out)
+}
+
+pub fn run_service(action: ServiceAction) -> anyhow::Result<()> {
+    match action {
+        ServiceAction::Print {
+            os,
+            tunnel,
+            public_url,
+            root,
+            port,
+        } => {
+            if port == 0 {
+                return Err(anyhow!("--port must be between 1 and 65535"));
+            }
+            let validated_url = match public_url {
+                Some(ref raw) => {
+                    let clean = validate_public_url(raw)?;
+                    reject_control_chars("--public-url", &clean)?;
+                    Some(clean)
+                }
+                None => None,
+            };
+            let workspace = resolve_workspace_root(root)?;
+            let root_str = workspace
+                .to_str()
+                .ok_or_else(|| anyhow!("Workspace root path must be valid UTF-8"))?;
+            reject_control_chars("--root", root_str)?;
+
+            let rendered = match os {
+                ServiceOsArg::Linux => {
+                    render_linux_service(root_str, port, validated_url.as_deref(), tunnel)?
+                }
+                ServiceOsArg::Macos => {
+                    render_macos_service(root_str, port, validated_url.as_deref(), tunnel)?
+                }
+                ServiceOsArg::Windows => {
+                    render_windows_service(root_str, port, validated_url.as_deref(), tunnel)?
+                }
+            };
+            print!("{rendered}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_escaping_helpers_handle_special_chars_and_reject_newlines() {
+        assert_eq!(
+            escape_systemd_arg(r#"https://ex.com/a%u$HOME"b\c"#).unwrap(),
+            r#""https://ex.com/a%%u$$HOME\"b\\c""#
+        );
+        assert_eq!(
+            escape_xml(r#"<a&b"c'd>"#).unwrap(),
+            "&lt;a&amp;b&quot;c&apos;d&gt;"
+        );
+        assert_eq!(
+            escape_ps_single_quoted("a'b$c`d").unwrap(),
+            "'a''b$c`d'"
+        );
+        assert_eq!(
+            escape_win_cmd_arg(r#"C:\dir with space\sub\"#).unwrap(),
+            r#""C:\dir with space\sub\\""#
+        );
+        for bad in ["a\nb", "a\rb", "a\0b"] {
+            assert!(escape_systemd_arg(bad).is_err());
+            assert!(escape_xml(bad).is_err());
+            assert!(escape_ps_single_quoted(bad).is_err());
+            assert!(escape_win_cmd_arg(bad).is_err());
+        }
+    }
 }
