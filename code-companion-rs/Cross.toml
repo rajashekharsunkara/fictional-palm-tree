@@ -8,18 +8,20 @@
 #     which compiles C/assembly sources via CMake and Clang/libclang.
 #   - `cc-tools` depends on `tree-sitter` and language grammars (go, javascript,
 #     python, rust, typescript), which compile C parsers during `cargo`/`cross` build.
-#   - `make`, `pkg-config`, and `musl-tools` support static musl linking and C builds.
+#   - `make` and `pkg-config` support C builds; `cross`'s musl images already
+#     bundle the musl C toolchain/headers (installing `musl-tools` triggers an
+#     interactive dpkg conffile prompt on `ld-musl-x86_64.path` and fails).
 #
 # IMPORTANT: Verify package availability, container base image compatibility, and
 # whether target-specific env vars (e.g. BINDGEN_EXTRA_CLANG_ARGS, CC, CXX) are
-# needed on the first CI run of `.github/workflows/release.yml`.
+# needed on CI runs of `.github/workflows/release.yml`.
 
 [target.x86_64-unknown-linux-musl]
 pre-build = [
-    "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake clang libclang-dev make pkg-config musl-tools && rm -rf /var/lib/apt/lists/*",
+    "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake clang libclang-dev make pkg-config && rm -rf /var/lib/apt/lists/*",
 ]
 
 [target.aarch64-unknown-linux-musl]
 pre-build = [
-    "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake clang libclang-dev make pkg-config musl-tools && rm -rf /var/lib/apt/lists/*",
+    "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake clang libclang-dev make pkg-config && rm -rf /var/lib/apt/lists/*",
 ]

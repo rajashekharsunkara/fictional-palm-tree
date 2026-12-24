@@ -33,8 +33,14 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::binary::{find_binary, home_dir, is_executable_file};
-use crate::policy::{canonicalize_with_existing_ancestor, is_protected_secret_filename};
+#[cfg(target_os = "linux")]
+use crate::binary::find_binary;
+use crate::binary::home_dir;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use crate::binary::is_executable_file;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use crate::policy::canonicalize_with_existing_ancestor;
+use crate::policy::is_protected_secret_filename;
 
 /// Directories skipped while walking workspaces for secret masking and file digest snapshots.
 const WALK_SKIP_DIRS: &[&str] = &[
@@ -1481,7 +1487,8 @@ mod macos {
                 "macOS sandbox-exec not found at /usr/bin/sandbox-exec",
             ));
         }
-        let canon = canonicalize_with_existing_ancestor(&candidate, 0)?;
+        let canon = canonicalize_with_existing_ancestor(&candidate, 0)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))?;
         if canon.starts_with(canon_workspace) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,

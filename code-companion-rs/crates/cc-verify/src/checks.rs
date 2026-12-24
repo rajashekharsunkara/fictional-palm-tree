@@ -500,7 +500,7 @@ pub(crate) fn is_test_file(path: &str) -> bool {
             return true;
         }
     }
-    if in_test_dir
+    in_test_dir
         && (file_name.ends_with(".py")
             || file_name.ends_with(".rs")
             || file_name.ends_with(".js")
@@ -508,10 +508,6 @@ pub(crate) fn is_test_file(path: &str) -> bool {
             || file_name.ends_with(".ts")
             || file_name.ends_with(".tsx")
             || file_name.ends_with(".go"))
-    {
-        return true;
-    }
-    false
 }
 
 pub(crate) fn is_test_config_file(path: &str) -> bool {
