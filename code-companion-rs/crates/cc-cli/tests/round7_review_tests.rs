@@ -145,8 +145,9 @@ impl PytestToolEnv {
                 entry_py.display()
             );
             std::fs::write(&pytest_bin, wrapper).expect("write pytest wrapper");
-        } else if ambient_pytest_works() {
-            let wrapper = "#!/bin/sh\nexec pytest \"$@\"\n";
+        } else if let Some(ambient_pytest) = find_working_ambient_pytest(&bin_dir) {
+            let escaped = ambient_pytest.to_string_lossy().replace('\'', "'\\''");
+            let wrapper = format!("#!/bin/sh\nexec '{escaped}' \"$@\"\n");
             std::fs::write(&pytest_bin, wrapper).expect("write ambient pytest wrapper");
         } else {
             // Portable pure-Python 3 fallback runner producing pytest-compatible output.
@@ -264,14 +265,38 @@ fn find_uv_python_with_pytest() -> Option<(PathBuf, PathBuf)> {
     None
 }
 
-fn ambient_pytest_works() -> bool {
-    Command::new("pytest")
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+fn find_working_ambient_pytest(exclude_dir: &Path) -> Option<PathBuf> {
+    let mut candidates = vec![PathBuf::from("/usr/bin/pytest")];
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            if dir.as_os_str().is_empty() || dir == exclude_dir {
+                continue;
+            }
+            candidates.push(dir.join("pytest"));
+        }
+    }
+    for cand in candidates {
+        if !cand.is_file() || cand.parent() == Some(exclude_dir) {
+            continue;
+        }
+        // Never wrap a sibling test's generated shell shim.
+        if let Ok(head) = std::fs::read(&cand) {
+            if head.starts_with(b"#!/bin/sh\nexec ") {
+                continue;
+            }
+        }
+        let ok = Command::new(&cand)
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            return Some(cand);
+        }
+    }
+    None
 }
 
 fn init_git_repo(dir: &Path) {
