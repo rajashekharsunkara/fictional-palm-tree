@@ -1328,6 +1328,9 @@ mod linux {
                 Path::new(&conda),
             );
         }
+        if let Some(goroot) = crate::commands::detect_goroot(&canon_workspace) {
+            push_toolchain_ro_dir(&mut mount_args, &mut seen_ro, &canon_workspace, &goroot);
+        }
         for sys_toolchain in ["/home/linuxbrew/.linuxbrew", "/opt/homebrew"] {
             push_toolchain_ro_dir(
                 &mut mount_args,

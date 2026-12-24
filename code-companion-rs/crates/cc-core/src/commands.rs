@@ -1590,6 +1590,54 @@ fn read_git_user_identity(workspace_root: &Path) -> (Option<String>, Option<Stri
     (name, email)
 }
 
+/// Validates and returns a Go SDK root (`GOROOT`) outside `workspace_root` when present.
+///
+/// Checks `GOROOT` first, then falls back to the grandparent of the resolved `go` executable
+/// (e.g., `/opt/hostedtoolcache/go/<ver>/x64` when `go` is compiled with `-trimpath`).
+pub fn detect_goroot(workspace_root: &Path) -> Option<PathBuf> {
+    let real_home = home_dir().and_then(|h| fs::canonicalize(h).ok());
+    let canon_ws = fs::canonicalize(workspace_root).ok();
+
+    let mut candidates = Vec::new();
+    if let Some(raw) = std::env::var_os("GOROOT").filter(|v| !v.is_empty()) {
+        candidates.push(PathBuf::from(raw));
+    }
+    if let Some(go_bin) = find_binary("go") {
+        let resolved = fs::canonicalize(&go_bin).unwrap_or(go_bin);
+        if let Some(bin_dir) = resolved.parent() {
+            if bin_dir.file_name().and_then(|n| n.to_str()) == Some("bin") {
+                if let Some(prefix) = bin_dir.parent() {
+                    candidates.push(prefix.to_path_buf());
+                }
+            }
+        }
+    }
+
+    for cand in candidates {
+        if !cand.is_absolute() {
+            continue;
+        }
+        let Ok(canon) = fs::canonicalize(&cand) else {
+            continue;
+        };
+        if !canon.is_dir() || canon.parent().is_none() {
+            continue;
+        }
+        if real_home.as_ref().is_some_and(|h| &canon == h) {
+            continue;
+        }
+        if canon_ws.as_ref().is_some_and(|ws| canon.starts_with(ws)) {
+            continue;
+        }
+        let has_go_bin = canon.join("bin").join("go").is_file()
+            || canon.join("bin").join("go.exe").is_file();
+        if has_go_bin && canon.join("src").is_dir() {
+            return Some(canon);
+        }
+    }
+    None
+}
+
 /// Builds a scrubbed environment map for subprocess execution.
 ///
 /// - Retains only safe baseline variables (never ambient API keys, tokens, secrets, passwords,
@@ -1730,6 +1778,12 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
                 default_rustup.to_string_lossy().to_string(),
             );
         }
+    }
+
+    // Forward validated GOROOT so trimmed `go` toolchains (e.g. GitHub Actions hostedtoolcache)
+    // can locate stdlib sources and compiler tools inside the clean room.
+    if let Some(goroot) = detect_goroot(workspace_root) {
+        env.insert("GOROOT".to_string(), goroot.to_string_lossy().to_string());
     }
 
     // Create credential-free CARGO_HOME symlinking only `bin`, `registry`, and `git`.
@@ -2028,5 +2082,49 @@ mod tests {
             ),
             Err(SecurityError::PathOutsideWorkspace { .. })
         ));
+    }
+
+    #[test]
+    fn detect_goroot_accepts_external_sdk_and_rejects_workspace_or_invalid() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let sdk = TempDir::new().unwrap();
+        let prev_goroot = std::env::var_os("GOROOT");
+        let prev_path = std::env::var_os("PATH");
+
+        // Reject incomplete directory without src/ and bin/go.
+        std::env::set_var("GOROOT", sdk.path());
+        std::env::set_var("PATH", "");
+        assert_eq!(detect_goroot(ws.path()), None);
+
+        // Accept valid external SDK layout and forward via build_scrubbed_env.
+        fs::create_dir_all(sdk.path().join("bin")).unwrap();
+        fs::create_dir_all(sdk.path().join("src")).unwrap();
+        fs::write(sdk.path().join("bin").join("go"), "#!/bin/sh\n").unwrap();
+        let expected = fs::canonicalize(sdk.path()).unwrap();
+        assert_eq!(detect_goroot(ws.path()), Some(expected.clone()));
+        let env = build_scrubbed_env(ws.path());
+        assert_eq!(
+            env.get("GOROOT").map(String::as_str),
+            Some(expected.to_string_lossy().as_ref())
+        );
+
+        // Reject SDK located inside workspace_root.
+        let ws_sdk = ws.path().join("fake_goroot");
+        fs::create_dir_all(ws_sdk.join("bin")).unwrap();
+        fs::create_dir_all(ws_sdk.join("src")).unwrap();
+        fs::write(ws_sdk.join("bin").join("go"), "#!/bin/sh\n").unwrap();
+        std::env::set_var("GOROOT", &ws_sdk);
+        assert_eq!(detect_goroot(ws.path()), None);
+
+        // Restore env vars.
+        match prev_goroot {
+            Some(v) => std::env::set_var("GOROOT", v),
+            None => std::env::remove_var("GOROOT"),
+        }
+        match prev_path {
+            Some(v) => std::env::set_var("PATH", v),
+            None => std::env::remove_var("PATH"),
+        }
     }
 }

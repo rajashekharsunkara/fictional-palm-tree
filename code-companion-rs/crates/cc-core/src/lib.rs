@@ -30,7 +30,7 @@ pub use cleanroom::{
     snapshot_text_digests, CanaryEntry, CleanRoomOptions, CleanRoomSession, TripwireHit,
 };
 pub use commands::{
-    build_scrubbed_env, harden_git_argv, resolve_trusted_command_binary,
+    build_scrubbed_env, detect_goroot, harden_git_argv, resolve_trusted_command_binary,
     validate_and_split_command, BOUNDED_COMMANDS, INTERPRETER_COMMANDS, READ_ONLY_GIT_SUBCOMMANDS,
     TEST_RUNNER_COMMANDS,
 };
