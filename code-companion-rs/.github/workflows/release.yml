@@ -7,10 +7,9 @@ name: Release
 #
 # Build dependency notes:
 #   - reqwest 0.13 uses rustls + aws-lc-rs/aws-lc-sys (no OpenSSL runtime dep),
-#     plus tree-sitter C grammars. Static Linux musl targets use `cross` and may
-#     require a Cross.toml `pre-build` hook installing cmake, clang/libclang,
-#     make, pkg-config, and musl headers in the target container image (verify
-#     on the first CI run).
+#     plus tree-sitter C grammars. Static Linux musl targets use `cross` with
+#     Cross.toml pre-build hooks installing cmake, clang/libclang, make, and
+#     pkg-config (cross musl images already bundle the musl C toolchain/headers).
 #   - Windows MSVC builds install NASM alongside runner-provided CMake/MSVC for
 #     aws-lc-sys assembly builds.
 
@@ -127,23 +126,26 @@ jobs:
           }
 
       - name: Build release binary
+        working-directory: ${{ steps.ws.outputs.dir }}
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           USE_CROSS: ${{ matrix.use_cross }}
-          WS_DIR: ${{ steps.ws.outputs.dir }}
           BIN_NAME: ${{ matrix.bin_name }}
         run: |
           set -euo pipefail
           if [[ "$USE_CROSS" == "true" ]]; then
             # aws-lc-sys and tree-sitter C grammars compile inside the cross container.
-            # If the default image lacks cmake/clang/pkg-config, add a Cross.toml with
-            # [target.<triple>] pre-build hooks installing those build dependencies.
-            cross build --release --locked --manifest-path "${WS_DIR}/Cargo.toml" --target "$TARGET" -p cc-cli
+            # Run from WS_DIR and pass CROSS_CONFIG explicitly so cross always loads Cross.toml.
+            if [[ -f Cross.toml ]]; then
+              CROSS_CONFIG="${PWD}/Cross.toml" cross build --release --locked --target "$TARGET" -p cc-cli
+            else
+              cross build --release --locked --target "$TARGET" -p cc-cli
+            fi
           else
-            cargo build --release --locked --manifest-path "${WS_DIR}/Cargo.toml" --target "$TARGET" -p cc-cli
+            cargo build --release --locked --target "$TARGET" -p cc-cli
           fi
-          BIN_PATH="${WS_DIR}/target/${TARGET}/release/${BIN_NAME}"
+          BIN_PATH="target/${TARGET}/release/${BIN_NAME}"
           test -f "$BIN_PATH"
           if command -v file >/dev/null 2>&1; then
             file "$BIN_PATH"

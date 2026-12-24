@@ -129,15 +129,19 @@ jobs:
             exit 1
           fi
 
-      - name: Install bubblewrap and relax Ubuntu 24.04 userns policy
+      - name: Install bubblewrap, test tools, and relax Ubuntu 24.04 userns policy
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v bwrap >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq bubblewrap
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap python3-pytest
+          if ! command -v ruff >/dev/null 2>&1; then
+            pipx install ruff
+            echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
           fi
           bwrap --version
+          pytest --version
+          "${HOME}/.local/bin/ruff" --version || ruff --version
           if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
             cur="$(tr -d '[:space:]' < /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
             if [[ "$cur" == "1" ]]; then

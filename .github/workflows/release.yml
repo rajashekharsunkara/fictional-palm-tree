@@ -8,7 +8,8 @@ name: Release
 #   - reqwest 0.13 uses rustls + aws-lc-rs/aws-lc-sys (no OpenSSL runtime dep),
 #     plus tree-sitter C grammars. Static Linux musl targets use `cross` with
 #     code-companion-rs/Cross.toml pre-build hooks installing cmake,
-#     clang/libclang, make, pkg-config, and musl-tools (verify on first CI run).
+#     clang/libclang, make, and pkg-config (cross musl images already bundle
+#     the musl C toolchain/headers).
 #   - Windows MSVC builds install NASM alongside runner-provided CMake/MSVC for
 #     aws-lc-sys assembly builds.
 
