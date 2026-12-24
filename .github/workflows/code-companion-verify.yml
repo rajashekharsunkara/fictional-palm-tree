@@ -1,0 +1,30 @@
+name: Code Companion Verify
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify:
+    name: PR Tamper & Report Card Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Full history required to diff <base>..HEAD accurately
+          fetch-depth: 0
+
+      - name: Run Code Companion Verify
+        uses: ./code-companion-rs
+        with:
+          base-ref: origin/${{ github.base_ref }}
+          pr-body: ${{ github.event.pull_request.body }}
+          run-tests: 'false'
+          strict: 'true'
+          comment-pr: 'true'
+          github-token: ${{ github.token }}
