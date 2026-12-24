@@ -1297,7 +1297,6 @@ mod tests {
         );
         let RefreshRotation::Rotated {
             resource,
-            refresh_token: _,
             ..
         } = mgr
             .rotate_refresh_token_with_resource(
