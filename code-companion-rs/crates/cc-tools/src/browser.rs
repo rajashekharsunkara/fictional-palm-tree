@@ -845,7 +845,7 @@ pub async fn fetch_rendered_html_with_chromium(
         .map_err(|e| RenderHtmlError::Failed(format!("Failed launching Chromium: {e}")))?;
 
     let outcome = async {
-        let debug_port = read_devtools_port(&mut child, Duration::from_secs(10))
+        let debug_port = read_devtools_port(&mut child, Duration::from_secs(25))
             .await
             .map_err(RenderHtmlError::Failed)?;
         let page_ws_url = find_page_ws_url(debug_port)
@@ -1466,7 +1466,7 @@ async fn run_cdp_session(
     };
 
     // Parse "DevTools listening on ws://127.0.0.1:<port>/..." from stderr.
-    let debug_port = match read_devtools_port(&mut child, Duration::from_secs(10)).await {
+    let debug_port = match read_devtools_port(&mut child, Duration::from_secs(25)).await {
         Ok(p) => p,
         Err(e) => {
             kill_and_reap_process_group(&mut child).await;
