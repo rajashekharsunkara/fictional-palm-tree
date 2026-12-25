@@ -11,7 +11,8 @@ permissions:
 jobs:
   verify:
     name: PR Tamper & Report Card Check
-    runs-on: ubuntu-latest
+    # The independent rerun nests Bubblewrap when Cargo integration tests start sandboxes.
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -41,6 +42,20 @@ jobs:
           npm --version
           go version
           cargo fetch --locked --manifest-path code-companion-rs/Cargo.toml
+
+      - name: Require nested Bubblewrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount_args=(--ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib
+            --ro-bind /lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp)
+          namespace_args=(--unshare-user --unshare-pid --unshare-ipc --unshare-uts
+            --unshare-net --die-with-parent --new-session)
+          if ! /usr/bin/bwrap "${mount_args[@]}" "${namespace_args[@]}" -- \
+            /usr/bin/bwrap "${mount_args[@]}" "${namespace_args[@]}" -- /usr/bin/true; then
+            echo "::error::Verify requires Bubblewrap to start inside another isolated Bubblewrap session."
+            exit 1
+          fi
 
       - name: Run Code Companion Verify
         id: verify
