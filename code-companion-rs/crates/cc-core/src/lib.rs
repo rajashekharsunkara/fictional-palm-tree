@@ -16,6 +16,8 @@ pub mod cleanroom;
 pub mod commands;
 pub mod egress;
 pub mod error;
+#[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+pub mod git_snapshot;
 pub mod oauth;
 pub mod policy;
 pub mod sandbox;

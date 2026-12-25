@@ -537,9 +537,7 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
             "ordinary failing assertion should not set isError=true: {msg}"
         );
 
-        // 3. Linux bwrap bind-mounts a decoy `.git/config` so `git commit` works using scrubbed
-        //    [user] env vars without exposing real `.git/config`. macOS Seatbelt cannot bind-mount
-        //    decoys and intentionally hard-denies `.git/config`, so `git commit` must fail closed.
+        // 3. A successful sandboxed commit must advance the real repository HEAD.
         let git_head = || {
             let output = Command::new("git")
                 .args(["rev-parse", "HEAD"])
@@ -554,25 +552,12 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
             "run_command",
             json!({ "command": "git commit --allow-empty -m sbx" }),
         );
-        #[cfg(target_os = "linux")]
-        {
-            assert!(!is_err, "git commit blocked/errored: {msg}");
-            assert!(
-                msg.contains("Exit Code: 0"),
-                "expected git commit exit 0 inside sandbox, got: {msg}"
-            );
-            assert_ne!(git_head(), before, "sandboxed commit did not advance HEAD");
-        }
-        #[cfg(target_os = "macos")]
-        {
-            assert!(
-                msg.contains("Exit Code: 128")
-                    && msg.contains(".git/config")
-                    && msg.contains("Operation not permitted"),
-                "expected macOS Seatbelt to hard-deny .git/config on git commit, got (is_err={is_err}): {msg}"
-            );
-            assert_eq!(git_head(), before, "denied commit changed HEAD");
-        }
+        assert!(!is_err, "git commit blocked/errored: {msg}");
+        assert!(
+            msg.contains("Exit Code: 0"),
+            "expected git commit exit 0 inside sandbox, got: {msg}"
+        );
+        assert_ne!(git_head(), before, "sandboxed commit did not advance HEAD");
     }
 
     #[cfg(not(unix))]

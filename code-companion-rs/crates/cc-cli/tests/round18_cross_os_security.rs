@@ -579,3 +579,92 @@ fn linux_bwrap_decoy_masking_tripwire_and_network_isolation() {
         "expected scrubbed decoy marker: {scrubbed_section}"
     );
 }
+
+#[cfg(target_os = "macos")]
+fn fixture_git(cwd: &Path, args: &[&str]) -> String {
+    let output = Command::new("/usr/bin/git")
+        .args(args)
+        .current_dir(cwd)
+        .env_remove("GIT_CONFIG_COUNT")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .expect("run fixture Git");
+    assert!(output.status.success(), "{args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_mcp_git_uses_safe_config_and_commits_with_global_only_identity() {
+    let workspace = TempDir::new().unwrap();
+    let allowed = TempDir::new().unwrap();
+    let config = TempDir::new().unwrap();
+    let home = TempDir::new().unwrap();
+    let repo = allowed.path().join("nested");
+    fs::create_dir(&repo).unwrap();
+    init_python_git_repo(&repo);
+    fixture_git(&repo, &["config", "--remove-section", "user"]);
+    fixture_git(&repo, &["remote", "add", "origin", "https://example.invalid/fixture"]);
+    fs::write(
+        home.path().join(".gitconfig"),
+        "[user]\nname = Global Fixture\nemail = global@example.invalid\n",
+    )
+    .unwrap();
+    let original_config = fs::read(repo.join(".git/config")).unwrap();
+    let before = fixture_git(&repo, &["rev-parse", "HEAD"]);
+    fs::write(repo.join("app.py"), "revision = 2\n").unwrap();
+
+    let mut client = StdioMcpClient::spawn(
+        workspace.path(),
+        config.path(),
+        &["--profile", "full", "--allow-root", allowed.path().to_str().unwrap()],
+        &[("HOME", home.path().to_str().unwrap())],
+    );
+    let mut run = |command: &str, expected_stdout: &str| {
+        let (text, is_err) = client.call_tool("run_command", json!({ "command": command, "cwd": repo }));
+        assert!(!is_err && text.contains("Exit Code: 0") && text.contains(expected_stdout), "{command}: {text}");
+    };
+    run("git status --short", "M app.py");
+    run("git diff -- app.py", "+revision = 2");
+    run("git log -1 --oneline", "initial");
+    run("git add app.py", "Exit Code: 0");
+    run("git diff --cached -- app.py", "+revision = 2");
+    run("git commit -m verified-snapshot", "verified-snapshot");
+
+    assert_ne!(fixture_git(&repo, &["rev-parse", "HEAD"]), before);
+    assert_eq!(
+        fixture_git(&repo, &["log", "-1", "--format=%an <%ae>"]).trim(),
+        "Global Fixture <global@example.invalid>"
+    );
+    assert_eq!(fs::read(repo.join(".git/config")).unwrap(), original_config);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_mcp_git_reports_unsafe_config_without_exposing_values() {
+    let workspace = TempDir::new().unwrap();
+    let config = TempDir::new().unwrap();
+    init_python_git_repo(workspace.path());
+    let live = workspace.path().join(".git/config");
+    let clean = fs::read_to_string(&live).unwrap();
+    let mut client = StdioMcpClient::spawn(workspace.path(), config.path(), &["--profile", "full"], &[]);
+    for (unsafe_config, reason) in [
+        ("[remote \"origin\"]\nurl = https://user:fixture-value@example.invalid/repo", "unsafe or unsupported setting value"),
+        ("[http]\nextraheader = Authorization: fixture-value", "safe allowlist"),
+        ("[credential]\nhelper = fixture-value", "safe allowlist"),
+        ("[include]\npath = fixture-value", "safe allowlist"),
+        ("[includeIf \"gitdir:/fixture/\"]\npath = fixture-value", "safe allowlist"),
+        ("[user]\nname = fixture-value synthetic0123456789tokenvalue", "potentially sensitive value"),
+        ("[unknown]\nsetting = fixture-value", "safe allowlist"),
+        ("[fixture-value", "unreadable, or malformed"),
+    ] {
+        fs::write(&live, format!("{clean}\n{unsafe_config}\n")).unwrap();
+        let (text, is_err) = client.call_tool("run_command", json!({ "command": "git status" }));
+        assert!(is_err && text.contains("macOS Git config snapshot refused") && text.contains(reason), "{text}");
+        assert!(!text.contains("fixture-value") && !text.contains("synthetic0123456789tokenvalue"), "{text}");
+    }
+    fs::write(&live, clean).unwrap();
+    let (text, is_err) = client.call_tool("run_command", json!({ "command": "git status" }));
+    assert!(!is_err && text.contains("Exit Code: 0"), "{text}");
+}

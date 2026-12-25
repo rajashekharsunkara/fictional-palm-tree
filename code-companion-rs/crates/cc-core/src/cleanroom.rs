@@ -1008,6 +1008,9 @@ fn build_seatbelt_profile(
     for pat in [
         r#"/\.git/config$"#,
         r#"/\.git/hooks(/|$)"#,
+        // Linked worktrees and submodules keep their config under the common .git tree.
+        r#"/\.[gG][iI][tT](/([mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS])/[^/]+(/[^/]+)*)?/[cC][oO][nN][fF][iI][gG](\.[wW][oO][rR][kK][tT][rR][eE][eE])?(\.[lL][oO][cC][kK])?$"#,
+        r#"/\.[gG][iI][tT](/([mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS])/[^/]+(/[^/]+)*)?/[hH][oO][oO][kK][sS](/|$)"#,
         r#"/\.claude(/|$)"#,
         r#"/\.codex(/|$)"#,
         r#"/\.cursor(/|$)"#,
