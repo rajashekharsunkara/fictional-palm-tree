@@ -446,6 +446,7 @@ pub fn apply_landlock_sandbox(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
     use std::fs;
     use tempfile::TempDir;
 

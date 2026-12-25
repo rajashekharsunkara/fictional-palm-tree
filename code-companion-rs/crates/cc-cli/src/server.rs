@@ -1777,6 +1777,7 @@ impl CodeCompanionServer {
             }
         };
 
+        #[cfg(unix)]
         let child_pid = child.id();
         let mut stdout_pipe = child.stdout.take();
         let mut stderr_pipe = child.stderr.take();

@@ -3227,6 +3227,7 @@ fn run_command_with_timeout(
     }
 
     let mut child = cmd.spawn()?;
+    #[cfg(unix)]
     let pid = child.id();
 
     let stdout_pipe = child.stdout.take();

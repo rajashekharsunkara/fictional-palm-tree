@@ -364,6 +364,7 @@ fn run_command_with_timeout(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed spawning clean-room process: {e}"))?;
+    #[cfg(unix)]
     let pid = child.id();
 
     let mut stdout_pipe = child.stdout.take();
