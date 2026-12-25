@@ -640,3 +640,83 @@ fn protected_path_reason(path: &Path, roots: &[&Path]) -> Option<String> {
     let file_name = path.file_name()?.to_string_lossy();
     protected_secret_filename_reason(&file_name)
 }
+
+/// Strips a Windows verbatim extended-length path prefix (`\\?\C:\...` -> `C:\...` and
+/// `\\?\UNC\server\share\...` -> `\\server\share\...`), leaving non-drive device paths
+/// (such as `\\?\Volume{...}` or `\\?\pipe\...`) and all other paths untouched.
+///
+/// External tools such as Git for Windows reject verbatim paths in `git init --bare` and
+/// `--git-dir`/`--work-tree` arguments. Keep canonical paths intact for policy containment
+/// checks and apply this helper when formatting or passing paths to external executables.
+pub fn strip_windows_verbatim_str(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        if rest.len() >= 4
+            && rest[..4].eq_ignore_ascii_case(r"UNC\")
+        {
+            return format!(r"\\{}", &rest[4..]);
+        }
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && bytes[2] == b'\\'
+        {
+            return rest.to_string();
+        }
+    }
+    raw.to_string()
+}
+
+/// Returns `path` with any Windows verbatim extended-length prefix stripped on Windows.
+///
+/// On non-Windows platforms this is a no-op returning `path.to_path_buf()`.
+pub fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(raw) = path.to_str() {
+            return PathBuf::from(strip_windows_verbatim_str(raw));
+        }
+    }
+    path.to_path_buf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_windows_verbatim_str_handles_drive_unc_and_other_paths() {
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\C:\Users\runneradmin\AppData\Local\Temp\.tmp\repo"),
+            r"C:\Users\runneradmin\AppData\Local\Temp\.tmp\repo"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\d:\work"),
+            r"d:\work"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\UNC\server\share\dir\file.txt"),
+            r"\\server\share\dir\file.txt"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\unc\server\share"),
+            r"\\server\share"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\"),
+            r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\pipe\test"),
+            r"\\?\pipe\test"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"C:\normal\path"),
+            r"C:\normal\path"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str("/tmp/unix/path"),
+            "/tmp/unix/path"
+        );
+    }
+}

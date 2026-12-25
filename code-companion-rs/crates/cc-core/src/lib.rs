@@ -48,9 +48,9 @@ pub use oauth::{
 };
 pub use policy::{
     canonicalize_with_existing_ancestor, is_protected_path, is_protected_secret_filename,
-    normalize_lexical, protected_secret_filename_reason, PermissionProfile, ToolProfile,
-    WorkspacePolicy, ALLOWED_ENV_TEMPLATES, CODING_TOOLS, FULL_TOOLS, MINIMAL_TOOLS,
-    PROTECTED_DIR_NAMES,
+    normalize_lexical, protected_secret_filename_reason, strip_windows_verbatim_prefix,
+    strip_windows_verbatim_str, PermissionProfile, ToolProfile, WorkspacePolicy,
+    ALLOWED_ENV_TEMPLATES, CODING_TOOLS, FULL_TOOLS, MINIMAL_TOOLS, PROTECTED_DIR_NAMES,
 };
 pub use sandbox::{apply_landlock_sandbox, landlock_abi_version, PreparedLandlockSandbox};
 pub use secrets::{contains_secret, scrub_secrets};

@@ -549,7 +549,7 @@ pub fn get_git_diff(workspace_root: &Path, target_path: Option<&Path>, staged: b
         cmd.arg("--cached");
     }
     cmd.arg("--").arg(&rel_pathspec);
-    cmd.current_dir(diff_cwd);
+    cmd.current_dir(cc_core::strip_windows_verbatim_prefix(diff_cwd));
 
     match cmd.output() {
         Ok(out) => {
@@ -580,7 +580,7 @@ pub fn get_git_diff(workspace_root: &Path, target_path: Option<&Path>, staged: b
 fn resolve_git_toplevel(git_bin: &Path, workspace_root: &Path, dir: &Path) -> Option<PathBuf> {
     let out = safe_git_command(git_bin, workspace_root)
         .args(["rev-parse", "--show-toplevel"])
-        .current_dir(dir)
+        .current_dir(cc_core::strip_windows_verbatim_prefix(dir))
         .output()
         .ok()?;
     if !out.status.success() {
