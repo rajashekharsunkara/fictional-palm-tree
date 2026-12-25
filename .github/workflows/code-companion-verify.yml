@@ -27,6 +27,14 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq bubblewrap python3-pytest
+          # Jammy packages the module separately from the unversioned launcher.
+          # Use its system Python and export the same trusted executable to nested tests.
+          cat > "${RUNNER_TEMP}/verify-pytest" <<'EOF'
+          #!/bin/sh
+          exec /usr/bin/python3 -m pytest "$@"
+          EOF
+          sudo install -m 0755 "${RUNNER_TEMP}/verify-pytest" /usr/local/bin/pytest
+          /usr/local/bin/pytest --version
           if ! command -v ruff >/dev/null 2>&1; then
             pipx install ruff
             export PATH="${HOME}/.local/bin:${PATH}"
@@ -52,8 +60,8 @@ jobs:
           namespace_args=(--unshare-user --unshare-pid --unshare-ipc --unshare-uts
             --unshare-net --die-with-parent --new-session)
           if ! /usr/bin/bwrap "${mount_args[@]}" "${namespace_args[@]}" -- \
-            /usr/bin/bwrap "${mount_args[@]}" "${namespace_args[@]}" -- /usr/bin/true; then
-            echo "::error::Verify requires Bubblewrap to start inside another isolated Bubblewrap session."
+            /usr/bin/bwrap "${mount_args[@]}" "${namespace_args[@]}" -- /usr/local/bin/pytest --version; then
+            echo "::error::Verify requires pytest to run inside two isolated Bubblewrap sessions."
             exit 1
           fi
 

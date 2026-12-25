@@ -1077,7 +1077,7 @@ fn run_sandboxed_tool(
     };
 
     // Always ensure scrubbed env & sandbox_home/sandbox_tmp exist before CleanRoomSession::prepare().
-    let env = match env_override {
+    let mut env = match env_override {
         Some(e) => e.clone(),
         None => build_effective_scrubbed_env(sandbox_root, options.scrubbed_env.as_ref()),
     };
@@ -1099,6 +1099,10 @@ fn run_sandboxed_tool(
         }
     }
 
+    let private_tmp = Path::new("/tmp");
+    let tmp_has_bind = std::iter::once(sandbox_root)
+        .chain(all_ro_roots.iter().chain(&all_rw_roots).map(PathBuf::as_path))
+        .any(|root| fs::canonicalize(root).is_ok_and(|canonical| private_tmp.starts_with(canonical)));
     let clean_room = match cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
         workspace_root: sandbox_root.to_path_buf(),
         extra_rw_roots: all_rw_roots,
@@ -1120,6 +1124,13 @@ fn run_sandboxed_tool(
             None
         }
     };
+
+    // Bubblewrap supplies its own /tmp. Cargo tests often open nested workspaces using
+    // temporary directories, so keep these outside the parent workspace's protected state.
+    // Retain the workspace scratch path if a bind covers /tmp or execution is unsandboxed.
+    if cfg!(target_os = "linux") && tool == "cargo" && clean_room.is_some() && !tmp_has_bind {
+        env.insert("TMPDIR".to_string(), private_tmp.display().to_string());
+    }
 
     let before_digests = (clean_room.is_some() && allow_writes)
         .then(|| cc_core::snapshot_text_digests(sandbox_root));
