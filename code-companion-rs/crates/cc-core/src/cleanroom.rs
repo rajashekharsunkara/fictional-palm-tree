@@ -730,25 +730,11 @@ fn path_has_component(path: &Path, target: &str) -> bool {
 /// - Paths containing NUL (`\0`), CR (`\r`), or LF (`\n`) are rejected with `InvalidInput`.
 pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<String> {
     let ws = normalize_sbpl_dir(&opts.workspace_root)?;
-    let ws_cc_dir = normalize_sbpl_dir(&opts.workspace_root.join(".code-companion"))?;
-    let sandbox_tmp = normalize_sbpl_dir(
-        &opts
-            .workspace_root
-            .join(".code-companion")
-            .join("sandbox_tmp"),
-    )?;
-    let sandbox_home = normalize_sbpl_dir(
-        &opts
-            .workspace_root
-            .join(".code-companion")
-            .join("sandbox_home"),
-    )?;
-    let sandbox_cargo = normalize_sbpl_dir(
-        &opts
-            .workspace_root
-            .join(".code-companion")
-            .join("sandbox_cargo"),
-    )?;
+    let ws_prefix = if ws == "/" { "" } else { ws.as_str() };
+    let ws_cc_dir = format!("{ws_prefix}/.code-companion");
+    let sandbox_tmp = format!("{ws_cc_dir}/sandbox_tmp");
+    let sandbox_home = format!("{ws_cc_dir}/sandbox_home");
+    let sandbox_cargo = format!("{ws_cc_dir}/sandbox_cargo");
 
     let home = home_dir();
     let mut out = String::with_capacity(2048);
@@ -812,6 +798,10 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         }
     }
     out.push_str("(allow file-read-metadata)\n");
+    // macOS 26 (Tahoe) dyld/libSystem requires read access to the root directory inode `/`
+    // under `(deny default)`; use `(literal "/")` (never `(subpath "/")`) to keep all
+    // subdirectories denied by default.
+    out.push_str("(allow file-read* (literal \"/\"))\n");
     out.push_str("(allow file-read*\n");
     for sys_dir in SYS_READ_DIRS {
         out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
@@ -2408,6 +2398,11 @@ mod tests {
         let ro_profile = build_macos_seatbelt_profile(&ro_opts);
         assert!(ro_profile.starts_with("(version 1)\n"), "{ro_profile}");
         assert!(ro_profile.contains("(deny default)"), "{ro_profile}");
+        assert!(
+            ro_profile.contains("(allow file-read* (literal \"/\"))"),
+            "{ro_profile}"
+        );
+        assert!(!ro_profile.contains("(subpath \"/\")"), "{ro_profile}");
         assert!(ro_profile.contains("(allow file-map-executable"), "{ro_profile}");
         assert!(
             ro_profile.contains("(allow file-map-executable (subpath \"/Users/dev/my project\"))"),
