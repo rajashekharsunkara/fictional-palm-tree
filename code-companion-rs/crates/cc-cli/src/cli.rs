@@ -264,6 +264,10 @@ pub enum Commands {
         #[arg(long, value_enum)]
         run_tests_mode: Option<RunTestsModeArg>,
 
+        /// Relative Cargo.toml path when the Rust workspace is nested under --root.
+        #[arg(long)]
+        cargo_manifest_path: Option<PathBuf>,
+
         /// Allow host/external network access inside the clean-room sandbox (disabled by default; private loopback still works).
         #[arg(long, default_value_t = false)]
         allow_network: bool,

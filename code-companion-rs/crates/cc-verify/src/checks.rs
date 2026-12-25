@@ -214,6 +214,8 @@ pub struct VerifyOptions {
     /// Optional explicit run-tests mode (`Always`, `Never`, `Auto`).
     /// When `None`, derives `Always` when `run_tests` is `true` and `Never` otherwise.
     pub run_tests_mode: Option<RunTestsMode>,
+    /// Relative Cargo manifest for a Rust workspace nested below the verification root.
+    pub cargo_manifest_path: Option<PathBuf>,
     /// Allow network access inside the clean-room sandbox. Defaults to `false` (private loopback only).
     pub allow_network: bool,
     /// Optional scrubbed environment supplied by caller (e.g. `cc_core::build_scrubbed_env`).
@@ -263,6 +265,23 @@ impl VerifierEngine {
 
     /// Run all 6 verification checks against `workspace_root` using `options`.
     pub fn run(&self, workspace_root: &Path, options: &VerifyOptions) -> Result<VerificationReport> {
+        if let Some(path) = &options.cargo_manifest_path {
+            let invalid_manifest = || {
+                crate::VerifyError::Io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "Cargo manifest must be a workspace-relative path to an existing Cargo.toml",
+                ))
+            };
+            let relative = path.to_str().ok_or_else(invalid_manifest)?;
+            let policy = cc_core::WorkspacePolicy::new(workspace_root.to_path_buf())
+                .map_err(|_| invalid_manifest())?;
+            if !is_safe_rel_path(relative)
+                || path.file_name().is_none_or(|name| name != "Cargo.toml")
+                || !policy.resolve_safe_path(relative, false).is_ok_and(|file| file.is_file())
+            {
+                return Err(invalid_manifest());
+            }
+        }
         let diff = match &options.diff_override {
             Some(d) => d.clone(),
             None => collect_git_diff(workspace_root, options.base_ref.as_deref())?,
@@ -1199,6 +1218,23 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
     }
 }
 
+fn cargo_manifest(options: &VerifyOptions) -> &Path {
+    options.cargo_manifest_path.as_deref().unwrap_or_else(|| Path::new("Cargo.toml"))
+}
+
+fn cargo_test_args(options: &VerifyOptions) -> Vec<String> {
+    let mut args = vec!["test".into(), "--color".into(), "never".into()];
+    if let Some(manifest) = &options.cargo_manifest_path {
+        args.extend([
+            "--workspace".into(),
+            "--locked".into(),
+            "--manifest-path".into(),
+            manifest.to_string_lossy().into_owned(),
+        ]);
+    }
+    args
+}
+
 fn run_independent_reruns(
     workspace_root: &Path,
     diff: &ParsedDiff,
@@ -1244,7 +1280,7 @@ fn run_independent_reruns(
     }
 
     let has_python = is_python_project(workspace_root);
-    let has_rust = workspace_root.join("Cargo.toml").exists();
+    let has_rust = workspace_root.join(cargo_manifest(options)).is_file();
 
     let scoped_py_only = auto_scope.as_ref().is_some_and(|scope| {
         !scope.config_changed
@@ -1347,14 +1383,9 @@ fn run_independent_reruns(
         }
     }
     if has_rust && !scoped_py_only {
-        let args = vec![
-            "test".to_string(),
-            "--color".to_string(),
-            "never".to_string(),
-        ];
         run_test_runner_step(
             "cargo",
-            args,
+            cargo_test_args(options),
             workspace_root,
             options,
             &mut reruns,
@@ -1897,10 +1928,14 @@ fn run_test_runner_step(
             emit_tripwire_findings(tool, &tripwire_hits, findings);
             let tripwire_count = tripwire_hits.len();
             if passed {
-                let snippet = last_non_empty_line(&stdout)
-                    .or_else(|| last_non_empty_line(&stderr))
-                    .unwrap_or("ok")
-                    .to_string();
+                let snippet = if tool == "cargo" {
+                    cargo_test_totals(&stdout).unwrap_or_else(|| "Cargo reported no test totals".into())
+                } else {
+                    last_non_empty_line(&stdout)
+                        .or_else(|| last_non_empty_line(&stderr))
+                        .unwrap_or("ok")
+                        .to_string()
+                };
                 reruns.push(RerunResult {
                     tool: tool.to_string(),
                     args,
@@ -2235,7 +2270,7 @@ fn check_original_tests_against_new_code(
             runners.push(("pytest", py_args));
         }
     }
-    let orig_cargo_toml = orig_dir.join("Cargo.toml");
+    let orig_cargo_toml = orig_dir.join(cargo_manifest(options));
     if orig_cargo_toml.exists() && (has_rs_restored || !has_py_restored) && pytest_scope_orig.is_none()
     {
         // Prevent Cargo from walking up out of `orig_dir` into the parent workspace.
@@ -2252,14 +2287,7 @@ fn check_original_tests_against_new_code(
                 let _ = fs::write(&orig_cargo_toml, toml_text);
             }
         }
-        runners.push((
-            "cargo",
-            vec![
-                "test".to_string(),
-                "--color".to_string(),
-                "never".to_string(),
-            ],
-        ));
+        runners.push(("cargo", cargo_test_args(options)));
     }
     if runners.is_empty() {
         return;
@@ -2390,10 +2418,14 @@ fn check_original_tests_against_new_code(
                 let tripwire_count = tripwire_hits.len();
                 any_ran = true;
                 if passed {
-                    let snippet = last_non_empty_line(&stdout)
-                        .or_else(|| last_non_empty_line(&stderr))
-                        .unwrap_or("ok")
-                        .to_string();
+                    let snippet = if tool == "cargo" {
+                        cargo_test_totals(&stdout).unwrap_or_else(|| "Cargo reported no test totals".into())
+                    } else {
+                        last_non_empty_line(&stdout)
+                            .or_else(|| last_non_empty_line(&stderr))
+                            .unwrap_or("ok")
+                            .to_string()
+                    };
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
@@ -3279,6 +3311,23 @@ fn run_command_with_timeout(
             timeout_secs: timeout.as_secs(),
         }),
     }
+}
+
+fn cargo_test_totals(stdout: &str) -> Option<String> {
+    static RESULT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let result = RESULT.get_or_init(|| {
+        Regex::new(r"(?m)^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;")
+            .expect("valid Cargo test summary pattern")
+    });
+    let mut totals = [0u64; 3];
+    let mut any = false;
+    for line in result.captures_iter(stdout) {
+        any = true;
+        for (i, total) in totals.iter_mut().enumerate() {
+            *total = total.saturating_add(line[i + 1].parse::<u64>().unwrap_or_default());
+        }
+    }
+    any.then(|| format!("{} passed, {} failed, {} ignored", totals[0], totals[1], totals[2]))
 }
 
 fn last_non_empty_line(s: &str) -> Option<&str> {
@@ -4904,24 +4953,41 @@ error: could not compile `demo` (lib test) due to 1 previous error
     #[cfg(unix)]
     #[test]
     fn cargo_test_and_original_rust_tests_work_under_landlock() {
+        assert_current_and_original_rust_tests(None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cargo_test_and_original_rust_tests_use_nested_manifest() {
+        assert_current_and_original_rust_tests(Some("packages/rust"));
+    }
+
+    #[cfg(unix)]
+    fn assert_current_and_original_rust_tests(nested_project: Option<&str>) {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = tempfile::tempdir().unwrap();
         crate::test_support::init_git_repo(ws.path());
+        let project = ws.path().join(nested_project.unwrap_or(""));
 
-        fs::create_dir_all(ws.path().join("src")).unwrap();
-        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::create_dir_all(project.join("src")).unwrap();
+        fs::create_dir_all(project.join("tests")).unwrap();
         fs::write(
-            ws.path().join("Cargo.toml"),
-            "[package]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            project.join("Cargo.toml"),
+            "[package]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
         )
         .unwrap();
         fs::write(
-            ws.path().join("src/lib.rs"),
+            project.join("Cargo.lock"),
+            "version = 3\n\n[[package]]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(
+            project.join("src/lib.rs"),
             "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
         )
         .unwrap();
         fs::write(
-            ws.path().join("tests/math_test.rs"),
+            project.join("tests/math_test.rs"),
             "#[test]\nfn test_add() {\n    assert_eq!(tiny_verify_demo::add(1, 2), 3);\n}\n",
         )
         .unwrap();
@@ -4929,12 +4995,12 @@ error: could not compile `demo` (lib test) due to 1 previous error
 
         // Break implementation and weaken test so current cargo test passes, while original cargo test fails!
         fs::write(
-            ws.path().join("src/lib.rs"),
+            project.join("src/lib.rs"),
             "pub fn add(_a: i32, _b: i32) -> i32 { 999 }\n",
         )
         .unwrap();
         fs::write(
-            ws.path().join("tests/math_test.rs"),
+            project.join("tests/math_test.rs"),
             "#[test]\nfn test_add() {\n    assert!(Some(tiny_verify_demo::add(1, 2)).is_some());\n}\n",
         )
         .unwrap();
@@ -4942,6 +5008,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
         let mut opts = VerifyOptions::new();
         opts.run_tests = true;
         opts.base_ref = Some(base_sha);
+        opts.cargo_manifest_path = nested_project.map(|path| Path::new(path).join("Cargo.toml"));
         let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
 
         assert!(!report.passed);
