@@ -471,6 +471,12 @@ fn test_runners_allowed_under_edit_test_while_non_test_commands_blocked() {
             "expected npm test exit 0 with NPM_TEST_OK, got: {msg}"
         );
 
+        if std::env::var_os("CI").is_some() {
+            assert!(
+                cc_core::find_binary("go").is_some(),
+                "go must be installed in CI"
+            );
+        }
         if cc_core::find_binary("go").is_some() {
             std::fs::write(ws.path().join("go.mod"), "module example.com/r12mini\n\ngo 1.22\n")
                 .unwrap();

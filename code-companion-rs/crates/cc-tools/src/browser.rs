@@ -820,6 +820,8 @@ pub async fn fetch_rendered_html_with_chromium(
     cmd.args([
         "--headless=new",
         "--no-sandbox",
+        "--no-first-run",
+        "--no-default-browser-check",
         "--disable-gpu",
         "--disable-dev-shm-usage",
         "--disable-extensions",
@@ -1429,6 +1431,8 @@ async fn run_cdp_session(
     cmd.args([
         "--headless=new",
         "--no-sandbox",
+        "--no-first-run",
+        "--no-default-browser-check",
         "--disable-gpu",
         "--disable-dev-shm-usage",
         "--disable-extensions",

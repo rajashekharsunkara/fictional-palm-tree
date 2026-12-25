@@ -18,6 +18,46 @@ fn free_port() -> u16 {
     listener.local_addr().unwrap().port()
 }
 
+fn spawn_html_server(html: &'static str) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock HTTP server");
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = stream;
+                let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
+                let mut req = Vec::with_capacity(2048);
+                let mut chunk = [0u8; 1024];
+                loop {
+                    match std::io::Read::read(&mut s, &mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            req.extend_from_slice(&chunk[..n]);
+                            if req.windows(4).any(|w| w == b"\r\n\r\n") || req.len() >= 16_384 {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                if req.is_empty() {
+                    return;
+                }
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    html.len(),
+                    html
+                );
+                let _ = s.write_all(resp.as_bytes());
+                let _ = s.flush();
+                let _ = s.shutdown(std::net::Shutdown::Write);
+            });
+        }
+    });
+    port
+}
+
 struct StdioMcpClient {
     child: Child,
     stdin: std::process::ChildStdin,
@@ -375,23 +415,8 @@ fn remediation_p11_p12_p13_browser_localhost_and_cdp_confinement() {
     )
     .unwrap();
 
-    // Start tiny local HTTP dev server on 127.0.0.1
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let dev_port = listener.local_addr().unwrap().port();
-    let _server_thread = std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let mut s = stream;
-            let mut buf = [0u8; 1024];
-            let _ = std::io::Read::read(&mut s, &mut buf);
-            let body = "<html><body><h1>DevServerOK</h1></body></html>";
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = std::io::Write::write_all(&mut s, resp.as_bytes());
-        }
-    });
+    // Start tiny local HTTP dev server on 127.0.0.1 (thread-per-connection to avoid preconnect stalls)
+    let dev_port = spawn_html_server("<html><body><h1>DevServerOK</h1></body></html>");
 
     // Default: inspect_browser_page allows localhost dev server, fetch_web_page blocks localhost
     {
@@ -754,33 +779,18 @@ fn polish_custom_fetch_page_render_js_spa_and_ssrf_guard() {
     let cfg = TempDir::new().unwrap();
 
     // Serve an SPA whose #app DOM is rendered purely via JS and attempts a blocked metadata fetch
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let dev_port = listener.local_addr().unwrap().port();
-    let _server_thread = std::thread::spawn(move || {
-        let html = concat!(
-            "<!doctype html><html><body>",
-            "<div id=\"noise\">NOISE_OUTSIDE_SELECTOR</div>",
-            "<main id=\"app\">LOADING</main>",
-            "<script>",
-            "document.getElementById('app').textContent = 'SPA_MCP_OK';",
-            "fetch('http://169.254.169.254/latest/meta-data').then(",
-            "  r => r.text().then(t => { document.getElementById('app').textContent += ' SSRF_LEAK:' + t; }),",
-            "  () => { document.getElementById('app').textContent += ' SSRF_BLOCKED'; }",
-            ");",
-            "</script></body></html>"
-        );
-        for stream in listener.incoming().flatten() {
-            let mut s = stream;
-            let mut buf = [0u8; 1024];
-            let _ = std::io::Read::read(&mut s, &mut buf);
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                html.len(),
-                html
-            );
-            let _ = std::io::Write::write_all(&mut s, resp.as_bytes());
-        }
-    });
+    let dev_port = spawn_html_server(concat!(
+        "<!doctype html><html><body>",
+        "<div id=\"noise\">NOISE_OUTSIDE_SELECTOR</div>",
+        "<main id=\"app\">LOADING</main>",
+        "<script>",
+        "document.getElementById('app').textContent = 'SPA_MCP_OK';",
+        "fetch('http://169.254.169.254/latest/meta-data').then(",
+        "  r => r.text().then(t => { document.getElementById('app').textContent += ' SSRF_LEAK:' + t; }),",
+        "  () => { document.getElementById('app').textContent += ' SSRF_BLOCKED'; }",
+        ");",
+        "</script></body></html>"
+    ));
 
     // 1. Without --allow-localhost, custom_fetch_page(render_js=true) against 127.0.0.1 MUST be blocked
     {

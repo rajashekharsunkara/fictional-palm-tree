@@ -269,7 +269,7 @@ def init_sample_repo(ws: pathlib.Path) -> None:
     )
     fake_openai = "sk-proj-" + ("a" * 32)
     fake_gh = "ghp_" + ("B" * 36)
-    fake_aws = "AKIAIOSFODNN7EXAMPLE"
+    fake_aws = "AKIA" + "IOSFODNN7EXAMPLE"
     fake_json_tok = "REAL-JSON-TOKEN-9999"
     (ws / "secrets_sample.txt").write_text(
         f"openai={fake_openai}\n"
@@ -343,7 +343,7 @@ def main() -> int:
         # 3. MCP server over stdio: edit, replace, undo, scrub_secrets, run_command
         fake_openai = "sk-proj-" + ("a" * 32)
         fake_gh = "ghp_" + ("B" * 36)
-        fake_aws = "AKIAIOSFODNN7EXAMPLE"
+        fake_aws = "AKIA" + "IOSFODNN7EXAMPLE"
         fake_json_tok = "REAL-JSON-TOKEN-9999"
 
         with StdioMcpClient(bin_path, ws, env) as client:

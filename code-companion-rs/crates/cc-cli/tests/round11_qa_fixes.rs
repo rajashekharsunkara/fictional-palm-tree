@@ -123,8 +123,25 @@ fn spawn_local_html_server(html_body: &'static str) -> (String, thread::JoinHand
     let url = format!("http://127.0.0.1:{}/", addr.port());
     let handle = thread::spawn(move || {
         if let Ok((mut stream, _)) = listener.accept() {
-            let mut buf = [0u8; 2048];
-            let _ = stream.read(&mut buf);
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut req = Vec::with_capacity(2048);
+            let mut chunk = [0u8; 1024];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req.extend_from_slice(&chunk[..n]);
+                        if req.windows(4).any(|w| w == b"\r\n\r\n") || req.len() >= 16_384 {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            if req.is_empty() {
+                return;
+            }
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 html_body.len(),
@@ -132,6 +149,7 @@ fn spawn_local_html_server(html_body: &'static str) -> (String, thread::JoinHand
             );
             let _ = stream.write_all(resp.as_bytes());
             let _ = stream.flush();
+            let _ = stream.shutdown(std::net::Shutdown::Write);
         }
     });
     (url, handle)
@@ -519,16 +537,31 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
             "ordinary failing assertion should not set isError=true: {msg}"
         );
 
-        // 3. git commit inside sandbox preserves [user] name/email without exposing .git/config
+        // 3. Linux bwrap bind-mounts a decoy `.git/config` so `git commit` works using scrubbed
+        //    [user] env vars without exposing real `.git/config`. macOS Seatbelt cannot bind-mount
+        //    decoys and intentionally hard-denies `.git/config`, so `git commit` must fail closed.
         let (msg, is_err) = client.call_tool(
             "run_command",
             json!({ "command": "git commit --allow-empty -m sbx" }),
         );
-        assert!(!is_err, "git commit blocked/errored: {msg}");
-        assert!(
-            msg.contains("Exit Code: 0"),
-            "expected git commit exit 0 inside sandbox, got: {msg}"
-        );
+        #[cfg(target_os = "linux")]
+        {
+            assert!(!is_err, "git commit blocked/errored: {msg}");
+            assert!(
+                msg.contains("Exit Code: 0"),
+                "expected git commit exit 0 inside sandbox, got: {msg}"
+            );
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let _ = is_err;
+            assert!(
+                msg.contains("Exit Code: 128")
+                    && msg.contains(".git/config")
+                    && msg.contains("Operation not permitted"),
+                "expected macOS Seatbelt to hard-deny .git/config on git commit, got (is_err={is_err}): {msg}"
+            );
+        }
     }
 
     #[cfg(not(unix))]

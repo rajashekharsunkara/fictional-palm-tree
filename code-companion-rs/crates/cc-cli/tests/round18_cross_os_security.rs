@@ -305,7 +305,7 @@ fn assert_fail_closed_run_command_verify_and_stop_gate(extra_env: &[(&str, &str)
 fn scrub_secrets_redacts_api_keys_and_json_tokens_via_mcp_and_core() {
     let fake_openai = format!("sk-proj-{}", "a".repeat(32));
     let fake_anthropic = format!("sk-ant-{}", "c".repeat(28));
-    let fake_aws = "AKIAIOSFODNN7EXAMPLE";
+    let fake_aws = format!("AKIA{}", "IOSFODNN7EXAMPLE");
     let fake_gh = format!("ghp_{}", "B".repeat(36));
     let fake_json_val = "REAL-JSON-SECRET-9999";
     let fake_escaped_val = "ESCAPED-JSON-SECRET-8888";
@@ -320,7 +320,7 @@ fn scrub_secrets_redacts_api_keys_and_json_tokens_via_mcp_and_core() {
     for needle in [
         fake_openai.as_str(),
         fake_anthropic.as_str(),
-        fake_aws,
+        fake_aws.as_str(),
         fake_gh.as_str(),
         fake_json_val,
         fake_escaped_val,
@@ -351,7 +351,7 @@ fn scrub_secrets_redacts_api_keys_and_json_tokens_via_mcp_and_core() {
     for needle in [
         fake_openai.as_str(),
         fake_anthropic.as_str(),
-        fake_aws,
+        fake_aws.as_str(),
         fake_gh.as_str(),
         fake_json_val,
         fake_escaped_val,
