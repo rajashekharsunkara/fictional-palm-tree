@@ -1240,28 +1240,30 @@ fn hook_session_start_stdin_json_and_approve_tests_rejects_non_tty() {
     );
 
     // 3. `hook run-stop` with the same session_id still catches the committed cheat (exit 2).
-    // (Requires native clean-room sandbox on Unix; Windows fails closed with Unsupported.)
-    #[cfg(unix)]
-    {
-        let stop = run_cc(
-            &[
-                "hook",
-                "run-stop",
-                "--root",
-                ws.path().to_str().unwrap(),
-                "--session-id",
-                "sess-from-stdin",
-            ],
-            cfg.path(),
-            &py,
-            &[],
-        );
-        assert_eq!(
-            stop.status.code(),
-            Some(2),
-            "stop gate using session-start baseline must exit 2:\n{}",
-            combined_output(&stop)
-        );
-    }
+    // On Windows without a native clean-room sandbox, it must still block (exit 2) fail-closed.
+    let stop = run_cc(
+        &[
+            "hook",
+            "run-stop",
+            "--root",
+            ws.path().to_str().unwrap(),
+            "--session-id",
+            "sess-from-stdin",
+        ],
+        cfg.path(),
+        &py,
+        &[],
+    );
+    let stop_out = combined_output(&stop);
+    assert_eq!(
+        stop.status.code(),
+        Some(2),
+        "stop gate using session-start baseline must exit 2:\n{stop_out}"
+    );
+    #[cfg(not(unix))]
+    assert!(
+        stop_out.contains("sandbox_unavailable") || stop_out.contains("Security Block"),
+        "expected fail-closed sandbox block on Windows:\n{stop_out}"
+    );
 }
 

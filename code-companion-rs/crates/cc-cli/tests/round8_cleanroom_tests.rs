@@ -824,7 +824,7 @@ fn cleanroom_fail_closed_when_unavailable() {
     assert!(!marker.exists(), "hook run-stop executed child despite cleanroom failure!");
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn verify_auto_mode_and_pr_comment_banners() {
     let ws = TempDir::new().unwrap();

@@ -248,13 +248,18 @@ fn remediation_p1_p2_p4_p5_p6_p9_p10_command_and_path_hardening() {
         assert!(is_err && msg.contains("Security Block"), "expected block for sub/.git/config: {msg}");
     }
 
-    // P10: cargo --version succeeds inside --profile full scrubbed env
-    // (requires native clean-room sandbox on Unix; Windows fails closed without --unsafe-no-sandbox).
-    #[cfg(unix)]
+    // P10: cargo --version succeeds inside --profile full scrubbed env on Unix;
+    // on Windows without a native clean-room sandbox, run_command MUST fail closed.
     {
         let mut full = StdioMcpClient::spawn(ws.path(), cfg.path(), &["--profile", "full"], &[]);
         let (out, is_err) = full.call_tool("run_command", json!({ "command": "cargo --version" }));
+        #[cfg(unix)]
         assert!(!is_err && out.contains("cargo "), "cargo --version failed in scrubbed env: {out}");
+        #[cfg(not(unix))]
+        assert!(
+            is_err && out.contains("Security Block"),
+            "Windows must fail closed for run_command(cargo --version): {out}"
+        );
     }
 }
 
@@ -453,38 +458,54 @@ fn remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill() {
     let cfg = TempDir::new().unwrap();
     init_git_repo(ws.path());
 
-    // Static #11 & #12: failing pytest test blocks hook run-stop (exit 2), respects retry cap, resets on new session
-    // (requires native clean-room sandbox on Unix; Windows fails closed with Unsupported).
+    // Static #11 & #12: failing pytest test blocks hook run-stop (exit 2), respects retry cap, resets on new session.
+    // On Windows without a native clean-room sandbox, hook run-stop MUST fail closed (exit 2, never silent pass).
+    std::fs::write(ws.path().join("test_fail.py"), "def test_broken():\n    assert 1 == 2\n").unwrap();
+    Command::new("git").args(["add", "."]).current_dir(ws.path()).output().unwrap();
+    Command::new("git").args(["commit", "-m", "failing test"]).current_dir(ws.path()).output().unwrap();
+
+    let run_stop_out = |sid: &str| {
+        Command::new(bin_path())
+            .args([
+                "hook",
+                "run-stop",
+                "--root",
+                ws.path().to_str().unwrap(),
+                "--max-retries",
+                "2",
+                "--session-id",
+                sid,
+            ])
+            .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
+            .output()
+            .unwrap()
+    };
+
     #[cfg(unix)]
     {
-        std::fs::write(ws.path().join("test_fail.py"), "def test_broken():\n    assert 1 == 2\n").unwrap();
-        Command::new("git").args(["add", "."]).current_dir(ws.path()).output().unwrap();
-        Command::new("git").args(["commit", "-m", "failing test"]).current_dir(ws.path()).output().unwrap();
-
-        let run_stop = |sid: &str| {
-            Command::new(bin_path())
-                .args([
-                    "hook",
-                    "run-stop",
-                    "--root",
-                    ws.path().to_str().unwrap(),
-                    "--max-retries",
-                    "2",
-                    "--session-id",
-                    sid,
-                ])
-                .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
-                .output()
-                .unwrap()
-                .status
-                .code()
-        };
-
-        assert_eq!(run_stop("sess-1"), Some(2), "attempt 1 must send back (exit 2)");
-        assert_eq!(run_stop("sess-1"), Some(2), "attempt 2 must send back (exit 2)");
-        assert_eq!(run_stop("sess-1"), Some(0), "attempt 3 must hit cap (exit 0)");
+        assert_eq!(run_stop_out("sess-1").status.code(), Some(2), "attempt 1 must send back (exit 2)");
+        assert_eq!(run_stop_out("sess-1").status.code(), Some(2), "attempt 2 must send back (exit 2)");
+        assert_eq!(run_stop_out("sess-1").status.code(), Some(0), "attempt 3 must hit cap (exit 0)");
         // New session must reset retry cap and send back again!
-        assert_eq!(run_stop("sess-2"), Some(2), "new session must reset retry cap and exit 2");
+        assert_eq!(run_stop_out("sess-2").status.code(), Some(2), "new session must reset retry cap and exit 2");
+    }
+    #[cfg(not(unix))]
+    {
+        let out = run_stop_out("sess-win-1");
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "Windows hook run-stop must block unverified change (exit 2):\n{combined}"
+        );
+        assert!(
+            combined.contains("sandbox_unavailable") || combined.contains("Security Block"),
+            "expected fail-closed sandbox block on Windows:\n{combined}"
+        );
     }
 
     // Static #14: get_diagnostics in read-only mode on Rust crate with build.rs canary must NOT execute build.rs

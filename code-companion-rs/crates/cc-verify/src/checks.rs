@@ -5290,6 +5290,74 @@ error: could not compile `demo` (lib test) due to 1 previous error
         );
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_rerun_and_ruff_fail_closed_without_env_override() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        let canary = ws.path().join("windows_ran.txt");
+        fs::create_dir_all(ws.path().join("src")).unwrap();
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("Cargo.toml"),
+            "[package]\nname = \"win_fail_closed\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(ws.path().join("src/lib.rs"), "pub fn ok() -> bool { true }\n").unwrap();
+        fs::write(ws.path().join("app.py"), "def greet() -> str:\n    return 'hi'\n").unwrap();
+        fs::write(
+            ws.path().join("test_canary.py"),
+            "from pathlib import Path\ndef test_ok():\n    Path('windows_ran.txt').write_text('RAN')\n    assert True\n",
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline");
+
+        // Touch app.py so ruff, pytest, and cargo are all invoked under the default fail-closed path.
+        fs::write(
+            ws.path().join("app.py"),
+            "def greet() -> str:\n    return 'hello'\n",
+        )
+        .unwrap();
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.allow_unsandboxed = false;
+        opts.base_ref = Some(base_sha);
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        assert!(!canary.exists(), "child process ran without sandbox on Windows");
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert_eq!(rerun.status, CheckStatus::Fail);
+        for tool in ["ruff", "pytest", "cargo"] {
+            let entry = report
+                .reruns
+                .iter()
+                .find(|r| r.tool == tool)
+                .unwrap_or_else(|| panic!("missing rerun entry for {tool}: {:?}", report.reruns));
+            assert!(!entry.passed, "expected {tool} to fail closed on Windows: {entry:?}");
+            assert!(
+                entry.summary.contains("sandbox unavailable"),
+                "expected sandbox unavailable summary for {tool}: {entry:?}"
+            );
+        }
+        assert!(
+            rerun
+                .findings
+                .iter()
+                .any(|f| f.rule == "sandbox_unavailable" && f.severity == Severity::Critical),
+            "expected sandbox_unavailable critical finding: {:?}",
+            rerun.findings
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn copy_dir_filtered_and_orig_verify_block_symlink_aliases_to_secrets_and_git() {

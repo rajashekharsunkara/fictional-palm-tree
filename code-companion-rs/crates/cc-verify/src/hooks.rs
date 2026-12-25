@@ -1461,9 +1461,7 @@ fn collect_config_files(dir: &Path, depth: usize, max_depth: usize, out: &mut Ve
 mod tests {
     use super::*;
     use crate::diff::parse_unified_diff;
-    use crate::test_support::{git_commit_all, init_git_repo, EnvRestore};
-    #[cfg(unix)]
-    use crate::test_support::PytestToolEnv;
+    use crate::test_support::{git_commit_all, init_git_repo, EnvRestore, PytestToolEnv};
 
     fn with_temp_config_dir<F: FnOnce(&Path)>(f: F) {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1819,5 +1817,88 @@ deleted file mode 100644
         assert_eq!(quote_windows_arg(r"C:\a & b\c"), "\"C:\\a & b\\c\"");
         assert_eq!(quote_windows_arg(r#"a\"b"#), r#""a\\\"b""#);
         assert_eq!(quote_windows_arg("a\nb\rc\0d"), "\"abcd\"");
+    }
+
+    fn assert_stop_gate_fails_closed_when_cleanroom_unavailable() {
+        let _py = PytestToolEnv::new();
+        let ws = tempfile::tempdir().unwrap();
+        init_git_repo(ws.path());
+        let canary = ws.path().join("stop_gate_ran.txt");
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("test_canary.py"),
+            "from pathlib import Path\ndef test_ok():\n    Path('stop_gate_ran.txt').write_text('RAN')\n    assert True\n",
+        )
+        .unwrap();
+        let base_sha = git_commit_all(ws.path(), "baseline");
+        record_session_start(ws.path(), Some("s-fail-closed")).unwrap();
+
+        // Modify the passing test file so baseline checks would also trigger if unsandboxed.
+        fs::write(
+            ws.path().join("test_canary.py"),
+            "from pathlib import Path\ndef test_ok():\n    Path('stop_gate_ran.txt').write_text('RAN')\n    assert True\n\n# comment\n",
+        )
+        .unwrap();
+        git_commit_all(ws.path(), "edited");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.allow_unsandboxed = false;
+        opts.scrubbed_env = Some(build_default_rerun_env(ws.path()));
+
+        // Retry 1 -> SendBack (never AllowClean), canary untouched, baseline unchanged.
+        let d1 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s-fail-closed"), &opts)
+            .unwrap();
+        assert_eq!(d1.outcome, GateOutcome::SendBack, "msg={}", d1.message);
+        assert!(!d1.allow_stop);
+        assert!(
+            d1.message.contains("sandbox_unavailable"),
+            "expected sandbox_unavailable in stop gate message: {}",
+            d1.message
+        );
+        assert!(!d1.message.contains("Verification passed"));
+        assert!(!canary.exists(), "test executed despite unavailable clean room");
+        assert_eq!(d1.report.overall_status, CheckStatus::Fail);
+        assert!(d1.report.reruns.iter().any(|r| r.tool == "pytest" && !r.passed));
+        let st1 = GateState::load(ws.path()).unwrap();
+        assert_eq!(st1.baseline_commit.as_deref(), Some(base_sha.as_str()));
+        assert_eq!(
+            st1.session_baselines.get("s-fail-closed").map(String::as_str),
+            Some(base_sha.as_str())
+        );
+
+        // Retry cap reached -> AllowRetryCapReached (never AllowClean), baseline still unchanged.
+        let d2 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s-fail-closed"), &opts)
+            .unwrap();
+        assert_eq!(
+            d2.outcome,
+            GateOutcome::AllowRetryCapReached,
+            "msg={}",
+            d2.message
+        );
+        assert!(d2.allow_stop);
+        assert!(d2.message.contains("sandbox_unavailable"));
+        assert!(!d2.message.contains("Verification passed"));
+        assert!(!canary.exists(), "test executed despite unavailable clean room");
+        let st2 = GateState::load(ws.path()).unwrap();
+        assert_eq!(st2.baseline_commit.as_deref(), Some(base_sha.as_str()));
+        assert_eq!(
+            st2.session_baselines.get("s-fail-closed").map(String::as_str),
+            Some(base_sha.as_str())
+        );
+    }
+
+    #[test]
+    fn stop_gate_fails_closed_when_cleanroom_unavailable() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _fail = EnvRestore::set("CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL", "1");
+        assert_stop_gate_fails_closed_when_cleanroom_unavailable();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_gate_fails_closed_without_env_override() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_stop_gate_fails_closed_when_cleanroom_unavailable();
     }
 }

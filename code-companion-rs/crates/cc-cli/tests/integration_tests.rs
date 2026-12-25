@@ -181,12 +181,20 @@ fn stdio_mcp_handshake_edits_checkpoints_and_ledger() {
         .unwrap()
         .contains("hello"));
 
-    // Windows lacks a native clean-room sandbox (bwrap/sandbox-exec), so `run_command` fails closed.
+    // Windows lacks a native clean-room sandbox (bwrap/sandbox-exec), so `run_command` MUST fail closed.
+    let (cmd_text, err) = client.call_tool("run_command", json!({ "command": "echo safe_ok" }));
     #[cfg(unix)]
     {
-        let (cmd_text, err) = client.call_tool("run_command", json!({ "command": "echo safe_ok" }));
-        assert!(!err);
-        assert!(cmd_text.contains("safe_ok"));
+        assert!(!err, "echo safe_ok failed: {cmd_text}");
+        assert!(cmd_text.contains("safe_ok"), "unexpected echo output: {cmd_text}");
+    }
+    #[cfg(not(unix))]
+    {
+        assert!(
+            err && cmd_text.contains("Security Block"),
+            "Windows must fail closed for run_command: {cmd_text}"
+        );
+        assert!(!cmd_text.contains("safe_ok"), "command ran unsandboxed: {cmd_text}");
     }
 
     let (_, err) = client.call_tool("undo_last_edit", json!({ "file_path": "app.py" }));
@@ -195,13 +203,10 @@ fn stdio_mcp_handshake_edits_checkpoints_and_ledger() {
         .unwrap()
         .contains("hi {name}"));
 
-    // Verify hash-chained ActivityLedger integrity
+    // Verify hash-chained ActivityLedger integrity (blocked run_command is also logged).
     let ledger = ActivityLedger::new(ws.path()).unwrap();
     let count = ledger.verify_chain().expect("ledger chain must verify");
-    #[cfg(unix)]
-    assert!(count >= 6);
-    #[cfg(not(unix))]
-    assert!(count >= 5);
+    assert!(count >= 6, "expected >= 6 ledger entries, got {count}");
     let entries = ledger.read_entries().unwrap();
     assert!(entries.iter().any(|e| e.tool == "view_file" && !e.files_read.is_empty()));
 }
@@ -249,11 +254,19 @@ fn stdio_tool_profiles_and_readonly_profile() {
         let (msg, is_err) = client.call_tool("run_command", json!({ "command": "pytest" }));
         assert!(is_err);
         assert!(msg.contains("Security Block"));
+        let (msg, is_err) = client.call_tool("run_command", json!({ "command": "echo ro_ok" }));
         #[cfg(unix)]
         {
-            let (msg, is_err) = client.call_tool("run_command", json!({ "command": "echo ro_ok" }));
-            assert!(!is_err);
-            assert!(msg.contains("ro_ok"));
+            assert!(!is_err, "read-only echo failed: {msg}");
+            assert!(msg.contains("ro_ok"), "unexpected echo output: {msg}");
+        }
+        #[cfg(not(unix))]
+        {
+            assert!(
+                is_err && msg.contains("Security Block"),
+                "Windows must fail closed for run_command in read-only mode: {msg}"
+            );
+            assert!(!msg.contains("ro_ok"), "command ran unsandboxed: {msg}");
         }
     }
 }
@@ -349,8 +362,7 @@ fn stdio_security_blocks_and_secret_scrubbing() {
     assert!(scrubbed.contains("[REDACTED:"));
 
     // Verify ambient OPENAI_API_KEY is scrubbed even when interpreter escalation is enabled
-    // (requires native clean-room sandbox on Unix; Windows fails closed without --unsafe-no-sandbox).
-    #[cfg(unix)]
+    // (on Windows without a native clean-room sandbox, run_command MUST fail closed and never leak).
     {
         let mut escalated = StdioMcpClient::spawn(
             ws.path(),
@@ -364,8 +376,18 @@ fn stdio_security_blocks_and_secret_scrubbing() {
                 "command": "python3 -c \"import os; print('LEAK=' + str('OPENAI_API_KEY' in os.environ))\""
             }),
         );
-        assert!(!err, "python3 probe failed: {env_out}");
-        assert!(env_out.contains("LEAK=False"), "ambient secret leaked: {env_out}");
+        #[cfg(unix)]
+        {
+            assert!(!err, "python3 probe failed: {env_out}");
+            assert!(env_out.contains("LEAK=False"), "ambient secret leaked: {env_out}");
+        }
+        #[cfg(not(unix))]
+        {
+            assert!(
+                err && env_out.contains("Security Block"),
+                "Windows must fail closed for escalated python3 probe: {env_out}"
+            );
+        }
         assert!(!env_out.contains("sk-ambient-secret"));
     }
 }
