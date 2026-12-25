@@ -209,7 +209,7 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           set -euo pipefail
-          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "${WS_DIR}/Cargo.toml"
 
       - name: Run E2E smoke test
         shell: bash
@@ -316,7 +316,7 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           set -euo pipefail
-          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "${WS_DIR}/Cargo.toml"
 
       - name: Run E2E smoke test
         shell: bash
@@ -565,7 +565,7 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo test --workspace --manifest-path "$env:WS_DIR/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "$env:WS_DIR/Cargo.toml"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run E2E smoke test

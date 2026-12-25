@@ -1,9 +1,8 @@
 name: CI
 
-# Continuous integration workflow for code-companion-rs.
-# NOTE: If code-companion-rs/ remains a subdirectory of a monorepo, copy or move
-# this file to the repository root's .github/workflows/ci.yml for GitHub to
-# discover and trigger it.
+# Root continuous integration workflow for code-companion-rs.
+# Discovers the Rust workspace at '.' or 'code-companion-rs/' and validates
+# action.yml plus workflows under both root and workspace .github/workflows/.
 
 on:
   push:
@@ -210,7 +209,7 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           set -euo pipefail
-          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "${WS_DIR}/Cargo.toml"
 
       - name: Run E2E smoke test
         shell: bash
@@ -317,7 +316,7 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           set -euo pipefail
-          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "${WS_DIR}/Cargo.toml"
 
       - name: Run E2E smoke test
         shell: bash
@@ -566,7 +565,7 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo test --workspace --manifest-path "$env:WS_DIR/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "$env:WS_DIR/Cargo.toml"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run E2E smoke test
