@@ -390,10 +390,7 @@ fn validate_setting(key: &str, value: &str) -> Result<()> {
             let Some((section, subsection, field)) = subsection_key(key) else {
                 return Err("Git config contains a setting outside the safe allowlist");
             };
-            if !ref_name(subsection) || token_like(subsection) {
-                return Err("Git config contains an invalid or potentially sensitive subsection");
-            }
-            match (section, field) {
+            let allowed_value = match (section, field) {
                 ("remote", "url" | "pushurl") | ("submodule", "url") => safe_url(value),
                 ("remote", "fetch") => value
                     .trim_start_matches('+')
@@ -403,7 +400,11 @@ fn validate_setting(key: &str, value: &str) -> Result<()> {
                 ("branch", "merge") => value.starts_with("refs/heads/") && ref_name(value),
                 ("branch", "rebase") | ("submodule", "active") => boolean(value).is_some(),
                 _ => return Err("Git config contains a setting outside the safe allowlist"),
+            };
+            if !ref_name(subsection) || token_like(subsection) {
+                return Err("Git config contains an invalid or potentially sensitive subsection");
             }
+            allowed_value
         }
     };
     if allowed {
