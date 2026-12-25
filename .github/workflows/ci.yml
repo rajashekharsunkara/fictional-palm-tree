@@ -330,7 +330,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          set -u
+          set +e -u
           echo "=== macOS version / arch ==="
           sw_vers
           uname -m
@@ -385,16 +385,25 @@ jobs:
             : > "$out_file"
             case "$mode" in
               dashdash)
-                /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1
-                rc=$?
+                if /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1; then
+                  rc=0
+                else
+                  rc=$?
+                fi
                 ;;
               nodash)
-                /usr/bin/sandbox-exec -p "$profile" /usr/bin/true >"$out_file" 2>&1
-                rc=$?
+                if /usr/bin/sandbox-exec -p "$profile" /usr/bin/true >"$out_file" 2>&1; then
+                  rc=0
+                else
+                  rc=$?
+                fi
                 ;;
               envclear)
-                env -i /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1
-                rc=$?
+                if env -i /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1; then
+                  rc=0
+                else
+                  rc=$?
+                fi
                 ;;
             esac
             echo "probe[$label]: rc=$rc"
@@ -412,17 +421,27 @@ jobs:
           run_probe "plus_root_literal" dashdash "${BASE_PROFILE}"$'\n(allow file-read* (literal "/"))'
           run_probe "plus_file_ioctl" dashdash "${BASE_PROFILE}"$'\n(allow file-ioctl)'
           run_probe "plus_ipc_posix_shm" dashdash "${BASE_PROFILE}"$'\n(allow ipc-posix-shm*)'
+          run_probe "plus_preboot" dashdash "${BASE_PROFILE}"$'\n(allow file-read* file-map-executable (subpath "/System/Volumes/Preboot"))'
           run_probe "plus_system_volumes" dashdash "${BASE_PROFILE}"$'\n(allow file-read* file-map-executable (subpath "/System/Volumes"))'
+          run_probe "plus_sysctl_star" dashdash "${BASE_PROFILE}"$'\n(allow sysctl*)'
+          run_probe "plus_user_pref_read" dashdash "${BASE_PROFILE}"$'\n(allow user-preference-read)'
+          run_probe "plus_file_read_data" dashdash "${BASE_PROFILE}"$'\n(allow file-read-data)'
+          run_probe "plus_file_read_star" dashdash "${BASE_PROFILE}"$'\n(allow file-read*)'
+          run_probe "plus_file_map_exec_star" dashdash "${BASE_PROFILE}"$'\n(allow file-map-executable)'
           run_probe "plus_process_exec_star" dashdash "${BASE_PROFILE}"$'\n(allow process-exec*)'
           run_probe "plus_dev_map_exec" dashdash "${BASE_PROFILE}"$'\n(allow file-map-executable (subpath "/dev"))'
           run_probe "plus_env_regex_deny" dashdash "${BASE_PROFILE}"$'\n(deny file-read* file-write* (regex #"/\\.env$"))'
+          run_probe "plus_file_read_and_map_star" dashdash "${BASE_PROFILE}"$'\n(allow file-read*)\n(allow file-map-executable)'
+          run_probe "allow_default_deny_net" dashdash '(version 1)'$'\n(allow default)\n(deny network*)'
 
           echo "=== Unified log (last 2m sandbox entries) ==="
-          log show --style syslog --last 2m \
+          if log show --style syslog --last 2m \
             --predicate 'subsystem == "com.apple.sandbox" OR eventMessage contains[c] "Sandbox:"' \
-            >"${RUNNER_TEMP}/sb-log.txt" 2>&1
-          LOG_RC=$?
-          echo "log show rc=${LOG_RC}"
+            >"${RUNNER_TEMP}/sb-log.txt" 2>&1; then
+            echo "log show rc=0"
+          else
+            echo "log show rc=$?"
+          fi
           tail -n 60 "${RUNNER_TEMP}/sb-log.txt"
 
           echo "=== DiagnosticReports (newest) ==="
@@ -936,6 +955,17 @@ jobs:
           rustc --version
           npm --version
           go version
+          if [ "$DISTRO" = "opensuse" ]; then
+            echo "=== openSUSE Go layout ==="
+            readlink -f "$(command -v go)"
+            go env GOROOT GOTOOLDIR
+            GO_TOOL_DIR="$(go env GOTOOLDIR)"
+            ls -la "$GO_TOOL_DIR"
+            if [ ! -x "${GO_TOOL_DIR}/vet" ]; then
+              rpm -qa 'go*'
+              echo "NOTE: vet binary missing from GOTOOLDIR=${GO_TOOL_DIR}"
+            fi
+          fi
 
           if [ "$DISTRO" = "alpine" ] && command -v ldd >/dev/null 2>&1; then
             echo "=== ldd check (static musl expected) ==="
