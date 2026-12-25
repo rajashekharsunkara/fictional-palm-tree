@@ -171,7 +171,7 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
         ..Default::default()
     }) {
         Ok(session) => println!(
-            "  [OK]   clean-room sandbox-exec available ({}; Apple-deprecated Seatbelt SBPL, hard read/write deny without decoy masking)",
+            "  [OK]   clean-room sandbox-exec available ({}; Apple-deprecated Seatbelt SBPL: hard read/write/network denies only — no Linux bwrap .env canary decoys or canary tripwire)",
             session.bwrap_path().display()
         ),
         Err(e) => println!("  [WARN] clean-room unavailable ({e})"),
@@ -478,6 +478,8 @@ pub fn run_verify(
     pr_body: Option<String>,
     run_tests: bool,
     run_tests_mode: Option<RunTestsModeArg>,
+    cargo_manifest_path: Option<PathBuf>,
+    test_timeout_secs: Option<u64>,
     allow_network: bool,
     scope: Vec<String>,
     format: OutputFormatArg,
@@ -494,6 +496,8 @@ pub fn run_verify(
     opts.pr_body = pr_body;
     opts.run_tests = effective_mode != RunTestsMode::Never;
     opts.run_tests_mode = Some(effective_mode);
+    opts.cargo_manifest_path = cargo_manifest_path;
+    opts.test_timeout = test_timeout_secs.map(std::time::Duration::from_secs);
     opts.allow_network = allow_network;
     opts.scope_paths = scope;
     opts.allow_unsandboxed = unsafe_no_sandbox;

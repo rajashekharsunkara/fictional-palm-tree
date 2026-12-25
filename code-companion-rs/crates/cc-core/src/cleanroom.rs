@@ -719,6 +719,103 @@ fn path_has_component(path: &Path, target: &str) -> bool {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn validated_developer_dir(selected: &Path, workspace: &Path, home: &Path) -> Option<PathBuf> {
+    if !selected.is_absolute() {
+        return None;
+    }
+    let developer = fs::canonicalize(selected).ok()?;
+    if developer.starts_with(workspace)
+        || workspace.starts_with(&developer)
+        || developer.starts_with(home)
+        || home.starts_with(&developer)
+    {
+        return None;
+    }
+
+    let command_line_tools = Path::new("/Library/Developer/CommandLineTools");
+    if developer == command_line_tools
+        && is_executable_file(&developer.join("usr/bin/clang"))
+        && developer.join("SDKs").is_dir()
+    {
+        return Some(developer);
+    }
+
+    let bundle = developer.parent()?.parent()?;
+    if bundle.parent()? != Path::new("/Applications")
+        || bundle.extension()? != "app"
+        || developer != bundle.join("Contents/Developer")
+        || !is_executable_file(&developer.join("usr/bin/xcodebuild"))
+        || !is_executable_file(&developer.join("Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"))
+    {
+        return None;
+    }
+    Some(developer)
+}
+
+#[cfg(target_os = "macos")]
+fn selected_developer_dir(workspace: &Path) -> Option<PathBuf> {
+    // The system selection is authoritative. Ignore the caller's DEVELOPER_DIR and PATH.
+    let selected = Command::new("/usr/bin/xcode-select")
+        .arg("--print-path")
+        .env_clear()
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !selected.status.success() {
+        return None;
+    }
+    let raw = std::str::from_utf8(&selected.stdout).ok()?.trim_end_matches('\n');
+    let home = fs::canonicalize(home_dir()?).ok()?;
+    validated_developer_dir(Path::new(raw), workspace, &home)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn add_macos_developer_env(workspace: &Path, env: &mut BTreeMap<String, String>) {
+    let Some(developer) = fs::canonicalize(workspace)
+        .ok()
+        .and_then(|workspace| selected_developer_dir(&workspace))
+    else {
+        return;
+    };
+    let cli_tools = developer == Path::new("/Library/Developer/CommandLineTools");
+    let (bin, sdk) = if cli_tools {
+        (developer.join("usr/bin"), developer.join("SDKs/MacOSX.sdk"))
+    } else {
+        (
+            developer.join("Toolchains/XcodeDefault.xctoolchain/usr/bin"),
+            developer.join("Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"),
+        )
+    };
+    let Ok(sdk) = fs::canonicalize(sdk) else { return };
+    let clang = bin.join("clang");
+    let clangxx = bin.join("clang++");
+    let contained_executable = |path: &Path| {
+        is_executable_file(path)
+            && fs::canonicalize(path).is_ok_and(|target| target.starts_with(&developer))
+    };
+    if !sdk.starts_with(&developer) || !contained_executable(&clang) || !contained_executable(&clangxx) {
+        return;
+    }
+
+    // Use the real compiler and SDK directly. The system compiler shim invokes
+    // xcodebuild under full Xcode, which needs unrelated app directories and writes
+    // to its host cache. Neither access is needed to build in the clean room.
+    let clang = clang.to_string_lossy().into_owned();
+    env.insert("SDKROOT".into(), sdk.to_string_lossy().into_owned());
+    env.insert("CC".into(), clang.clone());
+    env.insert("CXX".into(), clangxx.to_string_lossy().into_owned());
+    for key in ["CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER", "CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER"] {
+        env.insert(key.into(), clang.clone());
+    }
+    if let Some(path) = env.get("PATH") {
+        if let Ok(path) = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(path))) {
+            env.insert("PATH".into(), path.to_string_lossy().into_owned());
+        }
+    }
+}
+
 /// Fallible builder for a macOS Seatbelt (`sandbox-exec` SBPL `(version 1)`) profile.
 ///
 /// Important limitations:
@@ -729,29 +826,23 @@ fn path_has_component(path: &Path, target: &str) -> bool {
 ///   via `(deny network*)`.
 /// - Paths containing NUL (`\0`), CR (`\r`), or LF (`\n`) are rejected with `InvalidInput`.
 pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<String> {
+    build_seatbelt_profile(opts, None)
+}
+
+fn build_seatbelt_profile(
+    opts: &CleanRoomOptions,
+    developer_dir: Option<&Path>,
+) -> io::Result<String> {
     let ws = normalize_sbpl_dir(&opts.workspace_root)?;
-    let ws_cc_dir = normalize_sbpl_dir(&opts.workspace_root.join(".code-companion"))?;
-    let sandbox_tmp = normalize_sbpl_dir(
-        &opts
-            .workspace_root
-            .join(".code-companion")
-            .join("sandbox_tmp"),
-    )?;
-    let sandbox_home = normalize_sbpl_dir(
-        &opts
-            .workspace_root
-            .join(".code-companion")
-            .join("sandbox_home"),
-    )?;
-    let sandbox_cargo = normalize_sbpl_dir(
-        &opts
-            .workspace_root
-            .join(".code-companion")
-            .join("sandbox_cargo"),
-    )?;
+    let ws_prefix = if ws == "/" { "" } else { ws.as_str() };
+    let ws_cc_dir = format!("{ws_prefix}/.code-companion");
+    let sandbox_tmp = format!("{ws_cc_dir}/sandbox_tmp");
+    let sandbox_home = format!("{ws_cc_dir}/sandbox_home");
+    let sandbox_cargo = format!("{ws_cc_dir}/sandbox_cargo");
 
     let home = home_dir();
     let mut out = String::with_capacity(2048);
+    let developer_dir = developer_dir.map(normalize_sbpl_dir).transpose()?;
 
     out.push_str("(version 1)\n");
     out.push_str(";; Note: Apple deprecated sandbox-exec; SBPL lacks bind-mount decoy canary masking,\n");
@@ -773,10 +864,9 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         out.push_str("(deny network*)\n\n");
     }
 
-    // System runtime reads & minimal /dev writes.
-    out.push_str("(allow file-read-metadata)\n");
-    out.push_str("(allow file-read*\n");
-    for sys_dir in [
+    // System runtime reads, executable mappings (required by dyld on macOS 14/15 under deny default),
+    // and minimal /dev writes.
+    const SYS_READ_DIRS: &[&str] = &[
         "/usr",
         "/bin",
         "/sbin",
@@ -789,9 +879,8 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         "/etc",
         "/private/var/db",
         "/dev",
-    ] {
-        out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
-    }
+    ];
+    let mut home_toolchain_dirs = Vec::new();
     if let Some(ref h) = home {
         for rel in [
             ".rustup",
@@ -809,10 +898,37 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         ] {
             let candidate = h.join(rel);
             if !is_forbidden_host_secret_path_macos(&candidate, Some(h.as_path())) {
-                let escaped = normalize_sbpl_dir(&candidate)?;
-                out.push_str(&format!("  (subpath \"{escaped}\")\n"));
+                home_toolchain_dirs.push(normalize_sbpl_dir(&candidate)?);
             }
         }
+    }
+    out.push_str("(allow file-read-metadata)\n");
+    // macOS 26 (Tahoe) dyld/libSystem requires read access to the root directory inode `/`
+    // under `(deny default)`; use `(literal "/")` (never `(subpath "/")`) to keep all
+    // subdirectories denied by default.
+    out.push_str("(allow file-read* (literal \"/\"))\n");
+    out.push_str("(allow file-read*\n");
+    for sys_dir in SYS_READ_DIRS {
+        out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
+    }
+    for escaped in &home_toolchain_dirs {
+        out.push_str(&format!("  (subpath \"{escaped}\")\n"));
+    }
+    if let Some(developer_dir) = &developer_dir {
+        out.push_str(&format!("  (subpath \"{developer_dir}\")\n"));
+    }
+    out.push_str(")\n");
+    out.push_str("(allow file-map-executable\n");
+    for sys_dir in SYS_READ_DIRS {
+        if *sys_dir != "/dev" {
+            out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
+        }
+    }
+    for escaped in &home_toolchain_dirs {
+        out.push_str(&format!("  (subpath \"{escaped}\")\n"));
+    }
+    if let Some(developer_dir) = &developer_dir {
+        out.push_str(&format!("  (subpath \"{developer_dir}\")\n"));
     }
     out.push_str(")\n");
     out.push_str("(allow file-write*\n");
@@ -821,13 +937,17 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
     }
     out.push_str(")\n\n");
 
-    // Workspace & explicit extra root read rules.
+    // Workspace & explicit extra root read + executable-mapping rules.
     out.push_str(&format!("(allow file-read* (subpath \"{ws}\"))\n"));
+    out.push_str(&format!("(allow file-map-executable (subpath \"{ws}\"))\n"));
     let mut allowed_rw = Vec::new();
     for rw in &opts.extra_rw_roots {
         if !is_forbidden_host_secret_path_macos(rw, home.as_deref()) {
             let escaped = normalize_sbpl_dir(rw)?;
             out.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+            out.push_str(&format!(
+                "(allow file-map-executable (subpath \"{escaped}\"))\n"
+            ));
             allowed_rw.push(escaped);
         }
     }
@@ -836,6 +956,9 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         if !is_forbidden_host_secret_path_macos(ro, home.as_deref()) {
             let escaped = normalize_sbpl_dir(ro)?;
             out.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+            out.push_str(&format!(
+                "(allow file-map-executable (subpath \"{escaped}\"))\n"
+            ));
             allowed_ro.push(escaped);
         }
     }
@@ -856,27 +979,38 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
 
     // Deny `.code-companion` internals broadly, then re-allow only primary sandbox subdirs
     // (handling nested workspaces located inside a parent `.code-companion/sandbox_tmp/` tree).
-    out.push_str("(deny file-read* file-write* (regex #\"/\\.code-companion(/|$)\"))\n");
+    out.push_str(
+        "(deny file-read* file-write* file-map-executable (regex #\"/\\.code-companion(/|$)\"))\n",
+    );
     if path_has_component(&opts.workspace_root, ".code-companion") {
         out.push_str(&format!("(allow file-read* (subpath \"{ws}\"))\n"));
+        out.push_str(&format!(
+            "(allow file-map-executable (subpath \"{ws}\"))\n"
+        ));
         if opts.allow_writes {
             out.push_str(&format!("(allow file-write* (subpath \"{ws}\"))\n"));
         }
         out.push_str(&format!(
-            "(deny file-read* file-write* (subpath \"{ws_cc_dir}\"))\n"
+            "(deny file-read* file-write* file-map-executable (subpath \"{ws_cc_dir}\"))\n"
         ));
     }
     out.push_str("(allow file-read* file-write*\n");
     out.push_str(&format!("  (subpath \"{sandbox_tmp}\")\n"));
     out.push_str(&format!("  (subpath \"{sandbox_home}\")\n"));
     out.push_str(&format!("  (subpath \"{sandbox_cargo}\")\n"));
-    out.push_str(")\n\n");
+    out.push_str(")\n");
+    out.push_str(&format!(
+        "(allow file-map-executable (subpath \"{sandbox_tmp}\"))\n\n"
+    ));
 
     // Protected workspace directories & files (applied after allow rules so denials always win).
     out.push_str("(deny file-read* file-write*\n");
     for pat in [
         r#"/\.git/config$"#,
         r#"/\.git/hooks(/|$)"#,
+        // Linked worktrees and submodules keep their config under the common .git tree.
+        r#"/\.[gG][iI][tT](/([mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS])/[^/]+(/[^/]+)*)?/[cC][oO][nN][fF][iI][gG](\.[wW][oO][rR][kK][tT][rR][eE][eE])?(\.[lL][oO][cC][kK])?$"#,
+        r#"/\.[gG][iI][tT](/([mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS])/[^/]+(/[^/]+)*)?/[hH][oO][oO][kK][sS](/|$)"#,
         r#"/\.claude(/|$)"#,
         r#"/\.codex(/|$)"#,
         r#"/\.cursor(/|$)"#,
@@ -926,6 +1060,10 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         out.push_str(&format!("  (regex #\"{pat}\")\n"));
     }
     out.push_str(")\n");
+
+    if let Some(developer_dir) = &developer_dir {
+        out.push_str(&format!("(deny file-write* (subpath \"{developer_dir}\"))\n"));
+    }
 
     Ok(out)
 }
@@ -1000,21 +1138,22 @@ mod linux {
     }
 
     fn is_forbidden_host_secret_path(path: &Path) -> bool {
-        let Some(home) = home_dir() else {
-            return false;
-        };
-        let canon_home = fs::canonicalize(&home).unwrap_or(home);
-        for rel in [
-            ".ssh",
-            ".aws",
-            ".gnupg",
-            ".cargo/credentials",
-            ".cargo/credentials.toml",
-            ".config/code-companion",
-        ] {
-            let forbidden = canon_home.join(rel);
-            if path.starts_with(&forbidden) || forbidden.starts_with(path) {
-                return true;
+        for home in crate::commands::candidate_toolchain_homes() {
+            let canon_home = fs::canonicalize(&home).unwrap_or_else(|_| home.clone());
+            for base in [home, canon_home] {
+                for rel in [
+                    ".ssh",
+                    ".aws",
+                    ".gnupg",
+                    ".cargo/credentials",
+                    ".cargo/credentials.toml",
+                    ".config/code-companion",
+                ] {
+                    let forbidden = base.join(rel);
+                    if path.starts_with(&forbidden) || forbidden.starts_with(path) {
+                        return true;
+                    }
+                }
             }
         }
         false
@@ -1348,7 +1487,30 @@ mod linux {
                 Path::new(sys_toolchain),
             );
         }
-        if let Some(home) = home_dir() {
+        let toolchain_homes = crate::commands::candidate_toolchain_homes();
+        let canon_toolchain_homes: Vec<PathBuf> = toolchain_homes
+            .iter()
+            .map(|h| fs::canonicalize(h).unwrap_or_else(|_| h.clone()))
+            .collect();
+        for env_dir_var in ["UV_CACHE_DIR", "PLAYWRIGHT_BROWSERS_PATH"] {
+            if let Some(raw_dir) = std::env::var_os(env_dir_var).filter(|v| !v.is_empty()) {
+                let candidate = PathBuf::from(raw_dir);
+                if let Ok(canon) = fs::canonicalize(&candidate) {
+                    if canon.parent().is_some()
+                        && !toolchain_homes.contains(&canon)
+                        && !canon_toolchain_homes.contains(&canon)
+                    {
+                        push_toolchain_ro_dir(
+                            &mut mount_args,
+                            &mut seen_ro,
+                            &canon_workspace,
+                            &candidate,
+                        );
+                    }
+                }
+            }
+        }
+        for home in &toolchain_homes {
             // Keep ONLY narrow toolchain/cache subdirs (never `~/.local/share` wholesale).
             for rel in [
                 ".rustup",
@@ -1525,18 +1687,31 @@ mod macos {
             .arg(probe_bin)
             .env_clear()
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .output()?;
         if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let detail = stderr.trim();
+            let raw = if !out.stderr.is_empty() {
+                String::from_utf8_lossy(&out.stderr)
+            } else {
+                String::from_utf8_lossy(&out.stdout)
+            };
+            let sanitized: String = raw
+                .trim()
+                .chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .take(512)
+                .collect();
+            let detail = sanitized.trim();
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 if detail.is_empty() {
                     format!("sandbox-exec probe exited with status {}", out.status)
                 } else {
-                    format!("sandbox-exec probe failed: {detail}")
+                    format!(
+                        "sandbox-exec probe exited with status {}: {detail}",
+                        out.status
+                    )
                 },
             ));
         }
@@ -1594,7 +1769,8 @@ mod macos {
             allow_writes: opts.allow_writes,
             allow_network: opts.allow_network,
         };
-        let profile = try_build_macos_seatbelt_profile(&canon_opts)?;
+        let developer_dir = selected_developer_dir(&canon_workspace);
+        let profile = build_seatbelt_profile(&canon_opts, developer_dir.as_deref())?;
         probe_sandbox_exec(&sandbox_exec, &profile)?;
 
         Ok(CleanRoomSession {
@@ -2365,6 +2541,16 @@ mod tests {
         let ro_profile = build_macos_seatbelt_profile(&ro_opts);
         assert!(ro_profile.starts_with("(version 1)\n"), "{ro_profile}");
         assert!(ro_profile.contains("(deny default)"), "{ro_profile}");
+        assert!(
+            ro_profile.contains("(allow file-read* (literal \"/\"))"),
+            "{ro_profile}"
+        );
+        assert!(!ro_profile.contains("(subpath \"/\")"), "{ro_profile}");
+        assert!(ro_profile.contains("(allow file-map-executable"), "{ro_profile}");
+        assert!(
+            ro_profile.contains("(allow file-map-executable (subpath \"/Users/dev/my project\"))"),
+            "{ro_profile}"
+        );
         assert!(ro_profile.contains("deprecated sandbox-exec"), "{ro_profile}");
         assert!(ro_profile.contains("(deny network*)"), "{ro_profile}");
         assert!(!ro_profile.contains("(allow network*)"), "{ro_profile}");
@@ -2439,6 +2625,43 @@ mod tests {
         assert!(deny_ro_idx > allow_write_idx, "{rw_profile}");
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_seatbelt_keeps_selected_toolchain_read_only() {
+        let workspace = tempfile::tempdir().unwrap();
+        let tools = tempfile::tempdir().unwrap();
+        let developer = tools.path().canonicalize().unwrap();
+        let fixture = developer.join("toolchain-fixture");
+        fs::write(&fixture, "readable").unwrap();
+        let opts = CleanRoomOptions {
+            workspace_root: workspace.path().canonicalize().unwrap(),
+            extra_rw_roots: vec![developer.clone()],
+            ..CleanRoomOptions::default()
+        };
+
+        // Use a disposable stand-in, never the runner's system SDK.
+        let run = |developer_dir| {
+            let profile = build_seatbelt_profile(&opts, developer_dir).unwrap();
+            Command::new("/usr/bin/sandbox-exec")
+                .args(["-p", &profile, "--", "/bin/sh", "-c", "cat \"$1\" && printf changed > \"$1\""])
+                .arg("toolchain-write-test")
+                .arg(&fixture)
+                .env_clear()
+                .output()
+                .unwrap()
+        };
+        let guarded = run(Some(developer.as_path()));
+        assert_eq!(guarded.stdout, b"readable", "{guarded:?}");
+        assert!(!guarded.status.success(), "{guarded:?}");
+        assert_eq!(fs::read_to_string(&fixture).unwrap(), "readable");
+
+        // Positive control for the write probe. The same fixture must be writable
+        // when the toolchain restriction isn't applied to this scratch root.
+        let control = run(None);
+        assert!(control.status.success(), "{control:?}");
+        assert_eq!(fs::read_to_string(&fixture).unwrap(), "changed");
+    }
+
     #[test]
     fn macos_seatbelt_profile_escapes_quotes_backslashes_and_rejects_control_chars() {
         let opts = CleanRoomOptions {
@@ -2459,5 +2682,57 @@ mod tests {
             .unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{err}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nested_sandbox_home_mounts_narrow_toolchains_and_blocks_real_home_ssh() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let outer_ws = TempDir::new().unwrap();
+        let fake_real_home = TempDir::new().unwrap();
+
+        let sandbox_home = outer_ws.path().join(".code-companion").join("sandbox_home");
+        fs::create_dir_all(&sandbox_home).unwrap();
+        let local_bin = fake_real_home.path().join(".local").join("bin");
+        let uv_dir = fake_real_home.path().join(".local").join("share").join("uv");
+        let ssh_dir = fake_real_home.path().join(".ssh");
+        fs::create_dir_all(&local_bin).unwrap();
+        fs::create_dir_all(&uv_dir).unwrap();
+        fs::create_dir_all(&ssh_dir).unwrap();
+        fs::write(ssh_dir.join("id_ed25519"), "PRIVATE_KEY_DO_NOT_MOUNT").unwrap();
+
+        let _home_guard = EnvRestore::set("HOME", sandbox_home.to_str().unwrap());
+        let existing_path = std::env::var_os("PATH").unwrap_or_default();
+        let mut path_entries = vec![local_bin.clone()];
+        path_entries.extend(std::env::split_paths(&existing_path));
+        let joined = std::env::join_paths(path_entries).unwrap();
+        let _path_guard = EnvRestore::set("PATH", &joined.to_string_lossy());
+
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_rw_roots: Vec::new(),
+            extra_ro_roots: vec![ssh_dir.clone()],
+            allow_writes: false,
+            allow_network: false,
+        })
+        .expect("prepare nested clean room");
+
+        let joined_args = session.mount_args.join(" ");
+        let canon_local_bin = fs::canonicalize(&local_bin).unwrap();
+        let canon_uv = fs::canonicalize(&uv_dir).unwrap();
+        let canon_ssh = fs::canonicalize(&ssh_dir).unwrap();
+        assert!(
+            joined_args.contains(&canon_local_bin.to_string_lossy().into_owned()),
+            "expected nested .local/bin ro-bind: {joined_args}"
+        );
+        assert!(
+            joined_args.contains(&canon_uv.to_string_lossy().into_owned()),
+            "expected nested .local/share/uv ro-bind: {joined_args}"
+        );
+        assert!(
+            !joined_args.contains(&canon_ssh.to_string_lossy().into_owned()),
+            "real home .ssh must stay forbidden even when HOME is sandbox_home: {joined_args}"
+        );
     }
 }

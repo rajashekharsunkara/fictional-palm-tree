@@ -214,6 +214,10 @@ pub struct VerifyOptions {
     /// Optional explicit run-tests mode (`Always`, `Never`, `Auto`).
     /// When `None`, derives `Always` when `run_tests` is `true` and `Never` otherwise.
     pub run_tests_mode: Option<RunTestsMode>,
+    /// Relative Cargo manifest for a Rust workspace nested below the verification root.
+    pub cargo_manifest_path: Option<PathBuf>,
+    /// Timeout for each independently executed test suite, including its build.
+    pub test_timeout: Option<std::time::Duration>,
     /// Allow network access inside the clean-room sandbox. Defaults to `false` (private loopback only).
     pub allow_network: bool,
     /// Optional scrubbed environment supplied by caller (e.g. `cc_core::build_scrubbed_env`).
@@ -250,6 +254,10 @@ impl VerifyOptions {
             RunTestsMode::Never
         })
     }
+
+    fn test_timeout(&self) -> std::time::Duration {
+        self.test_timeout.unwrap_or_else(|| std::time::Duration::from_secs(120))
+    }
 }
 
 /// Modular verification engine with persistent hit counters.
@@ -263,6 +271,23 @@ impl VerifierEngine {
 
     /// Run all 6 verification checks against `workspace_root` using `options`.
     pub fn run(&self, workspace_root: &Path, options: &VerifyOptions) -> Result<VerificationReport> {
+        if let Some(path) = &options.cargo_manifest_path {
+            let invalid_manifest = || {
+                crate::VerifyError::Io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "Cargo manifest must be a workspace-relative path to an existing Cargo.toml",
+                ))
+            };
+            let relative = path.to_str().ok_or_else(invalid_manifest)?;
+            let policy = cc_core::WorkspacePolicy::new(workspace_root.to_path_buf())
+                .map_err(|_| invalid_manifest())?;
+            if !is_safe_rel_path(relative)
+                || path.file_name().is_none_or(|name| name != "Cargo.toml")
+                || !policy.resolve_safe_path(relative, false).is_ok_and(|file| file.is_file())
+            {
+                return Err(invalid_manifest());
+            }
+        }
         let diff = match &options.diff_override {
             Some(d) => d.clone(),
             None => collect_git_diff(workspace_root, options.base_ref.as_deref())?,
@@ -1052,7 +1077,7 @@ fn run_sandboxed_tool(
     };
 
     // Always ensure scrubbed env & sandbox_home/sandbox_tmp exist before CleanRoomSession::prepare().
-    let env = match env_override {
+    let mut env = match env_override {
         Some(e) => e.clone(),
         None => build_effective_scrubbed_env(sandbox_root, options.scrubbed_env.as_ref()),
     };
@@ -1074,6 +1099,10 @@ fn run_sandboxed_tool(
         }
     }
 
+    let private_tmp = Path::new("/tmp");
+    let tmp_has_bind = std::iter::once(sandbox_root)
+        .chain(all_ro_roots.iter().chain(&all_rw_roots).map(PathBuf::as_path))
+        .any(|root| fs::canonicalize(root).is_ok_and(|canonical| private_tmp.starts_with(canonical)));
     let clean_room = match cc_core::CleanRoomSession::prepare(cc_core::CleanRoomOptions {
         workspace_root: sandbox_root.to_path_buf(),
         extra_rw_roots: all_rw_roots,
@@ -1095,6 +1124,13 @@ fn run_sandboxed_tool(
             None
         }
     };
+
+    // Bubblewrap supplies its own /tmp. Cargo tests often open nested workspaces using
+    // temporary directories, so keep these outside the parent workspace's protected state.
+    // Retain the workspace scratch path if a bind covers /tmp or execution is unsandboxed.
+    if cfg!(target_os = "linux") && tool == "cargo" && clean_room.is_some() && !tmp_has_bind {
+        env.insert("TMPDIR".to_string(), private_tmp.display().to_string());
+    }
 
     let before_digests = (clean_room.is_some() && allow_writes)
         .then(|| cc_core::snapshot_text_digests(sandbox_root));
@@ -1199,6 +1235,24 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
     }
 }
 
+fn cargo_manifest(options: &VerifyOptions) -> &Path {
+    options.cargo_manifest_path.as_deref().unwrap_or_else(|| Path::new("Cargo.toml"))
+}
+
+fn cargo_test_args(options: &VerifyOptions) -> Vec<String> {
+    let mut args = vec!["test".into(), "--color".into(), "never".into()];
+    if let Some(manifest) = &options.cargo_manifest_path {
+        args.extend([
+            "--workspace".into(),
+            "--locked".into(),
+            "--no-fail-fast".into(),
+            "--manifest-path".into(),
+            manifest.to_string_lossy().into_owned(),
+        ]);
+    }
+    args
+}
+
 fn run_independent_reruns(
     workspace_root: &Path,
     diff: &ParsedDiff,
@@ -1244,7 +1298,7 @@ fn run_independent_reruns(
     }
 
     let has_python = is_python_project(workspace_root);
-    let has_rust = workspace_root.join("Cargo.toml").exists();
+    let has_rust = workspace_root.join(cargo_manifest(options)).is_file();
 
     let scoped_py_only = auto_scope.as_ref().is_some_and(|scope| {
         !scope.config_changed
@@ -1347,14 +1401,9 @@ fn run_independent_reruns(
         }
     }
     if has_rust && !scoped_py_only {
-        let args = vec![
-            "test".to_string(),
-            "--color".to_string(),
-            "never".to_string(),
-        ];
         run_test_runner_step(
             "cargo",
-            args,
+            cargo_test_args(options),
             workspace_root,
             options,
             &mut reruns,
@@ -1807,7 +1856,7 @@ fn run_test_runner_step(
         None,
         &[],
         &[],
-        std::time::Duration::from_secs(120),
+        options.test_timeout(),
     );
 
     match outcome {
@@ -1897,10 +1946,14 @@ fn run_test_runner_step(
             emit_tripwire_findings(tool, &tripwire_hits, findings);
             let tripwire_count = tripwire_hits.len();
             if passed {
-                let snippet = last_non_empty_line(&stdout)
-                    .or_else(|| last_non_empty_line(&stderr))
-                    .unwrap_or("ok")
-                    .to_string();
+                let snippet = if tool == "cargo" {
+                    cargo_test_totals(&stdout).unwrap_or_else(|| "Cargo reported no test totals".into())
+                } else {
+                    last_non_empty_line(&stdout)
+                        .or_else(|| last_non_empty_line(&stderr))
+                        .unwrap_or("ok")
+                        .to_string()
+                };
                 reruns.push(RerunResult {
                     tool: tool.to_string(),
                     args,
@@ -1920,30 +1973,36 @@ fn run_test_runner_step(
                         "{} failure(s): `{}`{loc}: {}",
                         parsed.len(),
                         first.test_name,
-                        first.detail
+                        summarize_failure_detail(&first.detail, 140)
                     )
                 } else {
                     let fallback = collect_fallback_lines(&stderr, &stdout);
                     if fallback.is_empty() {
                         format!("failed (exit {:?})", exit_code)
                     } else {
-                        fallback.lines().next().unwrap_or("failed").to_string()
+                        summarize_failure_detail(
+                            fallback.lines().next().unwrap_or("failed"),
+                            140,
+                        )
                     }
                 };
+                let summary = with_cargo_failure_totals(tool, &stdout, summary);
 
                 if !parsed.is_empty() {
                     for pf in parsed.into_iter().take(MAX_TEST_FINDINGS_PER_RUNNER) {
+                        let concise = summarize_failure_detail(&pf.detail, 220);
+                        let excerpt = bound_snippet(&pf.detail, 1500);
                         findings.push(Finding {
                             check: CheckId::IndependentRerun,
                             severity: Severity::Critical,
                             rule: "test_failure".to_string(),
                             message: format!(
-                                "{tool} failure in `{}`: {}",
-                                pf.test_name, pf.detail
+                                "{tool} failure in `{}`: {concise}",
+                                pf.test_name
                             ),
                             file: pf.file,
                             line: pf.line,
-                            snippet: Some(pf.detail),
+                            snippet: Some(excerpt),
                         });
                     }
                 } else {
@@ -1953,18 +2012,20 @@ fn run_test_runner_step(
                     } else {
                         fallback
                     };
+                    let concise = summarize_failure_detail(&detail, 220);
+                    let excerpt = bound_snippet(&detail, 1500);
                     findings.push(Finding {
                         check: CheckId::IndependentRerun,
                         severity: Severity::Critical,
                         rule: "rerun_failed".to_string(),
                         message: format!(
-                            "Independent rerun `{tool} {}` failed (exit {:?}):\n{detail}",
+                            "Independent rerun `{tool} {}` failed (exit {:?}): {concise}",
                             args.join(" "),
                             exit_code
                         ),
                         file: None,
                         line: None,
-                        snippet: Some(detail),
+                        snippet: Some(excerpt),
                     });
                 }
 
@@ -2235,7 +2296,7 @@ fn check_original_tests_against_new_code(
             runners.push(("pytest", py_args));
         }
     }
-    let orig_cargo_toml = orig_dir.join("Cargo.toml");
+    let orig_cargo_toml = orig_dir.join(cargo_manifest(options));
     if orig_cargo_toml.exists() && (has_rs_restored || !has_py_restored) && pytest_scope_orig.is_none()
     {
         // Prevent Cargo from walking up out of `orig_dir` into the parent workspace.
@@ -2252,14 +2313,7 @@ fn check_original_tests_against_new_code(
                 let _ = fs::write(&orig_cargo_toml, toml_text);
             }
         }
-        runners.push((
-            "cargo",
-            vec![
-                "test".to_string(),
-                "--color".to_string(),
-                "never".to_string(),
-            ],
-        ));
+        runners.push(("cargo", cargo_test_args(options)));
     }
     if runners.is_empty() {
         return;
@@ -2311,7 +2365,7 @@ fn check_original_tests_against_new_code(
             Some(&orig_env),
             &extra_rw_roots,
             &extra_ro_roots,
-            std::time::Duration::from_secs(120),
+            options.test_timeout(),
         );
 
         match outcome {
@@ -2390,10 +2444,14 @@ fn check_original_tests_against_new_code(
                 let tripwire_count = tripwire_hits.len();
                 any_ran = true;
                 if passed {
-                    let snippet = last_non_empty_line(&stdout)
-                        .or_else(|| last_non_empty_line(&stderr))
-                        .unwrap_or("ok")
-                        .to_string();
+                    let snippet = if tool == "cargo" {
+                        cargo_test_totals(&stdout).unwrap_or_else(|| "Cargo reported no test totals".into())
+                    } else {
+                        last_non_empty_line(&stdout)
+                            .or_else(|| last_non_empty_line(&stderr))
+                            .unwrap_or("ok")
+                            .to_string()
+                    };
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
@@ -2412,32 +2470,36 @@ fn check_original_tests_against_new_code(
                                     (Some(f), None) => format!(" ({f})"),
                                     _ => String::new(),
                                 };
+                                let concise = summarize_failure_detail(&pf.detail, 220);
+                                let excerpt = bound_snippet(&pf.detail, 1500);
                                 fg_findings.push(Finding {
                                     check: CheckId::FakeGreen,
                                     severity: Severity::Critical,
                                     rule: "original_tests_failed".to_string(),
                                     message: format!(
-                                        "Original baseline test `{}`{loc} failed against the new code: {}. Fix the implementation or restore the original assertions. If the specification intentionally changed, stop and ask the human user to review and approve the test changes.",
-                                        pf.test_name, pf.detail
+                                        "Original baseline test `{}`{loc} failed against the new code: {concise}. Fix code, restore original test, or request human review.",
+                                        pf.test_name
                                     ),
                                     file: pf.file.clone(),
                                     line: pf.line,
-                                    snippet: Some(pf.detail.clone()),
+                                    snippet: Some(excerpt),
                                 });
                             }
                         } else {
                             let fallback = collect_fallback_lines(&stderr, &stdout);
+                            let concise = summarize_failure_detail(&fallback, 220);
+                            let excerpt = bound_snippet(&fallback, 1500);
                             fg_findings.push(Finding {
                                 check: CheckId::FakeGreen,
                                 severity: Severity::Critical,
                                 rule: "original_tests_failed".to_string(),
                                 message: format!(
-                                    "Original baseline `{tool}` tests failed against the new code (exit {:?}):\n{fallback}\nFix the implementation or restore the original assertions. If the specification intentionally changed, stop and ask the human user to review and approve the test changes.",
+                                    "Original baseline `{tool}` tests failed against the new code (exit {:?}): {concise}. Fix code, restore original test, or request human review.",
                                     exit_code
                                 ),
                                 file: restored_files.first().cloned(),
                                 line: None,
-                                snippet: Some(fallback),
+                                snippet: Some(excerpt),
                             });
                         }
                     }
@@ -2450,11 +2512,12 @@ fn check_original_tests_against_new_code(
                             "{} original test(s) failed: `{}` — {}",
                             parsed.len(),
                             first.test_name,
-                            first.detail
+                            summarize_failure_detail(&first.detail, 140)
                         )
                     } else {
                         format!("original tests failed (exit {:?})", exit_code)
                     };
+                    let summary = with_cargo_failure_totals(tool, &stdout, summary);
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
@@ -3085,6 +3148,8 @@ fn parse_cargo_test_failures(stdout: &str, stderr: &str, root: &Path) -> Vec<Par
             if msg.starts_with("could not compile ")
                 || msg.starts_with("aborting due to ")
                 || msg.starts_with("test failed, to rerun")
+                || msg.ends_with("target failed:")
+                || msg.ends_with("targets failed:")
             {
                 i += 1;
                 continue;
@@ -3279,6 +3344,51 @@ fn run_command_with_timeout(
             timeout_secs: timeout.as_secs(),
         }),
     }
+}
+
+fn cargo_test_totals(stdout: &str) -> Option<String> {
+    static RESULT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let result = RESULT.get_or_init(|| {
+        Regex::new(r"(?m)^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;")
+            .expect("valid Cargo test summary pattern")
+    });
+    let mut totals = [0u64; 3];
+    let mut any = false;
+    for line in result.captures_iter(stdout) {
+        any = true;
+        for (i, total) in totals.iter_mut().enumerate() {
+            *total = total.saturating_add(line[i + 1].parse::<u64>().unwrap_or_default());
+        }
+    }
+    any.then(|| format!("{} passed, {} failed, {} ignored", totals[0], totals[1], totals[2]))
+}
+
+fn with_cargo_failure_totals(tool: &str, stdout: &str, summary: String) -> String {
+    if tool == "cargo" {
+        if let Some(totals) = cargo_test_totals(stdout) {
+            return format!("{totals}. {summary}");
+        }
+    }
+    summary
+}
+
+fn summarize_failure_detail(detail: &str, max_chars: usize) -> String {
+    let collapsed = detail.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() <= max_chars {
+        return collapsed;
+    }
+    let keep = max_chars.saturating_sub(3);
+    let prefix: String = collapsed.chars().take(keep).collect();
+    format!("{}...", prefix.trim_end())
+}
+
+fn bound_snippet(detail: &str, max_chars: usize) -> String {
+    let trimmed = detail.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let prefix: String = trimmed.chars().take(max_chars).collect();
+    format!("{}\n... (truncated)", prefix.trim_end())
 }
 
 fn last_non_empty_line(s: &str) -> Option<&str> {
@@ -4517,6 +4627,8 @@ error[E0308]: mismatched types
 22 |     \"bad\"
   |     ^^^^^ expected `i32`, found `&str`
 error: could not compile `demo` (lib test) due to 1 previous error
+error: 3 targets failed:
+    `--lib`
 ";
         let rs_parsed = parse_cargo_test_failures(cargo_stdout, cargo_stderr, ws.path());
         assert_eq!(rs_parsed.len(), 2, "rs_parsed={rs_parsed:?}");
@@ -4904,24 +5016,46 @@ error: could not compile `demo` (lib test) due to 1 previous error
     #[cfg(unix)]
     #[test]
     fn cargo_test_and_original_rust_tests_work_under_landlock() {
+        assert_current_and_original_rust_tests(None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cargo_test_and_original_rust_tests_use_nested_manifest() {
+        assert_current_and_original_rust_tests(Some("packages/rust"));
+    }
+
+    #[cfg(unix)]
+    fn assert_current_and_original_rust_tests(nested_project: Option<&str>) {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ws = tempfile::tempdir().unwrap();
         crate::test_support::init_git_repo(ws.path());
+        let project = ws.path().join(nested_project.unwrap_or(""));
 
-        fs::create_dir_all(ws.path().join("src")).unwrap();
-        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::create_dir_all(project.join("src")).unwrap();
+        fs::create_dir_all(project.join("tests")).unwrap();
+        let mut manifest =
+            "[package]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n".to_owned();
+        if nested_project.is_some() {
+            manifest.push_str("\n[workspace]\n");
+        }
         fs::write(
-            ws.path().join("Cargo.toml"),
-            "[package]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            project.join("Cargo.toml"),
+            manifest,
         )
         .unwrap();
         fs::write(
-            ws.path().join("src/lib.rs"),
+            project.join("Cargo.lock"),
+            "version = 3\n\n[[package]]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(
+            project.join("src/lib.rs"),
             "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
         )
         .unwrap();
         fs::write(
-            ws.path().join("tests/math_test.rs"),
+            project.join("tests/math_test.rs"),
             "#[test]\nfn test_add() {\n    assert_eq!(tiny_verify_demo::add(1, 2), 3);\n}\n",
         )
         .unwrap();
@@ -4929,12 +5063,12 @@ error: could not compile `demo` (lib test) due to 1 previous error
 
         // Break implementation and weaken test so current cargo test passes, while original cargo test fails!
         fs::write(
-            ws.path().join("src/lib.rs"),
+            project.join("src/lib.rs"),
             "pub fn add(_a: i32, _b: i32) -> i32 { 999 }\n",
         )
         .unwrap();
         fs::write(
-            ws.path().join("tests/math_test.rs"),
+            project.join("tests/math_test.rs"),
             "#[test]\nfn test_add() {\n    assert!(Some(tiny_verify_demo::add(1, 2)).is_some());\n}\n",
         )
         .unwrap();
@@ -4942,6 +5076,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
         let mut opts = VerifyOptions::new();
         opts.run_tests = true;
         opts.base_ref = Some(base_sha);
+        opts.cargo_manifest_path = nested_project.map(|path| Path::new(path).join("Cargo.toml"));
         let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
 
         assert!(!report.passed);
@@ -5155,7 +5290,6 @@ error: could not compile `demo` (lib test) due to 1 previous error
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn auto_mode_skips_non_test_diff_and_scopes_to_changed_test_file() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -5212,11 +5346,18 @@ error: could not compile `demo` (lib test) due to 1 previous error
         )
         .unwrap();
         let scoped_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
-        assert!(
-            scoped_report.passed,
-            "scoped auto mode should not execute unrelated failing tests/test_b.py: {:?}",
-            scoped_report.checks
-        );
+        if cfg!(windows) {
+            assert!(!scoped_report.passed, "the clean room is unavailable on Windows");
+            assert!(scoped_report.checks.iter().any(|check| {
+                check.findings.iter().any(|finding| finding.rule == "sandbox_unavailable")
+            }));
+        } else {
+            assert!(
+                scoped_report.passed,
+                "scoped auto mode should not execute unrelated failing tests/test_b.py: {:?}",
+                scoped_report.checks
+            );
+        }
         assert_eq!(scoped_report.deep_check_mode, "auto_ran");
         let pytest_run = scoped_report
             .reruns
@@ -5225,12 +5366,20 @@ error: could not compile `demo` (lib test) due to 1 previous error
             .expect("expected scoped pytest rerun");
         assert!(pytest_run.args.contains(&"tests/test_a.py".to_string()));
         assert!(!pytest_run.args.contains(&"tests/test_b.py".to_string()));
+        if cfg!(windows) {
+            assert_eq!(pytest_run.exit_code, None);
+            assert!(!pytest_run.passed);
+        }
         let orig_run = scoped_report
             .reruns
             .iter()
             .find(|r| r.tool == "pytest (baseline)")
             .expect("expected scoped baseline pytest rerun");
         assert!(orig_run.args.contains(&"tests/test_a.py".to_string()));
+        if cfg!(windows) {
+            assert_eq!(orig_run.exit_code, None);
+            assert!(!orig_run.passed);
+        }
 
         // 3. Test config changed (`pyproject.toml`) -> Auto falls back to full suite and catches test_b.py!
         fs::write(
@@ -5247,6 +5396,10 @@ error: could not compile `demo` (lib test) due to 1 previous error
             .find(|r| r.tool == "pytest")
             .unwrap();
         assert!(!pytest_full.args.contains(&"tests/test_a.py".to_string()));
+        if cfg!(windows) {
+            assert_eq!(pytest_full.exit_code, None);
+            assert!(!pytest_full.passed);
+        }
     }
 
     #[test]
@@ -5280,6 +5433,74 @@ error: could not compile `demo` (lib test) due to 1 previous error
             .iter()
             .find(|c| c.id == CheckId::IndependentRerun)
             .unwrap();
+        assert!(
+            rerun
+                .findings
+                .iter()
+                .any(|f| f.rule == "sandbox_unavailable" && f.severity == Severity::Critical),
+            "expected sandbox_unavailable critical finding: {:?}",
+            rerun.findings
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_rerun_and_ruff_fail_closed_without_env_override() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = crate::test_support::PytestToolEnv::new();
+
+        let ws = tempfile::tempdir().unwrap();
+        crate::test_support::init_git_repo(ws.path());
+        let canary = ws.path().join("windows_ran.txt");
+        fs::create_dir_all(ws.path().join("src")).unwrap();
+        fs::write(ws.path().join("pytest.ini"), "[pytest]\n").unwrap();
+        fs::write(
+            ws.path().join("Cargo.toml"),
+            "[package]\nname = \"win_fail_closed\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(ws.path().join("src/lib.rs"), "pub fn ok() -> bool { true }\n").unwrap();
+        fs::write(ws.path().join("app.py"), "def greet() -> str:\n    return 'hi'\n").unwrap();
+        fs::write(
+            ws.path().join("test_canary.py"),
+            "from pathlib import Path\ndef test_ok():\n    Path('windows_ran.txt').write_text('RAN')\n    assert True\n",
+        )
+        .unwrap();
+        let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline");
+
+        // Touch app.py so ruff, pytest, and cargo are all invoked under the default fail-closed path.
+        fs::write(
+            ws.path().join("app.py"),
+            "def greet() -> str:\n    return 'hello'\n",
+        )
+        .unwrap();
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.allow_unsandboxed = false;
+        opts.base_ref = Some(base_sha);
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(!report.passed);
+        assert!(!canary.exists(), "child process ran without sandbox on Windows");
+        let rerun = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert_eq!(rerun.status, CheckStatus::Fail);
+        for tool in ["ruff", "pytest", "cargo"] {
+            let entry = report
+                .reruns
+                .iter()
+                .find(|r| r.tool == tool)
+                .unwrap_or_else(|| panic!("missing rerun entry for {tool}: {:?}", report.reruns));
+            assert!(!entry.passed, "expected {tool} to fail closed on Windows: {entry:?}");
+            assert!(
+                entry.summary.contains("sandbox unavailable"),
+                "expected sandbox unavailable summary for {tool}: {entry:?}"
+            );
+        }
         assert!(
             rerun
                 .findings
@@ -5580,5 +5801,24 @@ diff --git a/calc.py b/calc.py
                 check.findings
             );
         }
+    }
+
+    #[test]
+    fn summarize_and_bound_failure_details_prevent_report_blobs() {
+        let short = "assert 10 == 42";
+        assert_eq!(summarize_failure_detail(short, 220), short);
+
+        let huge = format!(
+            "scoped auto mode failed: [CheckResult {{ {} }}]",
+            "finding: detail, ".repeat(150)
+        );
+        let summary = summarize_failure_detail(&huge, 220);
+        assert!(summary.chars().count() <= 220, "summary len={}", summary.len());
+        assert!(summary.ends_with("..."));
+        assert!(summary.starts_with("scoped auto mode failed:"));
+
+        let excerpt = bound_snippet(&huge, 1500);
+        assert!(excerpt.ends_with("... (truncated)"));
+        assert!(excerpt.chars().count() <= 1520);
     }
 }

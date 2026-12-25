@@ -123,8 +123,25 @@ fn spawn_local_html_server(html_body: &'static str) -> (String, thread::JoinHand
     let url = format!("http://127.0.0.1:{}/", addr.port());
     let handle = thread::spawn(move || {
         if let Ok((mut stream, _)) = listener.accept() {
-            let mut buf = [0u8; 2048];
-            let _ = stream.read(&mut buf);
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut req = Vec::with_capacity(2048);
+            let mut chunk = [0u8; 1024];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req.extend_from_slice(&chunk[..n]);
+                        if req.windows(4).any(|w| w == b"\r\n\r\n") || req.len() >= 16_384 {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            if req.is_empty() {
+                return;
+            }
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 html_body.len(),
@@ -132,6 +149,7 @@ fn spawn_local_html_server(html_body: &'static str) -> (String, thread::JoinHand
             );
             let _ = stream.write_all(resp.as_bytes());
             let _ = stream.flush();
+            let _ = stream.shutdown(std::net::Shutdown::Write);
         }
     });
     (url, handle)
@@ -463,10 +481,11 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
         .current_dir(ws.path())
         .status();
 
-    let has_bwrap = cc_core::find_binary("bwrap").is_some();
-    if !has_bwrap {
-        return;
-    }
+    #[cfg(target_os = "linux")]
+    assert!(
+        cc_core::find_binary("bwrap").is_some(),
+        "bubblewrap (bwrap) must be installed for clean-room sandbox tests on Linux"
+    );
 
     let mut client = StdioMcpClient::spawn(
         ws.path(),
@@ -474,20 +493,23 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
         &["--profile", "full", "--allow-interpreters"],
     );
 
-    // 1. ruff in read-only sandbox must not fail with Read-only file system / "exit exit"
-    if cc_core::find_binary("ruff").is_some() {
+    #[cfg(unix)]
+    {
+        // 1. ruff in read-only sandbox must not fail with Read-only file system / "exit exit"
+        assert!(
+            cc_core::find_binary("ruff").is_some(),
+            "ruff must be installed for sandboxed diagnostics test"
+        );
         let (msg, is_err) =
             client.call_tool("get_diagnostics", json!({ "file_path": "lint_dirty.py" }));
         assert!(!msg.contains("Read-only file system"), "ruff cache failed: {msg}");
         assert!(!msg.contains("exit exit"), "duplicate exit word: {msg}");
         assert!(!is_err, "ordinary lint findings should not set isError=true: {msg}");
-    }
 
-    // 2. diagnose_test_failure with pytest: if host pytest itself runs cleanly, verify
-    //    sandboxed user-site import works and ordinary failing assertions keep isError=false;
-    //    if host pytest is broken (e.g. Python 3.15 vs 3.14 user-site mismatch), verify runner
-    //    crash returns isError=true.
-    if let Some(pytest_bin) = cc_core::find_binary("pytest") {
+        // 2. diagnose_test_failure with pytest must run cleanly inside the clean-room sandbox
+        //    and keep ordinary failing assertions at isError=false.
+        let pytest_bin =
+            cc_core::find_binary("pytest").expect("pytest must be installed for sandbox test");
         let host_pytest_ok = Command::new(&pytest_bin)
             .arg("--version")
             .stdout(Stdio::null())
@@ -495,46 +517,81 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
+        assert!(
+            host_pytest_ok,
+            "host pytest ({}) failed `--version`",
+            pytest_bin.display()
+        );
         let (msg, is_err) =
             client.call_tool("diagnose_test_failure", json!({ "test_path": "test_app.py" }));
-        if host_pytest_ok {
-            assert!(
-                !msg.contains("No module named 'pytest'"),
-                "pytest user-site import broken in sandbox: {msg}"
-            );
-            assert!(
-                msg.contains("Pytest Detected"),
-                "expected extracted pytest failure block, got: {msg}"
-            );
-            assert!(
-                !is_err,
-                "ordinary failing assertion should not set isError=true: {msg}"
-            );
-        } else {
-            assert!(
-                is_err,
-                "runner crash should set isError=true when host pytest fails: {msg}"
-            );
-        }
+        assert!(
+            !msg.contains("No module named 'pytest'"),
+            "pytest user-site import broken in sandbox: {msg}"
+        );
+        assert!(
+            msg.contains("Pytest Detected"),
+            "expected extracted pytest failure block, got: {msg}"
+        );
+        assert!(
+            !is_err,
+            "ordinary failing assertion should not set isError=true: {msg}"
+        );
+
+        // 3. A successful sandboxed commit must advance the real repository HEAD.
+        let git_head = || {
+            let output = Command::new("git")
+                .args(["rev-parse", "HEAD"])
+                .current_dir(ws.path())
+                .output()
+                .expect("read HEAD");
+            assert!(output.status.success(), "{output:?}");
+            output.stdout
+        };
+        let before = git_head();
+        let (msg, is_err) = client.call_tool(
+            "run_command",
+            json!({ "command": "git commit --allow-empty -m sbx" }),
+        );
+        assert!(!is_err, "git commit blocked/errored: {msg}");
+        assert!(
+            msg.contains("Exit Code: 0"),
+            "expected git commit exit 0 inside sandbox, got: {msg}"
+        );
+        assert_ne!(git_head(), before, "sandboxed commit did not advance HEAD");
     }
 
-    // 3. git commit inside sandbox preserves [user] name/email without exposing .git/config
-    let (msg, is_err) = client.call_tool(
-        "run_command",
-        json!({ "command": "git commit --allow-empty -m sbx" }),
-    );
-    assert!(!is_err, "git commit blocked/errored: {msg}");
-    assert!(
-        msg.contains("Exit Code: 0"),
-        "expected git commit exit 0 inside sandbox, got: {msg}"
-    );
+    #[cfg(not(unix))]
+    {
+        // Windows lacks a native clean-room sandbox: all sandboxed tool calls MUST fail closed.
+        let (diag_msg, diag_err) =
+            client.call_tool("get_diagnostics", json!({ "file_path": "lint_dirty.py" }));
+        assert!(
+            diag_err && diag_msg.contains("Security Block"),
+            "Windows get_diagnostics must fail closed: {diag_msg}"
+        );
+        let (test_msg, test_err) =
+            client.call_tool("diagnose_test_failure", json!({ "test_path": "test_app.py" }));
+        assert!(
+            test_err && test_msg.contains("Security Block"),
+            "Windows diagnose_test_failure must fail closed: {test_msg}"
+        );
+        let (git_msg, git_err) = client.call_tool(
+            "run_command",
+            json!({ "command": "git commit --allow-empty -m sbx" }),
+        );
+        assert!(
+            git_err && git_msg.contains("Security Block"),
+            "Windows run_command must fail closed: {git_msg}"
+        );
+    }
 }
 
 #[test]
 fn inspect_browser_page_console_filter_if_chromium_available() {
-    if cc_tools::browser::find_chromium_binary().is_none() {
-        return;
-    }
+    assert!(
+        cc_tools::browser::find_chromium_binary().is_some(),
+        "Chromium/Chrome must be installed for inspect_browser_page console filter test"
+    );
     let ws = TempDir::new().unwrap();
     let cfg = TempDir::new().unwrap();
     std::fs::write(

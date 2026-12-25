@@ -11,20 +11,90 @@ permissions:
 jobs:
   verify:
     name: PR Tamper & Report Card Check
-    runs-on: ubuntu-latest
+    # The independent rerun nests Bubblewrap when Cargo integration tests start sandboxes.
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           # Full history required to diff <base>..HEAD accurately
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare dependencies for offline verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap python3-pytest
+          # Jammy packages the module separately from the unversioned launcher.
+          # Use its system Python and export the same trusted executable to nested tests.
+          cat > "${RUNNER_TEMP}/verify-pytest" <<'EOF'
+          #!/usr/bin/python3
+          import os
+          import sys
+          import pytest
+
+          if __name__ == "__main__":
+              cwd = os.getcwd()
+              if sys.path and sys.path[0] == os.path.dirname(os.path.abspath(__file__)):
+                  sys.path[0] = cwd
+              elif cwd not in sys.path:
+                  sys.path.insert(0, cwd)
+              raise SystemExit(pytest.console_main())
+          EOF
+          sudo install -m 0755 "${RUNNER_TEMP}/verify-pytest" /usr/local/bin/pytest
+          /usr/local/bin/pytest --version
+          if ! command -v ruff >/dev/null 2>&1; then
+            pipx install ruff
+            export PATH="${HOME}/.local/bin:${PATH}"
+          fi
+          # Cargo integration tests need Ruff too. Put the binary under an existing
+          # read-only sandbox system root so nested runs can resolve it by name.
+          ruff_bin="$(command -v ruff)"
+          if [[ ! "$ruff_bin" -ef /usr/local/bin/ruff ]]; then
+            sudo install -m 0755 "$ruff_bin" /usr/local/bin/ruff
+          fi
+          /usr/local/bin/ruff --version
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          npm --version
+          go version
+          cargo fetch --locked --manifest-path Cargo.toml
+
+      - name: Require nested Bubblewrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount_args=(--ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib
+            --ro-bind /lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp)
+          namespace_args=(--unshare-user --unshare-pid --unshare-ipc --unshare-uts
+            --unshare-net --die-with-parent --new-session)
+          if ! /usr/bin/bwrap "${mount_args[@]}" "${namespace_args[@]}" -- \
+            /usr/bin/bwrap "${mount_args[@]}" "${namespace_args[@]}" -- /usr/local/bin/pytest --version; then
+            echo "::error::Verify requires pytest to run inside two isolated Bubblewrap sessions."
+            exit 1
+          fi
 
       - name: Run Code Companion Verify
+        id: verify
         uses: ./
         with:
           base-ref: origin/${{ github.base_ref }}
           pr-body: ${{ github.event.pull_request.body }}
-          run-tests: 'false'
+          run-tests: 'true'
+          # Verify compiles the full workspace and its restored baseline inside Bubblewrap.
+          test-timeout-secs: '600'
+          cargo-manifest-path: Cargo.toml
           strict: 'true'
           comment-pr: 'true'
           github-token: ${{ github.token }}
+
+      - name: Show independent rerun results
+        if: always() && steps.verify.outputs.report-path != ''
+        shell: bash
+        env:
+          REPORT: ${{ steps.verify.outputs.report-path }}
+        run: |
+          set -euo pipefail
+          cat "$REPORT"
+          grep -Eq '^\| `cargo test .*--manifest-path Cargo\.toml` \| PASS \| `0` \| [1-9][0-9]* passed, 0 failed, 0 ignored \|$' "$REPORT"

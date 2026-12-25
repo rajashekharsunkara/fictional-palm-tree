@@ -264,6 +264,14 @@ pub enum Commands {
         #[arg(long, value_enum)]
         run_tests_mode: Option<RunTestsModeArg>,
 
+        /// Relative Cargo.toml path when the Rust workspace is nested under --root.
+        #[arg(long)]
+        cargo_manifest_path: Option<PathBuf>,
+
+        /// Timeout in seconds for each sandboxed test suite, including its build (default: 120).
+        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=1800))]
+        test_timeout_secs: Option<u64>,
+
         /// Allow host/external network access inside the clean-room sandbox (disabled by default; private loopback still works).
         #[arg(long, default_value_t = false)]
         allow_network: bool,

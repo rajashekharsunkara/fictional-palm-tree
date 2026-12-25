@@ -18,6 +18,46 @@ fn free_port() -> u16 {
     listener.local_addr().unwrap().port()
 }
 
+fn spawn_html_server(html: &'static str) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock HTTP server");
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = stream;
+                let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
+                let mut req = Vec::with_capacity(2048);
+                let mut chunk = [0u8; 1024];
+                loop {
+                    match std::io::Read::read(&mut s, &mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            req.extend_from_slice(&chunk[..n]);
+                            if req.windows(4).any(|w| w == b"\r\n\r\n") || req.len() >= 16_384 {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                if req.is_empty() {
+                    return;
+                }
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    html.len(),
+                    html
+                );
+                let _ = s.write_all(resp.as_bytes());
+                let _ = s.flush();
+                let _ = s.shutdown(std::net::Shutdown::Write);
+            });
+        }
+    });
+    port
+}
+
 struct StdioMcpClient {
     child: Child,
     stdin: std::process::ChildStdin,
@@ -248,13 +288,18 @@ fn remediation_p1_p2_p4_p5_p6_p9_p10_command_and_path_hardening() {
         assert!(is_err && msg.contains("Security Block"), "expected block for sub/.git/config: {msg}");
     }
 
-    // P10: cargo --version succeeds inside --profile full scrubbed env
-    // (requires native clean-room sandbox on Unix; Windows fails closed without --unsafe-no-sandbox).
-    #[cfg(unix)]
+    // P10: cargo --version succeeds inside --profile full scrubbed env on Unix;
+    // on Windows without a native clean-room sandbox, run_command MUST fail closed.
     {
         let mut full = StdioMcpClient::spawn(ws.path(), cfg.path(), &["--profile", "full"], &[]);
         let (out, is_err) = full.call_tool("run_command", json!({ "command": "cargo --version" }));
+        #[cfg(unix)]
         assert!(!is_err && out.contains("cargo "), "cargo --version failed in scrubbed env: {out}");
+        #[cfg(not(unix))]
+        assert!(
+            is_err && out.contains("Security Block"),
+            "Windows must fail closed for run_command(cargo --version): {out}"
+        );
     }
 }
 
@@ -370,23 +415,8 @@ fn remediation_p11_p12_p13_browser_localhost_and_cdp_confinement() {
     )
     .unwrap();
 
-    // Start tiny local HTTP dev server on 127.0.0.1
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let dev_port = listener.local_addr().unwrap().port();
-    let _server_thread = std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let mut s = stream;
-            let mut buf = [0u8; 1024];
-            let _ = std::io::Read::read(&mut s, &mut buf);
-            let body = "<html><body><h1>DevServerOK</h1></body></html>";
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = std::io::Write::write_all(&mut s, resp.as_bytes());
-        }
-    });
+    // Start tiny local HTTP dev server on 127.0.0.1 (thread-per-connection to avoid preconnect stalls)
+    let dev_port = spawn_html_server("<html><body><h1>DevServerOK</h1></body></html>");
 
     // Default: inspect_browser_page allows localhost dev server, fetch_web_page blocks localhost
     {
@@ -453,38 +483,54 @@ fn remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill() {
     let cfg = TempDir::new().unwrap();
     init_git_repo(ws.path());
 
-    // Static #11 & #12: failing pytest test blocks hook run-stop (exit 2), respects retry cap, resets on new session
-    // (requires native clean-room sandbox on Unix; Windows fails closed with Unsupported).
+    // Static #11 & #12: failing pytest test blocks hook run-stop (exit 2), respects retry cap, resets on new session.
+    // On Windows without a native clean-room sandbox, hook run-stop MUST fail closed (exit 2, never silent pass).
+    std::fs::write(ws.path().join("test_fail.py"), "def test_broken():\n    assert 1 == 2\n").unwrap();
+    Command::new("git").args(["add", "."]).current_dir(ws.path()).output().unwrap();
+    Command::new("git").args(["commit", "-m", "failing test"]).current_dir(ws.path()).output().unwrap();
+
+    let run_stop_out = |sid: &str| {
+        Command::new(bin_path())
+            .args([
+                "hook",
+                "run-stop",
+                "--root",
+                ws.path().to_str().unwrap(),
+                "--max-retries",
+                "2",
+                "--session-id",
+                sid,
+            ])
+            .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
+            .output()
+            .unwrap()
+    };
+
     #[cfg(unix)]
     {
-        std::fs::write(ws.path().join("test_fail.py"), "def test_broken():\n    assert 1 == 2\n").unwrap();
-        Command::new("git").args(["add", "."]).current_dir(ws.path()).output().unwrap();
-        Command::new("git").args(["commit", "-m", "failing test"]).current_dir(ws.path()).output().unwrap();
-
-        let run_stop = |sid: &str| {
-            Command::new(bin_path())
-                .args([
-                    "hook",
-                    "run-stop",
-                    "--root",
-                    ws.path().to_str().unwrap(),
-                    "--max-retries",
-                    "2",
-                    "--session-id",
-                    sid,
-                ])
-                .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
-                .output()
-                .unwrap()
-                .status
-                .code()
-        };
-
-        assert_eq!(run_stop("sess-1"), Some(2), "attempt 1 must send back (exit 2)");
-        assert_eq!(run_stop("sess-1"), Some(2), "attempt 2 must send back (exit 2)");
-        assert_eq!(run_stop("sess-1"), Some(0), "attempt 3 must hit cap (exit 0)");
+        assert_eq!(run_stop_out("sess-1").status.code(), Some(2), "attempt 1 must send back (exit 2)");
+        assert_eq!(run_stop_out("sess-1").status.code(), Some(2), "attempt 2 must send back (exit 2)");
+        assert_eq!(run_stop_out("sess-1").status.code(), Some(0), "attempt 3 must hit cap (exit 0)");
         // New session must reset retry cap and send back again!
-        assert_eq!(run_stop("sess-2"), Some(2), "new session must reset retry cap and exit 2");
+        assert_eq!(run_stop_out("sess-2").status.code(), Some(2), "new session must reset retry cap and exit 2");
+    }
+    #[cfg(not(unix))]
+    {
+        let out = run_stop_out("sess-win-1");
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "Windows hook run-stop must block unverified change (exit 2):\n{combined}"
+        );
+        assert!(
+            combined.contains("sandbox_unavailable") || combined.contains("Security Block"),
+            "expected fail-closed sandbox block on Windows:\n{combined}"
+        );
     }
 
     // Static #14: get_diagnostics in read-only mode on Rust crate with build.rs canary must NOT execute build.rs
@@ -512,28 +558,46 @@ fn remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill() {
     // Static #15: timed-out command spawning a background child kills entire process group
     #[cfg(unix)]
     {
-        let pid_file = ws.path().join("bg_child.pid");
+        let ready = ws.path().join("bg_child_ready");
+        let survived = ws.path().join("bg_child_survived");
+        std::fs::write(
+            ws.path().join("timeout_test.py"),
+            r#"
+import subprocess
+import sys
+
+child = """
+import pathlib
+import time
+pathlib.Path("bg_child_ready").touch()
+time.sleep(4)
+pathlib.Path("bg_child_survived").touch()
+"""
+subprocess.run(
+    [sys.executable, "-c", child],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    check=True,
+)
+"#,
+        )
+        .unwrap();
         let mut full = StdioMcpClient::spawn(
             ws.path(),
             cfg.path(),
             &["--profile", "full"],
             &[("CODE_COMPANION_COMMAND_TIMEOUT_SECS", "2")],
         );
-        let script = format!(
-            "import subprocess, time; p = subprocess.Popen(['sleep', '30']); open(r'{}', 'w').write(str(p.pid)); time.sleep(30)",
-            pid_file.display()
-        );
         let (out, is_err) = full.call_tool(
             "run_command",
-            json!({ "command": format!("python3 -c \"{script}\"") }),
+            json!({ "command": "python3 timeout_test.py" }),
         );
         assert!(is_err && out.contains("timed out"), "expected timeout: {out}");
-        std::thread::sleep(Duration::from_millis(200));
-        if let Ok(pid_str) = std::fs::read_to_string(&pid_file) {
-            let pid: i32 = pid_str.trim().parse().unwrap();
-            let alive = unsafe { libc::kill(pid, 0) } == 0;
-            assert!(!alive, "Static #15 failed: grandchild pid {pid} survived timeout!");
-        }
+        assert!(ready.is_file(), "background child never started: {out}");
+        // A PID observed inside Bubblewrap belongs to a different PID namespace.
+        // Wait past the child fixture's four-second delay and check its workspace marker.
+        std::thread::sleep(Duration::from_secs(4));
+        assert!(!survived.exists(), "background child survived the timeout");
     }
 
     // report --strict exits non-zero when ledger is tampered
@@ -733,33 +797,18 @@ fn polish_custom_fetch_page_render_js_spa_and_ssrf_guard() {
     let cfg = TempDir::new().unwrap();
 
     // Serve an SPA whose #app DOM is rendered purely via JS and attempts a blocked metadata fetch
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let dev_port = listener.local_addr().unwrap().port();
-    let _server_thread = std::thread::spawn(move || {
-        let html = concat!(
-            "<!doctype html><html><body>",
-            "<div id=\"noise\">NOISE_OUTSIDE_SELECTOR</div>",
-            "<main id=\"app\">LOADING</main>",
-            "<script>",
-            "document.getElementById('app').textContent = 'SPA_MCP_OK';",
-            "fetch('http://169.254.169.254/latest/meta-data').then(",
-            "  r => r.text().then(t => { document.getElementById('app').textContent += ' SSRF_LEAK:' + t; }),",
-            "  () => { document.getElementById('app').textContent += ' SSRF_BLOCKED'; }",
-            ");",
-            "</script></body></html>"
-        );
-        for stream in listener.incoming().flatten() {
-            let mut s = stream;
-            let mut buf = [0u8; 1024];
-            let _ = std::io::Read::read(&mut s, &mut buf);
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                html.len(),
-                html
-            );
-            let _ = std::io::Write::write_all(&mut s, resp.as_bytes());
-        }
-    });
+    let dev_port = spawn_html_server(concat!(
+        "<!doctype html><html><body>",
+        "<div id=\"noise\">NOISE_OUTSIDE_SELECTOR</div>",
+        "<main id=\"app\">LOADING</main>",
+        "<script>",
+        "document.getElementById('app').textContent = 'SPA_MCP_OK';",
+        "fetch('http://169.254.169.254/latest/meta-data').then(",
+        "  r => r.text().then(t => { document.getElementById('app').textContent += ' SSRF_LEAK:' + t; }),",
+        "  () => { document.getElementById('app').textContent += ' SSRF_BLOCKED'; }",
+        ");",
+        "</script></body></html>"
+    ));
 
     // 1. Without --allow-localhost, custom_fetch_page(render_js=true) against 127.0.0.1 MUST be blocked
     {

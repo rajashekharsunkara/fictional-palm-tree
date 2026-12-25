@@ -441,41 +441,66 @@ fn test_runners_allowed_under_edit_test_while_non_test_commands_blocked() {
         );
     }
 
-    if cc_core::find_binary("bwrap").is_none() {
-        return;
-    }
+    #[cfg(target_os = "linux")]
+    assert!(
+        cc_core::find_binary("bwrap").is_some(),
+        "bubblewrap (bwrap) must be installed for edit-test runner sandbox verification"
+    );
 
-    if cc_core::find_binary("cargo").is_some() {
+    #[cfg(unix)]
+    {
+        assert!(
+            cc_core::find_binary("cargo").is_some(),
+            "cargo must be installed for edit-test cargo test verification"
+        );
         let (msg, is_err) = client.call_tool("run_command", json!({ "command": "cargo test" }));
         assert!(!is_err, "cargo test failed under edit-test: {msg}");
         assert!(
             msg.contains("Exit Code: 0"),
             "expected cargo test exit 0, got: {msg}"
         );
-    }
 
-    if cc_core::find_binary("npm").is_some() {
+        assert!(
+            cc_core::find_binary("npm").is_some(),
+            "npm must be installed for edit-test npm test verification"
+        );
         let (msg, is_err) = client.call_tool("run_command", json!({ "command": "npm test" }));
         assert!(!is_err, "npm test failed under edit-test: {msg}");
         assert!(
             msg.contains("Exit Code: 0") && msg.contains("NPM_TEST_OK"),
             "expected npm test exit 0 with NPM_TEST_OK, got: {msg}"
         );
+
+        if std::env::var_os("CI").is_some() {
+            assert!(
+                cc_core::find_binary("go").is_some(),
+                "go must be installed in CI"
+            );
+        }
+        if cc_core::find_binary("go").is_some() {
+            std::fs::write(ws.path().join("go.mod"), "module example.com/r12mini\n\ngo 1.22\n")
+                .unwrap();
+            std::fs::write(
+                ws.path().join("mini_test.go"),
+                "package r12mini\nimport \"testing\"\nfunc TestAdd(t *testing.T) { if 2+2 != 4 { t.Fatal(\"bad\") } }\n",
+            )
+            .unwrap();
+            let (msg, is_err) = client.call_tool("run_command", json!({ "command": "go test ./..." }));
+            assert!(!is_err, "go test failed under edit-test: {msg}");
+            assert!(
+                msg.contains("Exit Code: 0"),
+                "expected go test exit 0, got: {msg}"
+            );
+        }
     }
 
-    if cc_core::find_binary("go").is_some() {
-        std::fs::write(ws.path().join("go.mod"), "module example.com/r12mini\n\ngo 1.22\n")
-            .unwrap();
-        std::fs::write(
-            ws.path().join("mini_test.go"),
-            "package r12mini\nimport \"testing\"\nfunc TestAdd(t *testing.T) { if 2+2 != 4 { t.Fatal(\"bad\") } }\n",
-        )
-        .unwrap();
-        let (msg, is_err) = client.call_tool("run_command", json!({ "command": "go test ./..." }));
-        assert!(!is_err, "go test failed under edit-test: {msg}");
+    #[cfg(not(unix))]
+    {
+        // Windows lacks a native clean-room sandbox: cargo test MUST fail closed.
+        let (msg, is_err) = client.call_tool("run_command", json!({ "command": "cargo test" }));
         assert!(
-            msg.contains("Exit Code: 0"),
-            "expected go test exit 0, got: {msg}"
+            is_err && msg.contains("Security Block"),
+            "Windows must fail closed for run_command(cargo test): {msg}"
         );
     }
 }
@@ -602,9 +627,10 @@ fetch('https://example.com/?secret=1')
         );
     }
 
-    if cc_tools::browser::find_chromium_binary().is_none() {
-        return;
-    }
+    assert!(
+        cc_tools::browser::find_chromium_binary().is_some(),
+        "Chromium/Chrome must be installed for inspect_browser_page cross-origin/missing test"
+    );
 
     // Missing local file inside workspace reports FileNotFound / not found, NOT AccessDenied.
     let (missing_msg, _) = client.call_tool(
@@ -645,9 +671,10 @@ fetch('https://example.com/?secret=1')
 
 #[test]
 fn undo_last_edit_removes_created_browser_screenshot() {
-    if cc_tools::browser::find_chromium_binary().is_none() {
-        return;
-    }
+    assert!(
+        cc_tools::browser::find_chromium_binary().is_some(),
+        "Chromium/Chrome must be installed for browser screenshot undo test"
+    );
     let ws = TempDir::new().unwrap();
     let cfg = TempDir::new().unwrap();
     std::fs::write(
@@ -682,9 +709,10 @@ fn undo_last_edit_removes_created_browser_screenshot() {
 #[cfg(target_os = "linux")]
 #[test]
 fn cleanroom_host_pytest_detection_and_decoy_tripwire() {
-    if cc_core::find_binary("bwrap").is_none() {
-        return;
-    }
+    assert!(
+        cc_core::find_binary("bwrap").is_some(),
+        "bubblewrap (bwrap) must be installed for clean-room decoy tripwire test on Linux"
+    );
     let pytest_bin =
         cc_core::find_binary("pytest").expect("host pytest must be installed and discoverable");
     let ver_ok = Command::new(&pytest_bin)

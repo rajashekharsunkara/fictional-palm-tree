@@ -288,7 +288,7 @@ fn run_git(workspace_root: &Path, args: &[&str]) -> Result<std::process::Output>
         .unwrap_or_else(cc_core::default_system_path);
     let hooks_path_arg = format!("core.hooksPath={}", cc_core::null_device_path());
     Ok(Command::new(git)
-        .current_dir(workspace_root)
+        .current_dir(cc_core::strip_windows_verbatim_prefix(workspace_root))
         .env_clear()
         .env("PATH", safe_path)
         .env("GIT_CONFIG_NOSYSTEM", "1")

@@ -1,9 +1,8 @@
 name: CI
 
-# Continuous integration workflow for code-companion-rs.
-# NOTE: If code-companion-rs/ remains a subdirectory of a monorepo, copy or move
-# this file to the repository root's .github/workflows/ci.yml for GitHub to
-# discover and trigger it.
+# Root continuous integration workflow for code-companion-rs.
+# Discovers the Rust workspace at '.' or 'code-companion-rs/' and validates
+# action.yml plus workflows under both root and workspace .github/workflows/.
 
 on:
   push:
@@ -51,6 +50,10 @@ jobs:
           import yaml
 
           ws_dir = pathlib.Path(sys.argv[1])
+          nested_ci = ws_dir / ".github" / "workflows" / "ci.yml"
+          root_ci = pathlib.Path(".github/workflows/ci.yml")
+          if ws_dir != pathlib.Path(".") and nested_ci.read_bytes() != root_ci.read_bytes():
+              raise SystemExit("Root and workspace ci.yml must be identical")
           candidates = [ws_dir / "action.yml"]
           for wf_dir in [ws_dir / ".github" / "workflows", pathlib.Path(".github/workflows")]:
               if wf_dir.is_dir():
@@ -108,7 +111,7 @@ jobs:
           PY
 
   test-ubuntu:
-    name: Clippy & Workspace Tests (Ubuntu)
+    name: Clippy, Tests & E2E (Ubuntu)
     runs-on: ubuntu-latest
     env:
       CC: /usr/bin/gcc
@@ -131,7 +134,7 @@ jobs:
             exit 1
           fi
 
-      - name: Install bubblewrap, test tools, and relax Ubuntu 24.04 userns policy
+      - name: Install tools, verify Chromium & npm/go, and assert bwrap userns works
         shell: bash
         run: |
           set -euo pipefail
@@ -140,10 +143,28 @@ jobs:
           if ! command -v ruff >/dev/null 2>&1; then
             pipx install ruff
             echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+            export PATH="${HOME}/.local/bin:${PATH}"
           fi
           bwrap --version
           pytest --version
-          "${HOME}/.local/bin/ruff" --version || ruff --version
+          ruff --version
+          npm --version
+          go version
+
+          CHROME_BIN=""
+          for name in chromium chromium-browser google-chrome google-chrome-stable brave-browser brave microsoft-edge msedge; do
+            if found="$(command -v "$name" 2>/dev/null)"; then
+              CHROME_BIN="$found"
+              break
+            fi
+          done
+          if [[ -z "$CHROME_BIN" ]]; then
+            echo "::error::No Chromium-based browser found on Ubuntu runner."
+            exit 1
+          fi
+          echo "Chromium browser: ${CHROME_BIN}"
+          "$CHROME_BIN" --version
+
           if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
             cur="$(tr -d '[:space:]' < /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
             if [[ "$cur" == "1" ]]; then
@@ -162,6 +183,10 @@ jobs:
               sudo sysctl -w user.max_user_namespaces=15000
             fi
           fi
+
+          TRUE_BIN="$(command -v true)"
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net -- "$TRUE_BIN"
+          echo "bwrap userns probe: OK"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -188,11 +213,23 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           set -euo pipefail
-          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "${WS_DIR}/Cargo.toml"
+
+      - name: Run E2E smoke test
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          python3 "${WS_DIR}/scripts/e2e_smoke.py" --bin "${WS_DIR}/target/debug/code-companion"
 
   test-macos:
-    name: Clippy & Workspace Tests (macOS)
+    name: Clippy, Tests & E2E (macOS ${{ matrix.toolchain }})
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [xcode, command-line-tools]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -211,27 +248,82 @@ jobs:
             exit 1
           fi
 
-      - name: Install test tools via Homebrew and probe Seatbelt sandbox-exec
+      - name: Select Apple Command Line Tools for sandboxed builds
+        if: matrix.toolchain == 'command-line-tools'
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer_dir=/Library/Developer/CommandLineTools
+          test -x "$developer_dir/usr/bin/clang"
+          # Seatbelt already permits read-only system toolchains under /Library.
+          # The runner's default Xcode application lives outside those roots.
+          sudo /usr/bin/xcode-select --switch "$developer_dir"
+          /usr/bin/xcode-select --print-path
+          sdk_path="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
+          [[ "$sdk_path" == "$developer_dir/"* ]]
+          /usr/bin/clang --version
+
+      - name: Check the default Xcode selection
+        if: matrix.toolchain == 'xcode'
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer_dir="$(/usr/bin/xcode-select --print-path)"
+          [[ "$developer_dir" == /Applications/*.app/Contents/Developer ]]
+          sdk_path="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
+          [[ "$sdk_path" == "$developer_dir/"* ]]
+          /usr/bin/clang --version
+
+      - name: Install tools via Homebrew, verify Chrome & npm/go, and assert Seatbelt works
         shell: bash
         run: |
           set -euo pipefail
           # Install ruff and pytest under /opt/homebrew so they stay readable
           # inside the macOS Seatbelt (sandbox-exec) allowlist.
           HOMEBREW_NO_AUTO_UPDATE=1 brew install ruff pytest
+          if ! command -v npm >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install node
+          fi
+          if ! command -v go >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install go
+          fi
           ruff --version
           pytest --version
-          if [[ -x /usr/bin/sandbox-exec ]]; then
-            PROBE_ERR_FILE="${RUNNER_TEMP}/seatbelt-probe.err"
-            if /usr/bin/sandbox-exec -p '(version 1) (allow default)' /usr/bin/true 2>"$PROBE_ERR_FILE"; then
-              echo "Seatbelt sandbox-exec probe: OK"
-            else
-              PROBE_ERR="$(tr '\n' ' ' < "$PROBE_ERR_FILE" || true)"
-              echo "::notice title=sandbox-exec probe failed (macOS)::${PROBE_ERR:-unknown error}"
+          npm --version
+          go version
+
+          CHROME_BIN=""
+          for name in chromium chromium-browser google-chrome google-chrome-stable brave-browser brave microsoft-edge msedge; do
+            if found="$(command -v "$name" 2>/dev/null)"; then
+              CHROME_BIN="$found"
+              break
             fi
-            rm -f "$PROBE_ERR_FILE"
-          else
-            echo "::notice title=sandbox-exec missing (macOS)::/usr/bin/sandbox-exec not found"
+          done
+          if [[ -z "$CHROME_BIN" ]]; then
+            for abs in \
+              "/opt/homebrew/bin/chromium" \
+              "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+              "/Applications/Chromium.app/Contents/MacOS/Chromium" \
+              "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" \
+              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"; do
+              if [[ -x "$abs" ]]; then
+                CHROME_BIN="$abs"
+                break
+              fi
+            done
           fi
+          if [[ -z "$CHROME_BIN" ]]; then
+            echo "::error::No Chromium-based browser found on macOS runner."
+            exit 1
+          fi
+          echo "Chromium browser: ${CHROME_BIN}"
+
+          if [[ ! -x /usr/bin/sandbox-exec ]]; then
+            echo "::error::/usr/bin/sandbox-exec not found on macOS runner."
+            exit 1
+          fi
+          /usr/bin/sandbox-exec -p '(version 1) (allow default)' /usr/bin/true
+          echo "Seatbelt sandbox-exec probe: OK"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -242,7 +334,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ steps.ws.outputs.dir }}
-          key: macos-arm64
+          key: macos-arm64-${{ matrix.toolchain }}
 
       - name: Run cargo clippy (-D warnings)
         shell: bash
@@ -258,10 +350,153 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           set -euo pipefail
-          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "${WS_DIR}/Cargo.toml"
+
+      - name: Run E2E smoke test
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          python3 "${WS_DIR}/scripts/e2e_smoke.py" --bin "${WS_DIR}/target/debug/code-companion"
+
+      - name: Diagnose macOS Seatbelt sandbox-exec failure
+        if: failure()
+        shell: bash
+        run: |
+          set +e -u
+          echo "=== macOS version / arch ==="
+          sw_vers
+          uname -m
+
+          BASE_PROFILE='(version 1)
+          (deny default)
+          (allow process-exec)
+          (allow process-fork)
+          (allow signal (target self))
+          (allow sysctl-read)
+          (allow process-info* (target self))
+          (allow mach-lookup)
+          (deny network*)
+          (allow file-read-metadata)
+          (allow file-read*
+            (subpath "/usr")
+            (subpath "/bin")
+            (subpath "/sbin")
+            (subpath "/lib")
+            (subpath "/System")
+            (subpath "/Library")
+            (subpath "/opt/homebrew")
+            (subpath "/usr/local")
+            (subpath "/private/etc")
+            (subpath "/etc")
+            (subpath "/private/var/db")
+            (subpath "/dev"))
+          (allow file-map-executable
+            (subpath "/usr")
+            (subpath "/bin")
+            (subpath "/sbin")
+            (subpath "/lib")
+            (subpath "/System")
+            (subpath "/Library")
+            (subpath "/opt/homebrew")
+            (subpath "/usr/local")
+            (subpath "/private/etc")
+            (subpath "/etc")
+            (subpath "/private/var/db"))
+          (allow file-write*
+            (literal "/dev/null")
+            (literal "/dev/zero")
+            (literal "/dev/tty")
+            (literal "/dev/dtracehelper"))'
+
+          run_probe() {
+            local label="$1"
+            local mode="$2"
+            local profile="$3"
+            local rc=0
+            local out_file="${RUNNER_TEMP}/sb-diag.out"
+            : > "$out_file"
+            case "$mode" in
+              dashdash)
+                if /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1; then
+                  rc=0
+                else
+                  rc=$?
+                fi
+                ;;
+              nodash)
+                if /usr/bin/sandbox-exec -p "$profile" /usr/bin/true >"$out_file" 2>&1; then
+                  rc=0
+                else
+                  rc=$?
+                fi
+                ;;
+              envclear)
+                if env -i /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1; then
+                  rc=0
+                else
+                  rc=$?
+                fi
+                ;;
+            esac
+            echo "probe[$label]: rc=$rc"
+            if [[ -s "$out_file" ]]; then
+              head -c 512 "$out_file"
+              echo
+            fi
+          }
+
+          echo "=== Seatbelt bisection ==="
+          run_probe "base_dashdash" dashdash "$BASE_PROFILE"
+          run_probe "base_nodash" nodash "$BASE_PROFILE"
+          run_probe "base_envclear" envclear "$BASE_PROFILE"
+          run_probe "plus_file_test_existence" dashdash "${BASE_PROFILE}"$'\n(allow file-test-existence)'
+          run_probe "plus_root_literal" dashdash "${BASE_PROFILE}"$'\n(allow file-read* (literal "/"))'
+          run_probe "plus_file_ioctl" dashdash "${BASE_PROFILE}"$'\n(allow file-ioctl)'
+          run_probe "plus_ipc_posix_shm" dashdash "${BASE_PROFILE}"$'\n(allow ipc-posix-shm*)'
+          run_probe "plus_preboot" dashdash "${BASE_PROFILE}"$'\n(allow file-read* file-map-executable (subpath "/System/Volumes/Preboot"))'
+          run_probe "plus_system_volumes" dashdash "${BASE_PROFILE}"$'\n(allow file-read* file-map-executable (subpath "/System/Volumes"))'
+          run_probe "plus_sysctl_star" dashdash "${BASE_PROFILE}"$'\n(allow sysctl*)'
+          run_probe "plus_user_pref_read" dashdash "${BASE_PROFILE}"$'\n(allow user-preference-read)'
+          run_probe "plus_file_read_data" dashdash "${BASE_PROFILE}"$'\n(allow file-read-data)'
+          run_probe "plus_file_read_star" dashdash "${BASE_PROFILE}"$'\n(allow file-read*)'
+          run_probe "plus_file_map_exec_star" dashdash "${BASE_PROFILE}"$'\n(allow file-map-executable)'
+          run_probe "plus_process_exec_star" dashdash "${BASE_PROFILE}"$'\n(allow process-exec*)'
+          run_probe "plus_dev_map_exec" dashdash "${BASE_PROFILE}"$'\n(allow file-map-executable (subpath "/dev"))'
+          run_probe "plus_env_regex_deny" dashdash "${BASE_PROFILE}"$'\n(deny file-read* file-write* (regex #"/\\.env$"))'
+          run_probe "plus_file_read_and_map_star" dashdash "${BASE_PROFILE}"$'\n(allow file-read*)\n(allow file-map-executable)'
+          run_probe "allow_default_deny_net" dashdash '(version 1)'$'\n(allow default)\n(deny network*)'
+
+          echo "=== Unified log (last 2m sandbox entries) ==="
+          if log show --style syslog --last 2m \
+            --predicate 'subsystem == "com.apple.sandbox" OR eventMessage contains[c] "Sandbox:"' \
+            >"${RUNNER_TEMP}/sb-log.txt" 2>&1; then
+            echo "log show rc=0"
+          else
+            echo "log show rc=$?"
+          fi
+          tail -n 60 "${RUNNER_TEMP}/sb-log.txt"
+
+          echo "=== DiagnosticReports (newest) ==="
+          REPORT_DIR="${HOME}/Library/Logs/DiagnosticReports"
+          if [[ -d "$REPORT_DIR" ]]; then
+            ls -lt "$REPORT_DIR" | head -n 15
+            NEWEST="$(find "$REPORT_DIR" -maxdepth 1 -type f \( -name '*.ips' -o -name '*.crash' \) -print | head -n 5)"
+            if [[ -n "$NEWEST" ]]; then
+              while IFS= read -r f; do
+                echo "--- ${f} ---"
+                head -n 80 "$f"
+              done <<< "$NEWEST"
+            else
+              echo "(no .ips/.crash files in ${REPORT_DIR})"
+            fi
+          else
+            echo "(no ${REPORT_DIR})"
+          fi
 
   test-windows:
-    name: Clippy & Workspace Tests (Windows)
+    name: Clippy, Tests & E2E (Windows)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -293,7 +528,7 @@ jobs:
             }
           }
 
-      - name: Install pytest and ruff
+      - name: Install pytest/ruff and verify git, npm, go, and Chrome/Edge
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -309,6 +544,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ruff --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $chromeCandidates = @()
+          foreach ($cmd in @('chrome', 'msedge', 'chromium', 'brave')) {
+            $found = Get-Command $cmd -ErrorAction SilentlyContinue
+            if ($found) { $chromeCandidates += $found.Source }
+          }
+          foreach ($base in @($env:PROGRAMFILES, ${env:PROGRAMFILES(X86)}, $env:LOCALAPPDATA)) {
+            if (-not $base) { continue }
+            foreach ($rel in @(
+              'Google\Chrome\Application\chrome.exe',
+              'Microsoft\Edge\Application\msedge.exe',
+              'BraveSoftware\Brave-Browser\Application\brave.exe',
+              'Chromium\Application\chrome.exe'
+            )) {
+              $candidate = Join-Path $base $rel
+              if (Test-Path $candidate) { $chromeCandidates += $candidate }
+            }
+          }
+          if ($chromeCandidates.Count -eq 0) {
+            throw 'No Chromium-based browser (Chrome/Edge/Chromium/Brave) found on Windows runner.'
+          }
+          Write-Host "Chromium browser: $($chromeCandidates[0])"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -336,11 +599,20 @@ jobs:
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo test --workspace --manifest-path "$env:WS_DIR/Cargo.toml"
+          cargo test --workspace --locked --no-fail-fast --manifest-path "$env:WS_DIR/Cargo.toml"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run E2E smoke test
+        shell: pwsh
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python "$env:WS_DIR/scripts/e2e_smoke.py" --bin "$env:WS_DIR/target/debug/code-companion.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   build-musl:
-    name: Build Static Linux musl Binary
+    name: Build Static Linux musl Binary & Test Suite
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -376,7 +648,7 @@ jobs:
         with:
           tool: cross
 
-      - name: Build static x86_64-unknown-linux-musl binary
+      - name: Build static musl release binary and workspace test binaries
         working-directory: ${{ steps.ws.outputs.dir }}
         shell: bash
         env:
@@ -384,22 +656,151 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -f Cross.toml ]]; then
-            CROSS_CONFIG="${PWD}/Cross.toml" cross build --release --locked --target "$TARGET" -p cc-cli
-          else
-            cross build --release --locked --target "$TARGET" -p cc-cli
+            export CROSS_CONFIG="${PWD}/Cross.toml"
           fi
-          BIN_PATH="target/${TARGET}/release/code-companion"
-          test -f "$BIN_PATH"
-          FILE_INFO="$(file "$BIN_PATH")"
-          echo "$FILE_INFO"
-          if ! grep -Eq "statically linked|static-pie linked" <<<"$FILE_INFO"; then
-            echo "::error::Expected statically linked musl binary, got: ${FILE_INFO}"
+
+          cross build --release --locked --target "$TARGET" -p cc-cli
+          REL_BIN="target/${TARGET}/release/code-companion"
+          test -f "$REL_BIN"
+          REL_INFO="$(file "$REL_BIN")"
+          echo "Release binary: ${REL_INFO}"
+          if ! grep -Eq "statically linked|static-pie linked" <<<"$REL_INFO"; then
+            echo "::error::Expected statically linked release musl binary, got: ${REL_INFO}"
             exit 1
           fi
+          rm -rf "${RUNNER_TEMP}/musl-bin"
           mkdir -p "${RUNNER_TEMP}/musl-bin"
-          cp "$BIN_PATH" "${RUNNER_TEMP}/musl-bin/code-companion"
+          cp "$REL_BIN" "${RUNNER_TEMP}/musl-bin/code-companion"
 
-      - name: Upload static musl binary
+          # Disable DWARF debuginfo on test binaries to keep CI artifact upload small
+          # while keeping full symbol names and identical runtime/test behavior.
+          BUILD_JSON="${RUNNER_TEMP}/musl-build.jsonl"
+          cross test --workspace --no-run --locked --target "$TARGET" \
+            --config 'profile.test.debug=0' \
+            --message-format=json > "$BUILD_JSON"
+
+          # Download static musl ruff once with SHA-256 verification for all 5 distros (incl. Alpine).
+          RUFF_DL="${RUNNER_TEMP}/ruff-dl"
+          rm -rf "$RUFF_DL"
+          mkdir -p "${RUFF_DL}/extract"
+          RUFF_BASE="https://github.com/astral-sh/ruff/releases/latest/download"
+          RUFF_ARCHIVE="ruff-x86_64-unknown-linux-musl.tar.gz"
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 --retry-delay 2 \
+            -o "${RUFF_DL}/${RUFF_ARCHIVE}" "${RUFF_BASE}/${RUFF_ARCHIVE}"
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 --retry-delay 2 \
+            -o "${RUFF_DL}/${RUFF_ARCHIVE}.sha256" "${RUFF_BASE}/${RUFF_ARCHIVE}.sha256"
+          EXPECTED_SHA="$(awk 'NR==1 { print tolower($1) }' "${RUFF_DL}/${RUFF_ARCHIVE}.sha256")"
+          ACTUAL_SHA="$(sha256sum "${RUFF_DL}/${RUFF_ARCHIVE}" | awk '{ print tolower($1) }')"
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ || "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "::error::SHA-256 mismatch for ${RUFF_ARCHIVE}: expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}"
+            exit 1
+          fi
+          tar -xzf "${RUFF_DL}/${RUFF_ARCHIVE}" -C "${RUFF_DL}/extract"
+          RUFF_BIN="$(find "${RUFF_DL}/extract" -type f -name ruff | head -n 1)"
+          test -n "$RUFF_BIN" -a -f "$RUFF_BIN"
+          chmod +x "$RUFF_BIN"
+          RUFF_INFO="$(file "$RUFF_BIN")"
+          echo "Static ruff: ${RUFF_INFO}"
+          if ! grep -Eq "statically linked|static-pie linked" <<<"$RUFF_INFO"; then
+            echo "::error::Expected statically linked musl ruff binary, got: ${RUFF_INFO}"
+            exit 1
+          fi
+
+          STAGE_DIR="${RUNNER_TEMP}/musl-tests-stage"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          python3 - "$BUILD_JSON" "$TARGET" "$STAGE_DIR" "$RUFF_BIN" <<'PY'
+          import json
+          import pathlib
+          import re
+          import shutil
+          import subprocess
+          import sys
+
+          build_json = pathlib.Path(sys.argv[1])
+          target = sys.argv[2]
+          stage_dir = pathlib.Path(sys.argv[3])
+          ruff_bin = pathlib.Path(sys.argv[4])
+
+          marker = f"/{target}/debug/"
+          tests = {}
+          build_ws_dir = None
+          build_target_dir = None
+
+          for raw_line in build_json.read_text(encoding="utf-8").splitlines():
+              line = raw_line.strip()
+              if not line.startswith("{"):
+                  continue
+              msg = json.loads(line)
+              if msg.get("reason") != "compiler-artifact":
+                  continue
+              manifest_path = msg.get("manifest_path", "")
+              if manifest_path.endswith("/crates/cc-cli/Cargo.toml"):
+                  build_ws_dir = manifest_path[: -len("/crates/cc-cli/Cargo.toml")]
+              profile = msg.get("profile") or {}
+              exe = msg.get("executable")
+              if not profile.get("test") or not exe:
+                  continue
+              if marker not in exe:
+                  raise SystemExit(f"Unexpected test executable path (missing {marker}): {exe}")
+              prefix, rel_after_debug = exe.split(marker, 1)
+              if build_target_dir is None:
+                  build_target_dir = prefix
+              elif build_target_dir != prefix:
+                  raise SystemExit(f"Inconsistent target dir prefixes: {build_target_dir} vs {prefix}")
+              tgt = msg.get("target") or {}
+              label = f"{tgt.get('name', 'unknown')}"
+              rel_from_target = f"{target}/debug/{rel_after_debug}"
+              tests[rel_from_target] = label
+
+          if len(tests) < 10:
+              raise SystemExit(f"Expected >= 10 compiled test executables, found {len(tests)}: {tests}")
+          if not build_ws_dir or not build_target_dir:
+              raise SystemExit(f"Could not determine build_ws_dir={build_ws_dir!r} or build_target_dir={build_target_dir!r}")
+
+          safe_abs_re = re.compile(r"^/[A-Za-z0-9._/-]+$")
+          for name, val in [("build_ws_dir", build_ws_dir), ("build_target_dir", build_target_dir)]:
+              if not safe_abs_re.match(val) or ".." in pathlib.PurePosixPath(val).parts:
+                  raise SystemExit(f"Unsafe {name}: {val!r}")
+
+          host_target = pathlib.Path("target")
+          host_debug_bin = host_target / target / "debug" / "code-companion"
+          if not host_debug_bin.is_file():
+              raise SystemExit(f"Missing debug binary for integration tests: {host_debug_bin}")
+
+          # Verify static linking on debug CLI binary and first test binary.
+          first_rel = sorted(tests.keys())[0]
+          for check_path in [host_debug_bin, host_target / first_rel]:
+              info = subprocess.check_output(["file", str(check_path)], text=True).strip()
+              print(f"Check static: {info}")
+              if "statically linked" not in info and "static-pie linked" not in info:
+                  raise SystemExit(f"Expected statically linked musl binary: {info}")
+
+          def copy_exe(rel_path: str) -> None:
+              src = host_target / rel_path
+              if not src.is_file():
+                  raise SystemExit(f"Missing compiled binary on host: {src}")
+              dst = stage_dir / "target" / rel_path
+              dst.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(src, dst)
+
+          copy_exe(f"{target}/debug/code-companion")
+          manifest_lines = []
+          for rel_path in sorted(tests.keys()):
+              copy_exe(rel_path)
+              manifest_lines.append(f"{tests[rel_path]}\t{build_target_dir}/{rel_path}")
+
+          (stage_dir / "build-ws-dir.txt").write_text(build_ws_dir + "\n", encoding="utf-8")
+          (stage_dir / "build-target-dir.txt").write_text(build_target_dir + "\n", encoding="utf-8")
+          (stage_dir / "bin-manifest.txt").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
+          shutil.copy2(ruff_bin, stage_dir / "ruff")
+          print(f"Staged {len(manifest_lines)} test binaries (ws={build_ws_dir}, target={build_target_dir})")
+          PY
+
+          tar -C "$STAGE_DIR" -czf "${RUNNER_TEMP}/musl-tests.tar.gz" .
+          ls -lh "${RUNNER_TEMP}/musl-bin/code-companion" "${RUNNER_TEMP}/musl-tests.tar.gz"
+
+      - name: Upload static musl release binary
         uses: actions/upload-artifact@v4
         with:
           name: code-companion-linux-musl-x86_64
@@ -407,8 +808,16 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      - name: Upload static musl test suite
+        uses: actions/upload-artifact@v4
+        with:
+          name: musl-tests-x86_64
+          path: ${{ runner.temp }}/musl-tests.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
   test-linux-distros:
-    name: Linux Distro Smoke (${{ matrix.distro }})
+    name: Linux Distro Full Suite & E2E (${{ matrix.distro }})
     needs: build-musl
     runs-on: ubuntu-latest
     strategy:
@@ -426,28 +835,92 @@ jobs:
           - distro: alpine
             image: alpine:latest
     steps:
-      - name: Download static musl binary
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Rust workspace directory
+        id: ws
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f Cargo.toml ]]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [[ -f code-companion-rs/Cargo.toml ]]; then
+            echo "dir=code-companion-rs" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not locate Cargo.toml at '.' or 'code-companion-rs/'."
+            exit 1
+          fi
+
+      - name: Download static musl release binary
         uses: actions/download-artifact@v4
         with:
           name: code-companion-linux-musl-x86_64
           path: ${{ runner.temp }}/musl-bin
 
-      - name: Run smoke checks in distro container
+      - name: Download static musl test suite
+        uses: actions/download-artifact@v4
+        with:
+          name: musl-tests-x86_64
+          path: ${{ runner.temp }}/musl-tests-dl
+
+      - name: Run full test suite & E2E inside bwrap-enabled distro container
         shell: bash
         env:
           DISTRO: ${{ matrix.distro }}
           IMAGE: ${{ matrix.image }}
+          WS_DIR: ${{ steps.ws.outputs.dir }}
           BIN_DIR: ${{ runner.temp }}/musl-bin
+          TESTS_DL: ${{ runner.temp }}/musl-tests-dl
+          TESTS_DIR: ${{ runner.temp }}/musl-tests
           SMOKE_DIR: ${{ runner.temp }}/smoke
         run: |
           set -euo pipefail
           chmod +x "${BIN_DIR}/code-companion"
-          rm -rf "$SMOKE_DIR"
-          mkdir -p "$SMOKE_DIR"
+          rm -rf "$TESTS_DIR" "$SMOKE_DIR"
+          mkdir -p "$TESTS_DIR" "$SMOKE_DIR"
+          tar -xzf "${TESTS_DL}/musl-tests.tar.gz" -C "$TESTS_DIR"
+          chmod +x "${TESTS_DIR}/ruff"
+
+          BUILD_WS_DIR="$(tr -d '[:space:]' < "${TESTS_DIR}/build-ws-dir.txt")"
+          BUILD_TARGET_DIR="$(tr -d '[:space:]' < "${TESTS_DIR}/build-target-dir.txt")"
+          for p in "$BUILD_WS_DIR" "$BUILD_TARGET_DIR"; do
+            if [[ ! "$p" =~ ^/[A-Za-z0-9._/-]+$ || "$p" == *".."* ]]; then
+              echo "::error::Invalid container mount path: ${p}"
+              exit 1
+            fi
+          done
+
+          WS_ABS="$(cd "$WS_DIR" && pwd)"
+          if [[ "$BUILD_TARGET_DIR" == "${BUILD_WS_DIR}/target" ]]; then
+            mkdir -p "${WS_ABS}/target"
+          fi
+
+          # Ensure Ubuntu 24.04 host kernel allows unprivileged userns before running container.
+          if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+            if [[ "$cur" == "1" ]]; then
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            fi
+          fi
+          if [[ -r /proc/sys/kernel/unprivileged_userns_clone ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/kernel/unprivileged_userns_clone)"
+            if [[ "$cur" == "0" ]]; then
+              sudo sysctl -w kernel.unprivileged_userns_clone=1
+            fi
+          fi
+          if [[ -r /proc/sys/user/max_user_namespaces ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/user/max_user_namespaces)"
+            if [[ "$cur" =~ ^-?[0-9]+$ && "$cur" -le 0 ]]; then
+              sudo sysctl -w user.max_user_namespaces=15000
+            fi
+          fi
+
           # Run via POSIX sh so Alpine (BusyBox ash without bash) runs unmodified.
-          cat > "${SMOKE_DIR}/smoke.sh" <<'SH'
+          cat > "${SMOKE_DIR}/run-distro.sh" <<'SH'
           set -eu
           DISTRO="$1"
+          BUILD_WS_DIR="$2"
           CC_BIN="/opt/cc/code-companion"
 
           if [ -r /etc/os-release ]; then
@@ -461,16 +934,226 @@ jobs:
             debian)
               export DEBIAN_FRONTEND=noninteractive
               apt-get update -qq
-              apt-get install -y -qq --no-install-recommends bubblewrap ca-certificates git python3 python3-pytest >/dev/null
+              apt-get install -y -qq --no-install-recommends \
+                bubblewrap ca-certificates git python3 python3-pytest \
+                chromium cargo rustc gcc libc6-dev npm golang >/dev/null
               ;;
             fedora)
-              dnf install -y -q bubblewrap ca-certificates git python3 python3-pytest
+              dnf install -y -q \
+                bubblewrap ca-certificates git python3 python3-pytest \
+                chromium cargo rust gcc npm golang
               ;;
             arch)
-              pacman -Syu --noconfirm --needed bubblewrap ca-certificates git python python-pytest
+              pacman -Syu --noconfirm --needed \
+                bubblewrap ca-certificates git python python-pytest \
+                chromium rust gcc npm go
               ;;
             opensuse)
-              zypper --non-interactive install -y bubblewrap ca-certificates git python3 python3-pytest
+              zypper --non-interactive install -y \
+                bubblewrap ca-certificates git python3 python3-pytest \
+                chromium cargo rust gcc npm go
+              ;;
+            alpine)
+              apk add --no-cache \
+                bubblewrap ca-certificates git python3 py3-pytest \
+                chromium cargo rust gcc musl-dev npm go
+              ;;
+            *)
+              echo "Unsupported distro key: ${DISTRO}" >&2
+              exit 1
+              ;;
+          esac
+
+          export HOME="/tmp/cc-home"
+          mkdir -p "$HOME"
+
+          bwrap --version
+          git --version
+          python3 --version
+          pytest --version
+          ruff --version
+          CHROME_BIN=""
+          for name in chromium chromium-browser google-chrome google-chrome-stable brave-browser brave microsoft-edge msedge; do
+            if found="$(command -v "$name" 2>/dev/null)"; then
+              CHROME_BIN="$found"
+              break
+            fi
+          done
+          if [ -z "$CHROME_BIN" ]; then
+            echo "ERROR: No Chromium-based browser found in ${DISTRO}" >&2
+            exit 1
+          fi
+          echo "Chromium browser: ${CHROME_BIN}"
+          "$CHROME_BIN" --version
+          cargo --version
+          rustc --version
+          npm --version
+          go version
+          if [ "$DISTRO" = "opensuse" ]; then
+            echo "=== openSUSE Go layout ==="
+            readlink -f "$(command -v go)"
+            go env GOROOT GOTOOLDIR
+            GO_TOOL_DIR="$(go env GOTOOLDIR)"
+            ls -la "$GO_TOOL_DIR"
+            if [ ! -x "${GO_TOOL_DIR}/vet" ]; then
+              rpm -qa 'go*'
+              echo "NOTE: vet binary missing from GOTOOLDIR=${GO_TOOL_DIR}"
+            fi
+          fi
+
+          if [ "$DISTRO" = "alpine" ] && command -v ldd >/dev/null 2>&1; then
+            echo "=== ldd check (static musl expected) ==="
+            if ldd "$CC_BIN" > /tmp/ldd.out 2>&1; then
+              :
+            fi
+            cat /tmp/ldd.out
+            python3 - /tmp/ldd.out <<'PY'
+          import re
+          import sys
+
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          low = text.lower()
+          if any(tok in low for tok in ("statically linked", "static-pie", "not a dynamic executable", "not a valid dynamic program")):
+              print("Alpine ldd check: confirmed static binary")
+          else:
+              lines = [l.strip() for l in text.splitlines() if l.strip()]
+              # static-pie musl binaries report only the self-relocating musl loader line and no "=>" NEEDED libs.
+              self_loader = re.compile(r"^/lib/ld-musl-x86_64\.so\.1(?:\s+\(0x[0-9a-fA-F]+\))?$")
+              if not lines or any("=>" in l or not self_loader.match(l) for l in lines):
+                  raise SystemExit(f"Expected static musl binary on Alpine, got unexpected ldd output:\n{text}")
+              print("Alpine ldd check: confirmed static-pie musl (only self-relocating ld-musl-x86_64.so.1)")
+          PY
+          fi
+
+          TRUE_BIN="$(command -v true)"
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net -- "$TRUE_BIN"
+          echo "bwrap container probe: OK (${DISTRO})"
+
+          export HOME="/tmp/cc-home"
+          REPO="/tmp/cc-repo"
+          rm -rf "$HOME" "$REPO"
+          mkdir -p "$HOME" "$REPO"
+          git config --global safe.directory "$BUILD_WS_DIR"
+          git -C "$REPO" init -q
+          git -C "$REPO" config user.name "CI Smoke"
+          git -C "$REPO" config user.email "ci-smoke@example.invalid"
+          printf 'def test_add():\n    assert 1 + 1 == 2\n' > "$REPO/test_ok.py"
+          git -C "$REPO" add test_ok.py
+          git -C "$REPO" commit -qm "init"
+
+          echo "=== doctor ==="
+          "$CC_BIN" doctor --root "$REPO" > /tmp/doctor.out
+          cat /tmp/doctor.out
+          grep -q "clean-room bwrap available" /tmp/doctor.out
+
+          echo "=== Full compiled musl workspace test suite (${DISTRO}) ==="
+          LOG_FILE="/tmp/musl-suite.out"
+          : > "$LOG_FILE"
+          binaries=0
+          binary_failure=0
+          while IFS="$(printf '\t')" read -r label exe_path; do
+            if [ -z "$exe_path" ]; then
+              echo "FAIL: empty test binary path in manifest: ${label}" >&2
+              exit 1
+            fi
+            binaries=$((binaries + 1))
+            echo "--- Running ${label} (${exe_path}) ---"
+            if ! "$exe_path" > /tmp/one-suite.out 2>&1; then
+              echo "FAIL: test binary ${label} failed in ${DISTRO}" >&2
+              binary_failure=1
+            fi
+            cat /tmp/one-suite.out
+            cat /tmp/one-suite.out >> "$LOG_FILE"
+          done < /opt/cc/bin-manifest.txt
+
+          python3 - "$LOG_FILE" "$DISTRO" "$binaries" "$binary_failure" <<'PY'
+          import re
+          import sys
+
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          distro = sys.argv[2]
+          expected_binaries, binary_failure = map(int, sys.argv[3:])
+          matches = re.findall(
+              r"test result:\s+(\w+)\.\s+(\d+)\s+passed;\s+(\d+)\s+failed;\s+(\d+)\s+ignored;\s+\d+\s+measured;\s+(\d+)\s+filtered out",
+              text,
+          )
+          if not matches:
+              raise SystemExit(f"No cargo test result lines found in {distro}")
+          passed = sum(int(m[1]) for m in matches)
+          failed = sum(int(m[2]) for m in matches)
+          ignored = sum(int(m[3]) for m in matches)
+          filtered = sum(int(m[4]) for m in matches)
+          print(f"SUMMARY ({distro}): {len(matches)}/{expected_binaries} binaries reported, "
+                f"{passed} passed, {failed} failed, {ignored} ignored, {filtered} filtered out")
+          if binary_failure or len(matches) != expected_binaries or passed <= 0 or failed or ignored or filtered:
+              raise SystemExit(f"Full test suite failed or was incomplete in {distro}")
+          PY
+
+          echo "=== E2E smoke test (${DISTRO}) ==="
+          python3 "${BUILD_WS_DIR}/scripts/e2e_smoke.py" --bin "$CC_BIN"
+
+          echo "OK distro full suite & E2E: ${DISTRO}"
+          SH
+
+          # Minimal capability/security-opt set required for nested bwrap inside Docker
+          # (avoids --privileged while permitting mount/user/pid namespaces and unmasked /proc).
+          docker run --rm \
+            --cap-add=SYS_ADMIN \
+            --security-opt seccomp=unconfined \
+            --security-opt apparmor=unconfined \
+            --security-opt systempaths=unconfined \
+            -e CI=true \
+            -e HOME=/tmp/cc-home \
+            -v "${WS_ABS}:${BUILD_WS_DIR}:ro" \
+            -v "${TESTS_DIR}/target:${BUILD_TARGET_DIR}:ro" \
+            -v "${TESTS_DIR}/bin-manifest.txt:/opt/cc/bin-manifest.txt:ro" \
+            -v "${TESTS_DIR}/ruff:/usr/local/bin/ruff:ro" \
+            -v "${BIN_DIR}/code-companion:/opt/cc/code-companion:ro" \
+            -v "${SMOKE_DIR}/run-distro.sh:/work/run-distro.sh:ro" \
+            "$IMAGE" \
+            sh /work/run-distro.sh "$DISTRO" "$BUILD_WS_DIR"
+
+  test-linux-restricted-container:
+    name: Restricted Container Fail-Closed (${{ matrix.distro }})
+    needs: build-musl
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian
+            image: debian:bookworm
+          - distro: alpine
+            image: alpine:latest
+    steps:
+      - name: Download static musl release binary
+        uses: actions/download-artifact@v4
+        with:
+          name: code-companion-linux-musl-x86_64
+          path: ${{ runner.temp }}/musl-bin
+
+      - name: Verify fail-closed behavior in unprivileged restricted container
+        shell: bash
+        env:
+          DISTRO: ${{ matrix.distro }}
+          IMAGE: ${{ matrix.image }}
+          BIN_DIR: ${{ runner.temp }}/musl-bin
+          SMOKE_DIR: ${{ runner.temp }}/restricted-smoke
+        run: |
+          set -euo pipefail
+          chmod +x "${BIN_DIR}/code-companion"
+          rm -rf "$SMOKE_DIR"
+          mkdir -p "$SMOKE_DIR"
+          cat > "${SMOKE_DIR}/run-restricted.sh" <<'SH'
+          set -eu
+          DISTRO="$1"
+          CC_BIN="/opt/cc/code-companion"
+
+          case "$DISTRO" in
+            debian)
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends bubblewrap ca-certificates git python3 python3-pytest >/dev/null
               ;;
             alpine)
               apk add --no-cache bubblewrap ca-certificates git python3 py3-pytest
@@ -482,71 +1165,121 @@ jobs:
           esac
 
           bwrap --version
-          git --version
-          python3 --version
-          pytest --version
-
-          if [ "$DISTRO" = "alpine" ] && command -v ldd >/dev/null 2>&1; then
-            echo "=== ldd check (static musl expected) ==="
-            ldd "$CC_BIN" 2>&1 || true
+          TRUE_BIN="$(command -v true)"
+          if bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net -- "$TRUE_BIN" 2>/tmp/bwrap-probe.err; then
+            echo "ERROR: Expected restricted container to block bwrap userns, but probe succeeded!" >&2
+            exit 1
           fi
+          echo "Confirmed restricted container blocks bwrap:"
+          cat /tmp/bwrap-probe.err
 
           export HOME="/tmp/cc-home"
           REPO="/tmp/cc-repo"
           rm -rf "$HOME" "$REPO"
           mkdir -p "$HOME" "$REPO"
           git -C "$REPO" init -q
-          git -C "$REPO" config user.name "CI Smoke"
-          git -C "$REPO" config user.email "ci-smoke@example.invalid"
-          printf 'def test_add():\n    assert 1 + 1 == 2\n' > "$REPO/test_ok.py"
+          git -C "$REPO" config user.name "CI Restricted"
+          git -C "$REPO" config user.email "ci-restricted@example.invalid"
+          printf 'def test_ok():\n    assert 1 + 1 == 2\n' > "$REPO/test_ok.py"
           git -C "$REPO" add test_ok.py
           git -C "$REPO" commit -qm "init"
 
-          echo "=== --version ==="
-          "$CC_BIN" --version
-
-          echo "=== doctor ==="
-          "$CC_BIN" doctor --root "$REPO" | tee /tmp/doctor.out
-
-          echo "=== stats ==="
-          "$CC_BIN" stats --root "$REPO" --format json | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d, dict) and 'ledger' in d, d"
-
-          echo "=== handoff ==="
-          "$CC_BIN" handoff --root "$REPO" | grep -q "code-companion:handoff:start"
-
-          echo "=== verify (--run-tests-mode never) ==="
-          "$CC_BIN" verify --root "$REPO" --run-tests-mode never --format json > /tmp/verify-never.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/verify-never.json')); assert d.get('passed') is True, d"
-
-          echo "=== hook scan ==="
-          "$CC_BIN" hook scan --root "$REPO" | tee /tmp/scan.out
-          grep -q "Scanned" /tmp/scan.out
-
-          echo "=== service print ==="
-          "$CC_BIN" service print --os linux --root "$REPO" | tee /tmp/service.out >/dev/null
-          grep -q "ExecStart=" /tmp/service.out
-
-          echo "=== clean-room sandbox check ==="
+          "$CC_BIN" doctor --root "$REPO" > /tmp/doctor.out
+          cat /tmp/doctor.out
+          grep -q "clean-room unavailable" /tmp/doctor.out
           if grep -q "clean-room bwrap available" /tmp/doctor.out; then
-            echo "PASS: unprivileged bwrap clean-room is available in ${DISTRO}"
-            "$CC_BIN" verify --root "$REPO" --run-tests-mode always --format json > /tmp/verify-always.json
-            python3 -c "import json; d=json.load(open('/tmp/verify-always.json')); assert d.get('passed') is True, d"
-            echo "PASS: clean-room pytest verification passed in ${DISTRO}"
-          elif grep -q "clean-room unavailable" /tmp/doctor.out; then
-            TRUE_BIN="$(command -v true)"
-            bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net -- "$TRUE_BIN" 2>/tmp/bwrap-probe.err || true
-            PROBE_MSG="$(tr '\n' ' ' < /tmp/bwrap-probe.err 2>/dev/null || true)"
-            echo "::notice title=bwrap restricted (${DISTRO})::Unprivileged container blocked bwrap user namespaces (doctor honestly reported clean-room unavailable). Probe: ${PROBE_MSG:-see doctor output}"
-          else
-            echo "Unexpected doctor output: missing clean-room status line" >&2
+            echo "ERROR: doctor falsely reported clean-room available in restricted container" >&2
             exit 1
           fi
 
-          echo "OK distro smoke: ${DISTRO}"
+          VERIFY_RC=0
+          "$CC_BIN" verify --root "$REPO" --run-tests-mode always --format json > /tmp/verify.json || VERIFY_RC=$?
+          if [ "$VERIFY_RC" -eq 0 ]; then
+            cat /tmp/verify.json >&2
+            echo "ERROR: verify --run-tests-mode always must exit non-zero in restricted container" >&2
+            exit 1
+          fi
+          python3 -c "import json; d=json.load(open('/tmp/verify.json')); assert d.get('passed') is False, d; print('verify fail-closed OK (exit', $VERIFY_RC, ')')"
+
+          python3 - "$CC_BIN" "$REPO" "$HOME" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          cc_bin, repo, home = sys.argv[1], sys.argv[2], sys.argv[3]
+          env = os.environ.copy()
+          env["CODE_COMPANION_CONFIG_DIR"] = os.path.join(home, "cc-config")
+          proc = subprocess.Popen(
+              [cc_bin, "serve", "--transport", "stdio", "--root", repo, "--profile", "edit-test"],
+              stdin=subprocess.PIPE,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+              text=True,
+              env=env,
+          )
+          assert proc.stdin is not None and proc.stdout is not None
+          try:
+              def send(obj):
+                  proc.stdin.write(json.dumps(obj) + "\n")
+                  proc.stdin.flush()
+
+              def recv_id(target_id):
+                  while True:
+                      line = proc.stdout.readline()
+                      if not line:
+                          err = proc.stderr.read() if proc.stderr else ""
+                          raise SystemExit(f"MCP server closed before id={target_id}: {err}")
+                      line = line.strip()
+                      if not line.startswith("{"):
+                          continue
+                      msg = json.loads(line)
+                      if msg.get("id") == target_id:
+                          return msg
+
+              send({
+                  "jsonrpc": "2.0",
+                  "id": 1,
+                  "method": "initialize",
+                  "params": {
+                      "protocolVersion": "2024-11-05",
+                      "capabilities": {},
+                      "clientInfo": {"name": "ci-restricted", "version": "0.1.0"},
+                  },
+              })
+              init_resp = recv_id(1)
+              assert "result" in init_resp, init_resp
+              send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+              send({
+                  "jsonrpc": "2.0",
+                  "id": 2,
+                  "method": "tools/call",
+                  "params": {
+                      "name": "run_command",
+                      "arguments": {"command": "echo should_fail_unsandboxed"},
+                  },
+              })
+              call_resp = recv_id(2)
+              result = call_resp.get("result") or {}
+              is_err = result.get("isError") is True
+              text = " ".join(c.get("text", "") for c in result.get("content", []))
+              print("run_command restricted response:", json.dumps({"isError": is_err, "text": text[:300]}))
+              assert is_err, f"Expected fail-closed isError=true, got: {call_resp}"
+              assert "Exit Code: 0" not in text, f"Command unexpectedly ran: {text}"
+              low = text.lower()
+              assert ("clean-room" in low or "sandbox" in low or "bwrap" in low), f"Missing sandbox block reason: {text}"
+          finally:
+              proc.terminate()
+              proc.wait(timeout=10)
+          print("MCP run_command fail-closed OK")
+          PY
+
+          echo "OK restricted container fail-closed: ${DISTRO}"
           SH
-          # Run unprivileged (no --privileged) to report realistic container seccomp/userns behavior.
+
+          # Default Docker security profile (NO --privileged, NO --cap-add, NO seccomp/apparmor unconfined).
           docker run --rm \
-            -v "${BIN_DIR}:/opt/cc:ro" \
-            -v "${SMOKE_DIR}:/work:ro" \
+            -v "${BIN_DIR}/code-companion:/opt/cc/code-companion:ro" \
+            -v "${SMOKE_DIR}/run-restricted.sh:/work/run-restricted.sh:ro" \
             "$IMAGE" \
-            sh /work/smoke.sh "$DISTRO"
+            sh /work/run-restricted.sh "$DISTRO"

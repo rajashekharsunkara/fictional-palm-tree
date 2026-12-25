@@ -1683,6 +1683,31 @@ impl CodeCompanionServer {
             }
         };
 
+        #[cfg(target_os = "macos")]
+        let git_snapshot = if self.state.unsafe_no_sandbox {
+            None
+        } else {
+            let roots: Vec<&Path> = std::iter::once(root.as_path())
+                .chain(policy.allowed_roots.iter().map(PathBuf::as_path))
+                .collect();
+            let home = cc_core::home_dir();
+            let xdg_config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+            match cc_core::git_snapshot::GitConfigSnapshot::for_command(
+                &argv,
+                &cwd,
+                &roots,
+                home.as_deref(),
+                xdg_config.as_deref(),
+            ) {
+                Ok(snapshot) => snapshot,
+                Err(reason) => {
+                    return ToolExecutionOutput::blocked_text(format!(
+                        "Security Block: macOS Git config snapshot refused: {reason}."
+                    ));
+                }
+            }
+        };
+
         let hardened_argv = harden_git_argv(&argv);
         let exec_args: Vec<String> = hardened_argv.iter().skip(1).cloned().collect();
 
@@ -1716,6 +1741,10 @@ impl CodeCompanionServer {
                 }
             }
             cc_core::cleanroom::push_binary_ro_roots(&mut extra_ro_roots, &trusted_bin);
+            #[cfg(target_os = "macos")]
+            if let Some(snapshot) = &git_snapshot {
+                extra_ro_roots.push(snapshot.path().to_path_buf());
+            }
 
             match CleanRoomSession::prepare(CleanRoomOptions {
                 workspace_root: root.clone(),
@@ -1751,6 +1780,19 @@ impl CodeCompanionServer {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
+
+        #[cfg(target_os = "macos")]
+        if let Some(snapshot) = &git_snapshot {
+            cmd.envs(snapshot.environment());
+            for key in [
+                "GIT_AUTHOR_NAME",
+                "GIT_AUTHOR_EMAIL",
+                "GIT_COMMITTER_NAME",
+                "GIT_COMMITTER_EMAIL",
+            ] {
+                cmd.env_remove(key);
+            }
+        }
 
         #[cfg(unix)]
         {

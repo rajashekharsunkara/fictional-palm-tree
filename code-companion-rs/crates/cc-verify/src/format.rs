@@ -213,17 +213,7 @@ pub fn format_markdown(report: &VerificationReport) -> String {
     if !tamper.is_empty() {
         out.push_str("\n### Tamper Alerts (`fake_green`)\n\n");
         for f in tamper {
-            let loc = match (&f.file, f.line) {
-                (Some(file), Some(line)) => format!("`{file}:{line}`"),
-                (Some(file), None) => format!("`{file}`"),
-                _ => "repo".to_string(),
-            };
-            out.push_str(&format!(
-                "- **{}** `{}` ({loc}): {}\n",
-                sev_label(f.severity),
-                f.rule,
-                f.message
-            ));
+            render_markdown_finding(&mut out, f, false);
         }
     }
 
@@ -251,11 +241,15 @@ pub fn format_markdown(report: &VerificationReport) -> String {
                 .exit_code
                 .map(|c| c.to_string())
                 .unwrap_or_else(|| "n/a".to_string());
+            let summary_cell = if r.passed {
+                escape_md_cell(&r.summary)
+            } else {
+                escape_md_cell(&truncate_single_line(&r.summary, 220))
+            };
             out.push_str(&format!(
-                "| `{} {}` | {res} | `{code}` | {} |\n",
+                "| `{} {}` | {res} | `{code}` | {summary_cell} |\n",
                 r.tool,
                 r.args.join(" "),
-                escape_md_cell(&r.summary)
             ));
         }
     }
@@ -271,17 +265,7 @@ pub fn format_markdown(report: &VerificationReport) -> String {
         out.push_str("<details>\n<summary>Show ");
         out.push_str(&format!("{} finding(s)</summary>\n\n", other_findings.len()));
         for f in other_findings {
-            let loc = match (&f.file, f.line) {
-                (Some(file), Some(line)) => format!("`{file}:{line}`"),
-                (Some(file), None) => format!("`{file}`"),
-                _ => "repo".to_string(),
-            };
-            out.push_str(&format!(
-                "- **[{}]** `{}` ({loc}): {}\n",
-                sev_label(f.severity),
-                f.rule,
-                f.message
-            ));
+            render_markdown_finding(&mut out, f, true);
         }
         out.push_str("\n</details>\n");
     }
@@ -344,6 +328,66 @@ fn sev_label(sev: Severity) -> &'static str {
         Severity::Warning => "WARN",
         Severity::Critical => "CRITICAL",
     }
+}
+
+fn render_markdown_finding(out: &mut String, f: &crate::checks::Finding, bracket_sev: bool) {
+    let loc = match (&f.file, f.line) {
+        (Some(file), Some(line)) => format!("`{file}:{line}`"),
+        (Some(file), None) => format!("`{file}`"),
+        _ => "repo".to_string(),
+    };
+    let msg = truncate_single_line(&f.message, 340);
+    if bracket_sev {
+        out.push_str(&format!(
+            "- **[{}]** `{}` ({loc}): {msg}\n",
+            sev_label(f.severity),
+            f.rule,
+        ));
+    } else {
+        out.push_str(&format!(
+            "- **{}** `{}` ({loc}): {msg}\n",
+            sev_label(f.severity),
+            f.rule,
+        ));
+    }
+
+    if let Some(raw_snippet) = f.snippet.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let should_expand = raw_snippet.chars().count() > 220
+            || raw_snippet.contains('\n')
+            || (matches!(
+                f.rule.as_str(),
+                "test_failure" | "original_tests_failed" | "rerun_failed"
+            ) && msg.contains("..."));
+        if should_expand {
+            let excerpt = truncate_multiline(raw_snippet, 800).replace("```", "`` `");
+            out.push_str("  <details><summary>Output excerpt</summary>\n\n  ```text\n");
+            for line in excerpt.lines() {
+                out.push_str("  ");
+                out.push_str(line);
+                out.push('\n');
+            }
+            out.push_str("  ```\n\n  </details>\n");
+        }
+    }
+}
+
+fn truncate_single_line(s: &str, max_chars: usize) -> String {
+    let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() <= max_chars {
+        return collapsed;
+    }
+    let keep = max_chars.saturating_sub(3);
+    let prefix: String = collapsed.chars().take(keep).collect();
+    format!("{}...", prefix.trim_end())
+}
+
+fn truncate_multiline(s: &str, max_chars: usize) -> String {
+    let trimmed = s.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let prefix: String = trimmed.chars().take(max_chars).collect();
+    format!("{}\n... (truncated)", prefix.trim_end())
 }
 
 fn escape_md_cell(s: &str) -> String {
@@ -434,5 +478,58 @@ diff --git a/tests/test_a.py b/tests/test_a.py
         let txt_ran = format_report(&report_ran, ReportFormat::Text);
         assert!(txt_ran.contains("Deep clean-room check RAN"));
         assert!(txt_ran.contains("Secret Leak Tripwire Alerts:"));
+    }
+
+    #[test]
+    fn formats_large_test_failure_blobs_into_concise_bullets_and_collapsible_excerpts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = VerifyOptions::new();
+        opts.diff_override = Some(parse_unified_diff(""));
+        let mut report = VerifierEngine::new().run(dir.path(), &opts).unwrap();
+
+        let huge_blob = format!(
+            "scoped auto mode failed: [CheckResult {{ {} }}]",
+            "CheckResult { id: FakeGreen, status: Fail }, ".repeat(40)
+        );
+        report.checks[0].findings.push(crate::checks::Finding {
+            check: crate::checks::CheckId::FakeGreen,
+            severity: Severity::Critical,
+            rule: "original_tests_failed".to_string(),
+            message: format!(
+                "Original baseline test `test_demo` (tests/demo.rs:42) failed against the new code: {huge_blob}"
+            ),
+            file: Some("tests/demo.rs".to_string()),
+            line: Some(42),
+            snippet: Some(huge_blob.clone()),
+        });
+        report.reruns.push(crate::checks::RerunResult {
+            tool: "cargo".to_string(),
+            args: vec!["test".to_string()],
+            exit_code: Some(101),
+            passed: false,
+            summary: format!("217 passed, 1 failed, 0 ignored. 1 failure(s): `test_demo`: {huge_blob}"),
+        });
+
+        let md = format_report(&report, ReportFormat::Markdown);
+        let bullet = md
+            .lines()
+            .find(|l| l.starts_with("- **CRITICAL** `original_tests_failed`"))
+            .expect("expected original_tests_failed bullet");
+        assert!(
+            bullet.chars().count() <= 420,
+            "bullet should stay concise, got {} chars: {bullet}",
+            bullet.chars().count()
+        );
+        assert!(md.contains("<details><summary>Output excerpt</summary>"));
+        assert!(md.contains("```text"));
+        let rerun_row = md
+            .lines()
+            .find(|l| l.starts_with("| `cargo test` | FAIL |"))
+            .expect("expected cargo rerun row");
+        assert!(
+            rerun_row.chars().count() <= 300,
+            "rerun table row should stay concise, got {} chars: {rerun_row}",
+            rerun_row.chars().count()
+        );
     }
 }

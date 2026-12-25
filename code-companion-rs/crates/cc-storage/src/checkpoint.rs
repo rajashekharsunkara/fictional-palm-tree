@@ -465,16 +465,19 @@ impl CheckpointManager {
         index_file: &Path,
         paths: &[String],
     ) -> Result<(), StorageError> {
+        let git_dir = cc_core::strip_windows_verbatim_prefix(&self.git_dir);
+        let work_tree = cc_core::strip_windows_verbatim_prefix(&self.workspace_root);
+        let index_arg = cc_core::strip_windows_verbatim_prefix(index_file);
         let mut cmd = self.trusted_git_command()?;
         cmd.arg("--git-dir")
-            .arg(&self.git_dir)
+            .arg(&git_dir)
             .arg("--work-tree")
-            .arg(&self.workspace_root)
+            .arg(&work_tree)
             .args(["checkout-index", "-f", "-z", "--stdin"])
-            .current_dir(&self.workspace_root)
-            .env("GIT_INDEX_FILE", index_file)
-            .env("GIT_DIR", &self.git_dir)
-            .env("GIT_WORK_TREE", &self.workspace_root)
+            .current_dir(&work_tree)
+            .env("GIT_INDEX_FILE", &index_arg)
+            .env("GIT_DIR", &git_dir)
+            .env("GIT_WORK_TREE", &work_tree)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -559,9 +562,10 @@ impl CheckpointManager {
 
     fn ensure_repo(&self) -> Result<(), StorageError> {
         ensure_state_dir(&self.workspace_root)?;
+        let git_dir = cc_core::strip_windows_verbatim_prefix(&self.git_dir);
         if !self.repo_exists() {
             let mut cmd = self.trusted_git_command()?;
-            cmd.arg("init").arg("--bare").arg(&self.git_dir);
+            cmd.arg("init").arg("--bare").arg(&git_dir);
             let output = cmd.output()?;
             if !output.status.success() {
                 return Err(StorageError::Git(format_git_error("init --bare", &output)));
@@ -579,7 +583,7 @@ impl CheckpointManager {
         for (key, value) in configs {
             let mut cmd = self.trusted_git_command()?;
             cmd.arg("--git-dir")
-                .arg(&self.git_dir)
+                .arg(&git_dir)
                 .args(["config", "--local", key, value]);
             let output = cmd.output()?;
             if !output.status.success() {
@@ -723,16 +727,19 @@ impl CheckpointManager {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
+        let git_dir = cc_core::strip_windows_verbatim_prefix(&self.git_dir);
+        let work_tree = cc_core::strip_windows_verbatim_prefix(&self.workspace_root);
+        let index_arg = cc_core::strip_windows_verbatim_prefix(index_file);
         let mut cmd = self.trusted_git_command()?;
         cmd.arg("--git-dir")
-            .arg(&self.git_dir)
+            .arg(&git_dir)
             .arg("--work-tree")
-            .arg(&self.workspace_root)
+            .arg(&work_tree)
             .args(args)
-            .current_dir(&self.workspace_root)
-            .env("GIT_INDEX_FILE", index_file)
-            .env("GIT_DIR", &self.git_dir)
-            .env("GIT_WORK_TREE", &self.workspace_root);
+            .current_dir(&work_tree)
+            .env("GIT_INDEX_FILE", &index_arg)
+            .env("GIT_DIR", &git_dir)
+            .env("GIT_WORK_TREE", &work_tree);
         Ok(cmd.output()?)
     }
 
