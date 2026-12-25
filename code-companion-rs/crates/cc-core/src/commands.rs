@@ -45,6 +45,7 @@ const SAFE_BASELINE_ENV_VARS: &[&str] = &[
     "LOGNAME",
     "COLORTERM",
     "NO_COLOR",
+    "CI",
     "RUST_BACKTRACE",
     "VIRTUAL_ENV",
     "PYTHONDONTWRITEBYTECODE",
@@ -1890,6 +1891,8 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
     if let Some(cxx) = cxx_bin {
         env.insert("CXX".to_string(), cxx.to_string_lossy().into_owned());
     }
+    #[cfg(target_os = "macos")]
+    crate::cleanroom::add_macos_developer_env(workspace_root, &mut env);
 
     env
 }

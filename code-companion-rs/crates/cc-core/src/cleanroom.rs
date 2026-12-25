@@ -753,6 +753,69 @@ fn validated_developer_dir(selected: &Path, workspace: &Path, home: &Path) -> Op
     Some(developer)
 }
 
+#[cfg(target_os = "macos")]
+fn selected_developer_dir(workspace: &Path) -> Option<PathBuf> {
+    // The system selection is authoritative. Ignore the caller's DEVELOPER_DIR and PATH.
+    let selected = Command::new("/usr/bin/xcode-select")
+        .arg("--print-path")
+        .env_clear()
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !selected.status.success() {
+        return None;
+    }
+    let raw = std::str::from_utf8(&selected.stdout).ok()?.trim_end_matches('\n');
+    let home = fs::canonicalize(home_dir()?).ok()?;
+    validated_developer_dir(Path::new(raw), workspace, &home)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn add_macos_developer_env(workspace: &Path, env: &mut BTreeMap<String, String>) {
+    let Some(developer) = fs::canonicalize(workspace)
+        .ok()
+        .and_then(|workspace| selected_developer_dir(&workspace))
+    else {
+        return;
+    };
+    let cli_tools = developer == Path::new("/Library/Developer/CommandLineTools");
+    let (bin, sdk) = if cli_tools {
+        (developer.join("usr/bin"), developer.join("SDKs/MacOSX.sdk"))
+    } else {
+        (
+            developer.join("Toolchains/XcodeDefault.xctoolchain/usr/bin"),
+            developer.join("Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"),
+        )
+    };
+    let Ok(sdk) = fs::canonicalize(sdk) else { return };
+    let clang = bin.join("clang");
+    let clangxx = bin.join("clang++");
+    let contained_executable = |path: &Path| {
+        is_executable_file(path)
+            && fs::canonicalize(path).is_ok_and(|target| target.starts_with(&developer))
+    };
+    if !sdk.starts_with(&developer) || !contained_executable(&clang) || !contained_executable(&clangxx) {
+        return;
+    }
+
+    // Use the real compiler and SDK directly. The system compiler shim invokes
+    // xcodebuild under full Xcode, which needs unrelated app directories and writes
+    // to its host cache. Neither access is needed to build in the clean room.
+    let clang = clang.to_string_lossy().into_owned();
+    env.insert("SDKROOT".into(), sdk.to_string_lossy().into_owned());
+    env.insert("CC".into(), clang.clone());
+    env.insert("CXX".into(), clangxx.to_string_lossy().into_owned());
+    for key in ["CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER", "CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER"] {
+        env.insert(key.into(), clang.clone());
+    }
+    if let Some(path) = env.get("PATH") {
+        if let Ok(path) = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(path))) {
+            env.insert("PATH".into(), path.to_string_lossy().into_owned());
+        }
+    }
+}
+
 /// Fallible builder for a macOS Seatbelt (`sandbox-exec` SBPL `(version 1)`) profile.
 ///
 /// Important limitations:
@@ -1562,24 +1625,6 @@ mod linux {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;
-
-    fn selected_developer_dir(workspace: &Path) -> Option<PathBuf> {
-        // Rely on the system selection. A caller's DEVELOPER_DIR or PATH must not
-        // be able to grant additional filesystem access to a sandboxed process.
-        let selected = Command::new("/usr/bin/xcode-select")
-            .arg("--print-path")
-            .env_clear()
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-        if !selected.status.success() {
-            return None;
-        }
-        let raw = std::str::from_utf8(&selected.stdout).ok()?.trim_end_matches('\n');
-        let home = fs::canonicalize(home_dir()?).ok()?;
-        validated_developer_dir(Path::new(raw), workspace, &home)
-    }
 
     fn find_trusted_sandbox_exec(canon_workspace: &Path) -> io::Result<PathBuf> {
         let candidate = PathBuf::from("/usr/bin/sandbox-exec");
