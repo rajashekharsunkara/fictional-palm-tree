@@ -2,7 +2,7 @@
 """Portable end-to-end smoke test for the compiled `code-companion` binary.
 
 Exercises Linux, macOS, and Windows without silent skips:
-  1. Binary existence, executable check, and `--version`
+  1. Install the supplied build into a fresh bin directory and check `--version`
   2. `doctor` clean-room status reporting (honest per-OS expectations)
   3. MCP stdio server: handshake, `tools/list`, `write_file`, `replace_content`,
      `undo_last_edit`, secret scrubbing via `view_file`, and `run_command`
@@ -287,18 +287,32 @@ def main() -> int:
     parser.add_argument("--bin", dest="bin_path", default=None, help="Path to code-companion binary.")
     args = parser.parse_args()
 
-    bin_path = resolve_binary(args.bin_path)
+    source_bin = resolve_binary(args.bin_path)
     if not IS_WINDOWS:
-        assert_true(os.access(bin_path, os.X_OK), f"Binary is not executable: {bin_path}")
+        assert_true(os.access(source_bin, os.X_OK), f"Binary is not executable: {source_bin}")
 
-    with tempfile.TemporaryDirectory(prefix="cc_e2e_ws_") as ws_tmp, tempfile.TemporaryDirectory(
-        prefix="cc_e2e_cfg_"
-    ) as cfg_tmp:
+    with (
+        tempfile.TemporaryDirectory(prefix="cc_e2e_install_") as install_tmp,
+        tempfile.TemporaryDirectory(prefix="cc_e2e_ws_") as ws_tmp,
+        tempfile.TemporaryDirectory(prefix="cc_e2e_cfg_") as cfg_tmp,
+    ):
+        bin_dir = pathlib.Path(install_tmp).resolve() / "bin"
+        bin_dir.mkdir()
+        executable = "code-companion.exe" if IS_WINDOWS else "code-companion"
+        bin_path = bin_dir / executable
+        shutil.copy2(source_bin, bin_path)
         ws = pathlib.Path(ws_tmp).resolve()
         cfg = pathlib.Path(cfg_tmp).resolve()
         init_sample_repo(ws)
 
         env = os.environ.copy()
+        env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", os.defpath)
+        resolved = shutil.which(executable, path=env["PATH"])
+        assert_true(
+            resolved is not None and pathlib.Path(resolved).samefile(bin_path),
+            "PATH did not resolve the installed code-companion binary",
+        )
+        ok("installed the build in a fresh bin directory")
         env["CODE_COMPANION_CONFIG_DIR"] = str(cfg)
         # Ensure clean ambient env doesn't inject forced-fail flags accidentally.
         env.pop("CODE_COMPANION_TEST_FORCE_CLEANROOM_FAIL", None)
