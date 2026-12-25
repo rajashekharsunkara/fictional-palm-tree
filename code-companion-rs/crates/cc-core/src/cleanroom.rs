@@ -1138,21 +1138,22 @@ mod linux {
     }
 
     fn is_forbidden_host_secret_path(path: &Path) -> bool {
-        let Some(home) = home_dir() else {
-            return false;
-        };
-        let canon_home = fs::canonicalize(&home).unwrap_or(home);
-        for rel in [
-            ".ssh",
-            ".aws",
-            ".gnupg",
-            ".cargo/credentials",
-            ".cargo/credentials.toml",
-            ".config/code-companion",
-        ] {
-            let forbidden = canon_home.join(rel);
-            if path.starts_with(&forbidden) || forbidden.starts_with(path) {
-                return true;
+        for home in crate::commands::candidate_toolchain_homes() {
+            let canon_home = fs::canonicalize(&home).unwrap_or_else(|_| home.clone());
+            for base in [home, canon_home] {
+                for rel in [
+                    ".ssh",
+                    ".aws",
+                    ".gnupg",
+                    ".cargo/credentials",
+                    ".cargo/credentials.toml",
+                    ".config/code-companion",
+                ] {
+                    let forbidden = base.join(rel);
+                    if path.starts_with(&forbidden) || forbidden.starts_with(path) {
+                        return true;
+                    }
+                }
             }
         }
         false
@@ -1486,7 +1487,30 @@ mod linux {
                 Path::new(sys_toolchain),
             );
         }
-        if let Some(home) = home_dir() {
+        let toolchain_homes = crate::commands::candidate_toolchain_homes();
+        let canon_toolchain_homes: Vec<PathBuf> = toolchain_homes
+            .iter()
+            .map(|h| fs::canonicalize(h).unwrap_or_else(|_| h.clone()))
+            .collect();
+        for env_dir_var in ["UV_CACHE_DIR", "PLAYWRIGHT_BROWSERS_PATH"] {
+            if let Some(raw_dir) = std::env::var_os(env_dir_var).filter(|v| !v.is_empty()) {
+                let candidate = PathBuf::from(raw_dir);
+                if let Ok(canon) = fs::canonicalize(&candidate) {
+                    if canon.parent().is_some()
+                        && !toolchain_homes.contains(&canon)
+                        && !canon_toolchain_homes.contains(&canon)
+                    {
+                        push_toolchain_ro_dir(
+                            &mut mount_args,
+                            &mut seen_ro,
+                            &canon_workspace,
+                            &candidate,
+                        );
+                    }
+                }
+            }
+        }
+        for home in &toolchain_homes {
             // Keep ONLY narrow toolchain/cache subdirs (never `~/.local/share` wholesale).
             for rel in [
                 ".rustup",
@@ -2658,5 +2682,57 @@ mod tests {
             .unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{err}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nested_sandbox_home_mounts_narrow_toolchains_and_blocks_real_home_ssh() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = TempDir::new().unwrap();
+        let outer_ws = TempDir::new().unwrap();
+        let fake_real_home = TempDir::new().unwrap();
+
+        let sandbox_home = outer_ws.path().join(".code-companion").join("sandbox_home");
+        fs::create_dir_all(&sandbox_home).unwrap();
+        let local_bin = fake_real_home.path().join(".local").join("bin");
+        let uv_dir = fake_real_home.path().join(".local").join("share").join("uv");
+        let ssh_dir = fake_real_home.path().join(".ssh");
+        fs::create_dir_all(&local_bin).unwrap();
+        fs::create_dir_all(&uv_dir).unwrap();
+        fs::create_dir_all(&ssh_dir).unwrap();
+        fs::write(ssh_dir.join("id_ed25519"), "PRIVATE_KEY_DO_NOT_MOUNT").unwrap();
+
+        let _home_guard = EnvRestore::set("HOME", sandbox_home.to_str().unwrap());
+        let existing_path = std::env::var_os("PATH").unwrap_or_default();
+        let mut path_entries = vec![local_bin.clone()];
+        path_entries.extend(std::env::split_paths(&existing_path));
+        let joined = std::env::join_paths(path_entries).unwrap();
+        let _path_guard = EnvRestore::set("PATH", &joined.to_string_lossy());
+
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_rw_roots: Vec::new(),
+            extra_ro_roots: vec![ssh_dir.clone()],
+            allow_writes: false,
+            allow_network: false,
+        })
+        .expect("prepare nested clean room");
+
+        let joined_args = session.mount_args.join(" ");
+        let canon_local_bin = fs::canonicalize(&local_bin).unwrap();
+        let canon_uv = fs::canonicalize(&uv_dir).unwrap();
+        let canon_ssh = fs::canonicalize(&ssh_dir).unwrap();
+        assert!(
+            joined_args.contains(&canon_local_bin.to_string_lossy().into_owned()),
+            "expected nested .local/bin ro-bind: {joined_args}"
+        );
+        assert!(
+            joined_args.contains(&canon_uv.to_string_lossy().into_owned()),
+            "expected nested .local/share/uv ro-bind: {joined_args}"
+        );
+        assert!(
+            !joined_args.contains(&canon_ssh.to_string_lossy().into_owned()),
+            "real home .ssh must stay forbidden even when HOME is sandbox_home: {joined_args}"
+        );
     }
 }

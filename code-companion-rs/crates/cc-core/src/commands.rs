@@ -1649,6 +1649,56 @@ pub fn detect_goroot(workspace_root: &Path) -> Option<PathBuf> {
     None
 }
 
+fn strip_trailing_components(path: &Path, suffix: &[&str]) -> Option<PathBuf> {
+    let mut cur = path;
+    for expected in suffix.iter().rev() {
+        if cur.file_name().and_then(|n| n.to_str()) != Some(*expected) {
+            return None;
+        }
+        cur = cur.parent()?;
+    }
+    (cur.is_absolute() && cur.parent().is_some()).then(|| cur.to_path_buf())
+}
+
+/// Returns candidate user home directories for narrow read-only toolchain discovery and
+/// forbidden-secret enforcement (e.g., when `HOME` is redirected to `sandbox_home` inside
+/// an outer clean-room sandbox while `PATH` / `RUSTUP_HOME` / `PYTHONUSERBASE` / cache vars
+/// still reference the real user's mounted toolchain subdirectories).
+pub(crate) fn candidate_toolchain_homes() -> Vec<PathBuf> {
+    let mut homes = Vec::new();
+    let mut push_home = |cand: PathBuf| {
+        if cand.is_absolute() && cand.parent().is_some() && !homes.contains(&cand) {
+            homes.push(cand);
+        }
+    };
+
+    if let Some(h) = home_dir() {
+        push_home(h);
+    }
+    for (var, suffix) in [
+        ("RUSTUP_HOME", &[".rustup"][..]),
+        ("PYTHONUSERBASE", &[".local"][..]),
+        ("UV_CACHE_DIR", &[".cache", "uv"][..]),
+        ("PLAYWRIGHT_BROWSERS_PATH", &[".cache", "ms-playwright"][..]),
+    ] {
+        if let Some(val) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+            if let Some(parent) = strip_trailing_components(Path::new(&val), suffix) {
+                push_home(parent);
+            }
+        }
+    }
+    if let Some(raw_path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&raw_path) {
+            if let Some(parent) = strip_trailing_components(&dir, &[".local", "bin"])
+                .or_else(|| strip_trailing_components(&dir, &[".cargo", "bin"]))
+            {
+                push_home(parent);
+            }
+        }
+    }
+    homes
+}
+
 /// Builds a scrubbed environment map for subprocess execution.
 ///
 /// - Retains only safe baseline variables (never ambient API keys, tokens, secrets, passwords,
@@ -1757,22 +1807,52 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
             .or_insert(email);
     }
 
+    let toolchain_homes = candidate_toolchain_homes();
+
     // Preserve user-site Python packages when HOME is redirected to `sandbox_home`
     // (only `~/.local/{bin,lib,share/uv}` are mounted read-only in the clean room).
-    if let Some(home) = &real_home {
-        let local_base = home.join(".local");
-        if local_base.join("lib").is_dir() {
-            let inside_ws = fs::canonicalize(&local_base)
-                .ok()
-                .zip(fs::canonicalize(workspace_root).ok())
-                .is_some_and(|(base, ws)| base.starts_with(&ws));
-            if !inside_ws {
-                env.insert(
-                    "PYTHONUSERBASE".to_string(),
-                    local_base.to_string_lossy().to_string(),
-                );
-            }
+    let canon_ws = fs::canonicalize(workspace_root).ok();
+    let is_safe_python_user_base = |local_base: &Path| -> bool {
+        if !local_base.is_absolute() || !local_base.join("lib").is_dir() {
+            return false;
         }
+        let has_forbidden = local_base.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::Normal(s)
+                    if matches!(s.to_str(), Some(".ssh" | ".aws" | ".gnupg"))
+            )
+        });
+        if has_forbidden {
+            return false;
+        }
+        let inside_ws = fs::canonicalize(local_base)
+            .ok()
+            .zip(canon_ws.as_ref())
+            .is_some_and(|(base, ws)| base.starts_with(ws));
+        !inside_ws
+    };
+    let detected_py_base = real_home
+        .as_ref()
+        .map(|h| h.join(".local"))
+        .filter(|p| is_safe_python_user_base(p))
+        .or_else(|| {
+            std::env::var_os("PYTHONUSERBASE")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .filter(|p| is_safe_python_user_base(p))
+        })
+        .or_else(|| {
+            toolchain_homes
+                .iter()
+                .map(|h| h.join(".local"))
+                .find(|p| is_safe_python_user_base(p))
+        });
+    if let Some(local_base) = detected_py_base {
+        env.insert(
+            "PYTHONUSERBASE".to_string(),
+            local_base.to_string_lossy().to_string(),
+        );
     }
 
     // Forward RUSTUP_HOME so `rustup`/`cargo` locate installed toolchains.
@@ -1781,14 +1861,15 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
             "RUSTUP_HOME".to_string(),
             PathBuf::from(rustup_home).to_string_lossy().to_string(),
         );
-    } else if let Some(home) = &real_home {
-        let default_rustup = home.join(".rustup");
-        if default_rustup.is_dir() {
-            env.insert(
-                "RUSTUP_HOME".to_string(),
-                default_rustup.to_string_lossy().to_string(),
-            );
-        }
+    } else if let Some(default_rustup) = toolchain_homes
+        .iter()
+        .map(|h| h.join(".rustup"))
+        .find(|p| p.is_dir())
+    {
+        env.insert(
+            "RUSTUP_HOME".to_string(),
+            default_rustup.to_string_lossy().to_string(),
+        );
     }
 
     // Forward validated GOROOT so trimmed `go` toolchains (e.g. GitHub Actions hostedtoolcache)
@@ -1801,6 +1882,13 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
     let real_cargo = std::env::var_os("CARGO_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
+        .filter(|p| p.join("bin").exists() || p.join("registry").exists())
+        .or_else(|| {
+            toolchain_homes
+                .iter()
+                .map(|h| h.join(".cargo"))
+                .find(|p| p.join("bin").exists() || p.join("registry").exists())
+        })
         .or_else(|| real_home.as_ref().map(|h| h.join(".cargo")));
     let sandbox_cargo = sandbox_home.join(".cargo");
     if workspace_root.is_dir() {
@@ -1809,7 +1897,8 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
             for entry in ["bin", "registry", "git"] {
                 let src = src_cargo.join(entry);
                 if src.exists() {
-                    ensure_symlink(&src, &sandbox_cargo.join(entry));
+                    let target = fs::canonicalize(&src).unwrap_or(src);
+                    ensure_symlink(&target, &sandbox_cargo.join(entry));
                 }
             }
         }
@@ -1825,14 +1914,15 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
             "UV_CACHE_DIR".to_string(),
             PathBuf::from(uv_cache).to_string_lossy().to_string(),
         );
-    } else if let Some(home) = &real_home {
-        let default_uv = home.join(".cache").join("uv");
-        if default_uv.is_dir() {
-            env.insert(
-                "UV_CACHE_DIR".to_string(),
-                default_uv.to_string_lossy().to_string(),
-            );
-        }
+    } else if let Some(default_uv) = toolchain_homes
+        .iter()
+        .map(|h| h.join(".cache").join("uv"))
+        .find(|p| p.is_dir())
+    {
+        env.insert(
+            "UV_CACHE_DIR".to_string(),
+            default_uv.to_string_lossy().to_string(),
+        );
     }
 
     if let Some(pw) = std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").filter(|v| !v.is_empty()) {
@@ -1840,14 +1930,15 @@ pub fn build_scrubbed_env(workspace_root: &Path) -> BTreeMap<String, String> {
             "PLAYWRIGHT_BROWSERS_PATH".to_string(),
             PathBuf::from(pw).to_string_lossy().to_string(),
         );
-    } else if let Some(home) = &real_home {
-        let default_pw = home.join(".cache").join("ms-playwright");
-        if default_pw.is_dir() {
-            env.insert(
-                "PLAYWRIGHT_BROWSERS_PATH".to_string(),
-                default_pw.to_string_lossy().to_string(),
-            );
-        }
+    } else if let Some(default_pw) = toolchain_homes
+        .iter()
+        .map(|h| h.join(".cache").join("ms-playwright"))
+        .find(|p| p.is_dir())
+    {
+        env.insert(
+            "PLAYWRIGHT_BROWSERS_PATH".to_string(),
+            default_pw.to_string_lossy().to_string(),
+        );
     }
 
     // Prefer system GCC/Clang so Cargo builds C dependencies and links build scripts, binaries,
@@ -2161,5 +2252,67 @@ mod tests {
             Some(v) => std::env::set_var("PATH", v),
             None => std::env::remove_var("PATH"),
         }
+    }
+
+    #[test]
+    fn nested_sandbox_home_discovers_real_toolchain_home_from_path_and_preserves_pythonuserbase() {
+        let _lock = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        struct EnvGuard {
+            key: &'static str,
+            prev: Option<std::ffi::OsString>,
+        }
+        impl EnvGuard {
+            fn set(key: &'static str, val: &std::ffi::OsStr) -> Self {
+                let prev = std::env::var_os(key);
+                std::env::set_var(key, val);
+                Self { key, prev }
+            }
+            fn remove(key: &'static str) -> Self {
+                let prev = std::env::var_os(key);
+                std::env::remove_var(key);
+                Self { key, prev }
+            }
+        }
+        impl Drop for EnvGuard {
+            fn drop(&mut self) {
+                match &self.prev {
+                    Some(v) => std::env::set_var(self.key, v),
+                    None => std::env::remove_var(self.key),
+                }
+            }
+        }
+
+        let ws = TempDir::new().unwrap();
+        let outer_ws = TempDir::new().unwrap();
+        let fake_real_home = TempDir::new().unwrap();
+
+        let sandbox_home = outer_ws.path().join(".code-companion").join("sandbox_home");
+        fs::create_dir_all(&sandbox_home).unwrap();
+        let local_bin = fake_real_home.path().join(".local").join("bin");
+        let local_lib = fake_real_home.path().join(".local").join("lib");
+        fs::create_dir_all(&local_bin).unwrap();
+        fs::create_dir_all(&local_lib).unwrap();
+
+        let _home = EnvGuard::set("HOME", sandbox_home.as_os_str());
+        let _userprofile = EnvGuard::remove("USERPROFILE");
+        let _py_base = EnvGuard::remove("PYTHONUSERBASE");
+        let _rustup = EnvGuard::remove("RUSTUP_HOME");
+        let _uv_cache = EnvGuard::remove("UV_CACHE_DIR");
+        let _pw = EnvGuard::remove("PLAYWRIGHT_BROWSERS_PATH");
+        let joined_path = std::env::join_paths([local_bin.as_path()]).unwrap();
+        let _path = EnvGuard::set("PATH", joined_path.as_os_str());
+
+        let homes = candidate_toolchain_homes();
+        assert!(
+            homes.contains(&fake_real_home.path().to_path_buf()),
+            "expected PATH/.local/bin parent in candidate_toolchain_homes: {homes:?}"
+        );
+
+        let env = build_scrubbed_env(ws.path());
+        let expected_base = fake_real_home.path().join(".local").to_string_lossy().into_owned();
+        assert_eq!(
+            env.get("PYTHONUSERBASE").map(String::as_str),
+            Some(expected_base.as_str())
+        );
     }
 }
