@@ -1631,7 +1631,7 @@ pub fn detect_goroot(workspace_root: &Path) -> Option<PathBuf> {
         }
         let has_go_bin = canon.join("bin").join("go").is_file()
             || canon.join("bin").join("go.exe").is_file();
-        if has_go_bin && canon.join("src").is_dir() {
+        if has_go_bin && canon.join("src").is_dir() && canon.join("pkg").join("tool").is_dir() {
             return Some(canon);
         }
     }
@@ -2097,10 +2097,20 @@ mod tests {
         std::env::set_var("PATH", "");
         assert_eq!(detect_goroot(ws.path()), None);
 
-        // Accept valid external SDK layout and forward via build_scrubbed_env.
+        // Reject directory with bin/go and src/ but missing pkg/tool/ (e.g. openSUSE `/usr/bin/alts`
+        // wrapper whose grandparent `/usr` contains `/usr/src` without a Go toolchain).
         fs::create_dir_all(sdk.path().join("bin")).unwrap();
         fs::create_dir_all(sdk.path().join("src")).unwrap();
         fs::write(sdk.path().join("bin").join("go"), "#!/bin/sh\n").unwrap();
+        std::env::set_var("GOROOT", sdk.path());
+        std::env::set_var("PATH", sdk.path().join("bin"));
+        assert_eq!(detect_goroot(ws.path()), None);
+        std::env::remove_var("GOROOT");
+        assert_eq!(detect_goroot(ws.path()), None);
+
+        // Accept valid external SDK layout (bin/go, src/, and pkg/tool/) and forward via build_scrubbed_env.
+        fs::create_dir_all(sdk.path().join("pkg").join("tool")).unwrap();
+        std::env::set_var("GOROOT", sdk.path());
         let expected = fs::canonicalize(sdk.path()).unwrap();
         assert_eq!(detect_goroot(ws.path()), Some(expected.clone()));
         let env = build_scrubbed_env(ws.path());
@@ -2109,10 +2119,11 @@ mod tests {
             Some(expected.to_string_lossy().as_ref())
         );
 
-        // Reject SDK located inside workspace_root.
+        // Reject SDK located inside workspace_root even with pkg/tool/.
         let ws_sdk = ws.path().join("fake_goroot");
         fs::create_dir_all(ws_sdk.join("bin")).unwrap();
         fs::create_dir_all(ws_sdk.join("src")).unwrap();
+        fs::create_dir_all(ws_sdk.join("pkg").join("tool")).unwrap();
         fs::write(ws_sdk.join("bin").join("go"), "#!/bin/sh\n").unwrap();
         std::env::set_var("GOROOT", &ws_sdk);
         assert_eq!(detect_goroot(ws.path()), None);
