@@ -224,8 +224,12 @@ jobs:
           python3 "${WS_DIR}/scripts/e2e_smoke.py" --bin "${WS_DIR}/target/debug/code-companion"
 
   test-macos:
-    name: Clippy, Tests & E2E (macOS)
+    name: Clippy, Tests & E2E (macOS ${{ matrix.toolchain }})
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [xcode, command-line-tools]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -245,6 +249,7 @@ jobs:
           fi
 
       - name: Select Apple Command Line Tools for sandboxed builds
+        if: matrix.toolchain == 'command-line-tools'
         shell: bash
         run: |
           set -euo pipefail
@@ -254,6 +259,17 @@ jobs:
           # The runner's default Xcode application lives outside those roots.
           sudo /usr/bin/xcode-select --switch "$developer_dir"
           /usr/bin/xcode-select --print-path
+          sdk_path="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
+          [[ "$sdk_path" == "$developer_dir/"* ]]
+          /usr/bin/clang --version
+
+      - name: Check the default Xcode selection
+        if: matrix.toolchain == 'xcode'
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer_dir="$(/usr/bin/xcode-select --print-path)"
+          [[ "$developer_dir" == /Applications/*.app/Contents/Developer ]]
           sdk_path="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
           [[ "$sdk_path" == "$developer_dir/"* ]]
           /usr/bin/clang --version
@@ -318,7 +334,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ steps.ws.outputs.dir }}
-          key: macos-arm64
+          key: macos-arm64-${{ matrix.toolchain }}
 
       - name: Run cargo clippy (-D warnings)
         shell: bash

@@ -719,6 +719,40 @@ fn path_has_component(path: &Path, target: &str) -> bool {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn validated_developer_dir(selected: &Path, workspace: &Path, home: &Path) -> Option<PathBuf> {
+    if !selected.is_absolute() {
+        return None;
+    }
+    let developer = fs::canonicalize(selected).ok()?;
+    if developer.starts_with(workspace)
+        || workspace.starts_with(&developer)
+        || developer.starts_with(home)
+        || home.starts_with(&developer)
+    {
+        return None;
+    }
+
+    let command_line_tools = Path::new("/Library/Developer/CommandLineTools");
+    if developer == command_line_tools
+        && is_executable_file(&developer.join("usr/bin/clang"))
+        && developer.join("SDKs").is_dir()
+    {
+        return Some(developer);
+    }
+
+    let bundle = developer.parent()?.parent()?;
+    if bundle.parent()? != Path::new("/Applications")
+        || bundle.extension()? != "app"
+        || developer != bundle.join("Contents/Developer")
+        || !is_executable_file(&developer.join("usr/bin/xcodebuild"))
+        || !is_executable_file(&developer.join("Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"))
+    {
+        return None;
+    }
+    Some(developer)
+}
+
 /// Fallible builder for a macOS Seatbelt (`sandbox-exec` SBPL `(version 1)`) profile.
 ///
 /// Important limitations:
@@ -729,6 +763,13 @@ fn path_has_component(path: &Path, target: &str) -> bool {
 ///   via `(deny network*)`.
 /// - Paths containing NUL (`\0`), CR (`\r`), or LF (`\n`) are rejected with `InvalidInput`.
 pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<String> {
+    build_seatbelt_profile(opts, None)
+}
+
+fn build_seatbelt_profile(
+    opts: &CleanRoomOptions,
+    developer_dir: Option<&Path>,
+) -> io::Result<String> {
     let ws = normalize_sbpl_dir(&opts.workspace_root)?;
     let ws_prefix = if ws == "/" { "" } else { ws.as_str() };
     let ws_cc_dir = format!("{ws_prefix}/.code-companion");
@@ -738,6 +779,7 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
 
     let home = home_dir();
     let mut out = String::with_capacity(2048);
+    let developer_dir = developer_dir.map(normalize_sbpl_dir).transpose()?;
 
     out.push_str("(version 1)\n");
     out.push_str(";; Note: Apple deprecated sandbox-exec; SBPL lacks bind-mount decoy canary masking,\n");
@@ -809,6 +851,9 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
     for escaped in &home_toolchain_dirs {
         out.push_str(&format!("  (subpath \"{escaped}\")\n"));
     }
+    if let Some(developer_dir) = &developer_dir {
+        out.push_str(&format!("  (subpath \"{developer_dir}\")\n"));
+    }
     out.push_str(")\n");
     out.push_str("(allow file-map-executable\n");
     for sys_dir in SYS_READ_DIRS {
@@ -818,6 +863,9 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
     }
     for escaped in &home_toolchain_dirs {
         out.push_str(&format!("  (subpath \"{escaped}\")\n"));
+    }
+    if let Some(developer_dir) = &developer_dir {
+        out.push_str(&format!("  (subpath \"{developer_dir}\")\n"));
     }
     out.push_str(")\n");
     out.push_str("(allow file-write*\n");
@@ -946,6 +994,10 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         out.push_str(&format!("  (regex #\"{pat}\")\n"));
     }
     out.push_str(")\n");
+
+    if let Some(developer_dir) = &developer_dir {
+        out.push_str(&format!("(deny file-write* (subpath \"{developer_dir}\"))\n"));
+    }
 
     Ok(out)
 }
@@ -1511,6 +1563,24 @@ mod linux {
 mod macos {
     use super::*;
 
+    fn selected_developer_dir(workspace: &Path) -> Option<PathBuf> {
+        // Rely on the system selection. A caller's DEVELOPER_DIR or PATH must not
+        // be able to grant additional filesystem access to a sandboxed process.
+        let selected = Command::new("/usr/bin/xcode-select")
+            .arg("--print-path")
+            .env_clear()
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        if !selected.status.success() {
+            return None;
+        }
+        let raw = std::str::from_utf8(&selected.stdout).ok()?.trim_end_matches('\n');
+        let home = fs::canonicalize(home_dir()?).ok()?;
+        validated_developer_dir(Path::new(raw), workspace, &home)
+    }
+
     fn find_trusted_sandbox_exec(canon_workspace: &Path) -> io::Result<PathBuf> {
         let candidate = PathBuf::from("/usr/bin/sandbox-exec");
         if !is_executable_file(&candidate) {
@@ -1627,7 +1697,8 @@ mod macos {
             allow_writes: opts.allow_writes,
             allow_network: opts.allow_network,
         };
-        let profile = try_build_macos_seatbelt_profile(&canon_opts)?;
+        let developer_dir = selected_developer_dir(&canon_workspace);
+        let profile = build_seatbelt_profile(&canon_opts, developer_dir.as_deref())?;
         probe_sandbox_exec(&sandbox_exec, &profile)?;
 
         Ok(CleanRoomSession {
@@ -2480,6 +2551,43 @@ mod tests {
             .find("(deny file-write* (subpath \"/Users/dev/proj/.venv\"))")
             .unwrap();
         assert!(deny_ro_idx > allow_write_idx, "{rw_profile}");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_seatbelt_keeps_selected_toolchain_read_only() {
+        let workspace = tempfile::tempdir().unwrap();
+        let tools = tempfile::tempdir().unwrap();
+        let developer = tools.path().canonicalize().unwrap();
+        let fixture = developer.join("toolchain-fixture");
+        fs::write(&fixture, "readable").unwrap();
+        let opts = CleanRoomOptions {
+            workspace_root: workspace.path().canonicalize().unwrap(),
+            extra_rw_roots: vec![developer.clone()],
+            ..CleanRoomOptions::default()
+        };
+
+        // Use a disposable stand-in, never the runner's system SDK.
+        let run = |developer_dir| {
+            let profile = build_seatbelt_profile(&opts, developer_dir).unwrap();
+            Command::new("/usr/bin/sandbox-exec")
+                .args(["-p", &profile, "--", "/bin/sh", "-c", "cat \"$1\" && printf changed > \"$1\""])
+                .arg("toolchain-write-test")
+                .arg(&fixture)
+                .env_clear()
+                .output()
+                .unwrap()
+        };
+        let guarded = run(Some(developer.as_path()));
+        assert_eq!(guarded.stdout, b"readable", "{guarded:?}");
+        assert!(!guarded.status.success(), "{guarded:?}");
+        assert_eq!(fs::read_to_string(&fixture).unwrap(), "readable");
+
+        // Positive control for the write probe. The same fixture must be writable
+        // when the toolchain restriction isn't applied to this scratch root.
+        let control = run(None);
+        assert!(control.status.success(), "{control:?}");
+        assert_eq!(fs::read_to_string(&fixture).unwrap(), "changed");
     }
 
     #[test]
