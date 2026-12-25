@@ -171,7 +171,7 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
         ..Default::default()
     }) {
         Ok(session) => println!(
-            "  [OK]   clean-room sandbox-exec available ({}; Apple-deprecated Seatbelt SBPL, hard read/write deny without decoy masking)",
+            "  [OK]   clean-room sandbox-exec available ({}; Apple-deprecated Seatbelt SBPL: hard read/write/network denies only — no Linux bwrap .env canary decoys or canary tripwire)",
             session.bwrap_path().display()
         ),
         Err(e) => println!("  [WARN] clean-room unavailable ({e})"),
