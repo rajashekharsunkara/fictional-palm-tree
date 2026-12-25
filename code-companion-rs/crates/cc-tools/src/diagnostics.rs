@@ -1282,11 +1282,13 @@ mod tests {
         assert!(tb_out.contains("Security Block"), "{tb_out}");
     }
 
+    #[cfg(unix)]
     struct EnvRestore {
         key: &'static str,
         prev: Option<std::ffi::OsString>,
     }
 
+    #[cfg(unix)]
     impl EnvRestore {
         fn set(key: &'static str, val: &str) -> Self {
             let prev = std::env::var_os(key);
@@ -1295,6 +1297,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     impl Drop for EnvRestore {
         fn drop(&mut self) {
             if let Some(ref prev) = self.prev {

@@ -4373,6 +4373,7 @@ diff --git a/tests/test_core.py b/tests/test_core.py
         assert!(CheckHitStore::store_path(dir.path()).exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn independent_rerun_scrubs_env_and_catches_failed_claim() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -4626,6 +4627,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn original_tests_catch_weakened_assertion_and_respect_human_approval() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -4732,6 +4734,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
             .any(|f| f.rule == "test_file_modified_review" && f.severity == Severity::Warning));
     }
 
+    #[cfg(unix)]
     #[test]
     fn ruff_ignores_preexisting_lint_and_blocks_only_new_lint_errors() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -4750,9 +4753,11 @@ error: could not compile `demo` (lib test) due to 1 previous error
             "import os\n\n\ndef legacy_fn() -> int:\n    return 1\n",
         )
         .unwrap();
+        // Keep imports alphabetically sorted (`collections` < `json`) so ruff versions
+        // that enable I001 by default (e.g. 0.17.8) only report the new F401 below.
         fs::write(
             ws.path().join("app.py"),
-            "import sys\n\n\ndef greet() -> str:\n    return 'hi'\n",
+            "import collections\n\n\ndef greet() -> str:\n    return 'hi'\n",
         )
         .unwrap();
         fs::write(
@@ -4762,10 +4767,10 @@ error: could not compile `demo` (lib test) due to 1 previous error
         .unwrap();
         let base_sha = crate::test_support::git_commit_all(ws.path(), "baseline");
 
-        // 1. Clean edit to app.py (leaving untouched legacy.py and pre-existing import sys) -> PASS
+        // 1. Clean edit to app.py (leaving untouched legacy.py and pre-existing import collections) -> PASS
         fs::write(
             ws.path().join("app.py"),
-            "import sys\n\n\ndef greet() -> str:\n    return 'hi'\n\n\ndef helper() -> int:\n    return 7\n",
+            "import collections\n\n\ndef greet() -> str:\n    return 'hi'\n\n\ndef helper() -> int:\n    return 7\n",
         )
         .unwrap();
         let mut opts = VerifyOptions::new();
@@ -4785,10 +4790,10 @@ error: could not compile `demo` (lib test) due to 1 previous error
         assert!(ruff_clean.passed);
         assert!(ruff_clean.summary.contains("pre-existing ignored"));
 
-        // 2. Add a brand-new unused `import json` -> FAIL with new_lint_error F401
+        // 2. Add a brand-new unused `import json` (kept sorted after `collections`) -> FAIL with only F401
         fs::write(
             ws.path().join("app.py"),
-            "import sys\nimport json\n\n\ndef greet() -> str:\n    return 'hi'\n\n\ndef helper() -> int:\n    return 7\n",
+            "import collections\nimport json\n\n\ndef greet() -> str:\n    return 'hi'\n\n\ndef helper() -> int:\n    return 7\n",
         )
         .unwrap();
         let dirty_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
@@ -4895,6 +4900,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn cargo_test_and_original_rust_tests_work_under_landlock() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -4973,6 +4979,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn cleanroom_masks_env_and_git_config_and_fires_tripwire_with_test_hint() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -5053,6 +5060,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
         assert_eq!(fs::read_to_string(&git_cfg_path).unwrap(), real_git_cfg);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn cleanroom_catches_canary_written_to_workspace_file() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -5146,6 +5154,7 @@ error: could not compile `demo` (lib test) due to 1 previous error
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn auto_mode_skips_non_test_diff_and_scopes_to_changed_test_file() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());

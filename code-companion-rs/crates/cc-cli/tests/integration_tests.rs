@@ -145,7 +145,12 @@ fn stdio_mcp_handshake_edits_checkpoints_and_ledger() {
 
     let (cwd_text, cwd_err) = client.call_tool("get_current_workspace", json!({}));
     assert!(!cwd_err);
-    assert!(cwd_text.contains(&ws.path().display().to_string()));
+    let ws_canon = std::fs::canonicalize(ws.path()).unwrap_or_else(|_| ws.path().to_path_buf());
+    assert!(
+        cwd_text.contains(&ws_canon.display().to_string()),
+        "expected workspace '{}' in '{cwd_text}'",
+        ws_canon.display()
+    );
 
     let (_, err) = client.call_tool(
         "write_file",
@@ -176,9 +181,13 @@ fn stdio_mcp_handshake_edits_checkpoints_and_ledger() {
         .unwrap()
         .contains("hello"));
 
-    let (cmd_text, err) = client.call_tool("run_command", json!({ "command": "echo safe_ok" }));
-    assert!(!err);
-    assert!(cmd_text.contains("safe_ok"));
+    // Windows lacks a native clean-room sandbox (bwrap/sandbox-exec), so `run_command` fails closed.
+    #[cfg(unix)]
+    {
+        let (cmd_text, err) = client.call_tool("run_command", json!({ "command": "echo safe_ok" }));
+        assert!(!err);
+        assert!(cmd_text.contains("safe_ok"));
+    }
 
     let (_, err) = client.call_tool("undo_last_edit", json!({ "file_path": "app.py" }));
     assert!(!err);
@@ -189,7 +198,10 @@ fn stdio_mcp_handshake_edits_checkpoints_and_ledger() {
     // Verify hash-chained ActivityLedger integrity
     let ledger = ActivityLedger::new(ws.path()).unwrap();
     let count = ledger.verify_chain().expect("ledger chain must verify");
+    #[cfg(unix)]
     assert!(count >= 6);
+    #[cfg(not(unix))]
+    assert!(count >= 5);
     let entries = ledger.read_entries().unwrap();
     assert!(entries.iter().any(|e| e.tool == "view_file" && !e.files_read.is_empty()));
 }
@@ -237,9 +249,12 @@ fn stdio_tool_profiles_and_readonly_profile() {
         let (msg, is_err) = client.call_tool("run_command", json!({ "command": "pytest" }));
         assert!(is_err);
         assert!(msg.contains("Security Block"));
-        let (msg, is_err) = client.call_tool("run_command", json!({ "command": "echo ro_ok" }));
-        assert!(!is_err);
-        assert!(msg.contains("ro_ok"));
+        #[cfg(unix)]
+        {
+            let (msg, is_err) = client.call_tool("run_command", json!({ "command": "echo ro_ok" }));
+            assert!(!is_err);
+            assert!(msg.contains("ro_ok"));
+        }
     }
 }
 
@@ -334,6 +349,8 @@ fn stdio_security_blocks_and_secret_scrubbing() {
     assert!(scrubbed.contains("[REDACTED:"));
 
     // Verify ambient OPENAI_API_KEY is scrubbed even when interpreter escalation is enabled
+    // (requires native clean-room sandbox on Unix; Windows fails closed without --unsafe-no-sandbox).
+    #[cfg(unix)]
     {
         let mut escalated = StdioMcpClient::spawn(
             ws.path(),

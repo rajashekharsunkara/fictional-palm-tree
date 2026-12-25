@@ -14,8 +14,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  CC: /usr/bin/gcc
-  CXX: /usr/bin/g++
 
 jobs:
   validate:
@@ -108,9 +106,12 @@ jobs:
           print(f"OK bash -n on {checked_scripts} script step(s)")
           PY
 
-  test:
-    name: Clippy & Workspace Tests (Linux)
+  test-ubuntu:
+    name: Clippy & Workspace Tests (Ubuntu)
     runs-on: ubuntu-latest
+    env:
+      CC: /usr/bin/gcc
+      CXX: /usr/bin/g++
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -170,6 +171,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ steps.ws.outputs.dir }}
+          key: ubuntu-x86_64
 
       - name: Run cargo clippy (-D warnings)
         shell: bash
@@ -186,3 +188,364 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+
+  test-macos:
+    name: Clippy & Workspace Tests (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Rust workspace directory
+        id: ws
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f Cargo.toml ]]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [[ -f code-companion-rs/Cargo.toml ]]; then
+            echo "dir=code-companion-rs" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not locate Cargo.toml at '.' or 'code-companion-rs/'."
+            exit 1
+          fi
+
+      - name: Install test tools via Homebrew and probe Seatbelt sandbox-exec
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Install ruff and pytest under /opt/homebrew so they stay readable
+          # inside the macOS Seatbelt (sandbox-exec) allowlist.
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ruff pytest
+          ruff --version
+          pytest --version
+          if [[ -x /usr/bin/sandbox-exec ]]; then
+            PROBE_ERR_FILE="${RUNNER_TEMP}/seatbelt-probe.err"
+            if /usr/bin/sandbox-exec -p '(version 1) (allow default)' /usr/bin/true 2>"$PROBE_ERR_FILE"; then
+              echo "Seatbelt sandbox-exec probe: OK"
+            else
+              PROBE_ERR="$(tr '\n' ' ' < "$PROBE_ERR_FILE" || true)"
+              echo "::notice title=sandbox-exec probe failed (macOS)::${PROBE_ERR:-unknown error}"
+            fi
+            rm -f "$PROBE_ERR_FILE"
+          else
+            echo "::notice title=sandbox-exec missing (macOS)::/usr/bin/sandbox-exec not found"
+          fi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ steps.ws.outputs.dir }}
+          key: macos-arm64
+
+      - name: Run cargo clippy (-D warnings)
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cargo clippy --workspace --all-targets --manifest-path "${WS_DIR}/Cargo.toml" -- -D warnings
+
+      - name: Run cargo test --workspace
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cargo test --workspace --manifest-path "${WS_DIR}/Cargo.toml"
+
+  test-windows:
+    name: Clippy & Workspace Tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Rust workspace directory
+        id: ws
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f Cargo.toml ]]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [[ -f code-companion-rs/Cargo.toml ]]; then
+            echo "dir=code-companion-rs" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not locate Cargo.toml at '.' or 'code-companion-rs/'."
+            exit 1
+          fi
+
+      - name: Install Windows build dependency (NASM for aws-lc-sys)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (Test-Path 'C:\Program Files\NASM') {
+              'C:\Program Files\NASM' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            }
+          }
+
+      - name: Install pytest and ruff
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --quiet pytest ruff
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $scriptsDir = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($scriptsDir -and (Test-Path $scriptsDir)) {
+            $scriptsDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            $env:PATH = "$scriptsDir;$env:PATH"
+          }
+          pytest --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ruff --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ steps.ws.outputs.dir }}
+          key: windows-x86_64
+
+      - name: Run cargo clippy (-D warnings)
+        shell: pwsh
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo clippy --workspace --all-targets --manifest-path "$env:WS_DIR/Cargo.toml" -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run cargo test --workspace
+        shell: pwsh
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --workspace --manifest-path "$env:WS_DIR/Cargo.toml"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  build-musl:
+    name: Build Static Linux musl Binary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Rust workspace directory
+        id: ws
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f Cargo.toml ]]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [[ -f code-companion-rs/Cargo.toml ]]; then
+            echo "dir=code-companion-rs" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not locate Cargo.toml at '.' or 'code-companion-rs/'."
+            exit 1
+          fi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ steps.ws.outputs.dir }}
+          key: x86_64-unknown-linux-musl
+
+      - name: Install cross (Linux musl static build)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      - name: Build static x86_64-unknown-linux-musl binary
+        working-directory: ${{ steps.ws.outputs.dir }}
+        shell: bash
+        env:
+          TARGET: x86_64-unknown-linux-musl
+        run: |
+          set -euo pipefail
+          if [[ -f Cross.toml ]]; then
+            CROSS_CONFIG="${PWD}/Cross.toml" cross build --release --locked --target "$TARGET" -p cc-cli
+          else
+            cross build --release --locked --target "$TARGET" -p cc-cli
+          fi
+          BIN_PATH="target/${TARGET}/release/code-companion"
+          test -f "$BIN_PATH"
+          FILE_INFO="$(file "$BIN_PATH")"
+          echo "$FILE_INFO"
+          if ! grep -Eq "statically linked|static-pie linked" <<<"$FILE_INFO"; then
+            echo "::error::Expected statically linked musl binary, got: ${FILE_INFO}"
+            exit 1
+          fi
+          mkdir -p "${RUNNER_TEMP}/musl-bin"
+          cp "$BIN_PATH" "${RUNNER_TEMP}/musl-bin/code-companion"
+
+      - name: Upload static musl binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-companion-linux-musl-x86_64
+          path: ${{ runner.temp }}/musl-bin/code-companion
+          retention-days: 1
+          if-no-files-found: error
+
+  test-linux-distros:
+    name: Linux Distro Smoke (${{ matrix.distro }})
+    needs: build-musl
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian
+            image: debian:bookworm
+          - distro: fedora
+            image: fedora:latest
+          - distro: arch
+            image: archlinux:latest
+          - distro: opensuse
+            image: opensuse/tumbleweed:latest
+          - distro: alpine
+            image: alpine:latest
+    steps:
+      - name: Download static musl binary
+        uses: actions/download-artifact@v4
+        with:
+          name: code-companion-linux-musl-x86_64
+          path: ${{ runner.temp }}/musl-bin
+
+      - name: Run smoke checks in distro container
+        shell: bash
+        env:
+          DISTRO: ${{ matrix.distro }}
+          IMAGE: ${{ matrix.image }}
+          BIN_DIR: ${{ runner.temp }}/musl-bin
+          SMOKE_DIR: ${{ runner.temp }}/smoke
+        run: |
+          set -euo pipefail
+          chmod +x "${BIN_DIR}/code-companion"
+          rm -rf "$SMOKE_DIR"
+          mkdir -p "$SMOKE_DIR"
+          # Run via POSIX sh so Alpine (BusyBox ash without bash) runs unmodified.
+          cat > "${SMOKE_DIR}/smoke.sh" <<'SH'
+          set -eu
+          DISTRO="$1"
+          CC_BIN="/opt/cc/code-companion"
+
+          if [ -r /etc/os-release ]; then
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release
+          fi
+          uname -m
+
+          # Package install commands mirror code-companion-rs/action.yml (Arch uses
+          # -Syu to avoid partial-upgrade mismatches in rolling container images).
+          case "$DISTRO" in
+            debian)
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends bubblewrap ca-certificates git python3 python3-pytest >/dev/null
+              ;;
+            fedora)
+              dnf install -y -q bubblewrap ca-certificates git python3 python3-pytest
+              ;;
+            arch)
+              pacman -Syu --noconfirm --needed bubblewrap ca-certificates git python python-pytest
+              ;;
+            opensuse)
+              zypper --non-interactive install -y bubblewrap ca-certificates git python3 python3-pytest
+              ;;
+            alpine)
+              apk add --no-cache bubblewrap ca-certificates git python3 py3-pytest
+              ;;
+            *)
+              echo "Unsupported distro key: ${DISTRO}" >&2
+              exit 1
+              ;;
+          esac
+
+          bwrap --version
+          git --version
+          python3 --version
+          pytest --version
+
+          if [ "$DISTRO" = "alpine" ] && command -v ldd >/dev/null 2>&1; then
+            echo "=== ldd check (static musl expected) ==="
+            ldd "$CC_BIN" 2>&1 || true
+          fi
+
+          export HOME="/tmp/cc-home"
+          REPO="/tmp/cc-repo"
+          rm -rf "$HOME" "$REPO"
+          mkdir -p "$HOME" "$REPO"
+          git -C "$REPO" init -q
+          git -C "$REPO" config user.name "CI Smoke"
+          git -C "$REPO" config user.email "ci-smoke@example.invalid"
+          printf 'def test_add():\n    assert 1 + 1 == 2\n' > "$REPO/test_ok.py"
+          git -C "$REPO" add test_ok.py
+          git -C "$REPO" commit -qm "init"
+
+          echo "=== --version ==="
+          "$CC_BIN" --version
+
+          echo "=== doctor ==="
+          "$CC_BIN" doctor --root "$REPO" | tee /tmp/doctor.out
+
+          echo "=== stats ==="
+          "$CC_BIN" stats --root "$REPO" --format json | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d, dict) and 'ledger' in d, d"
+
+          echo "=== handoff ==="
+          "$CC_BIN" handoff --root "$REPO" | grep -q "code-companion:handoff:start"
+
+          echo "=== verify (--run-tests-mode never) ==="
+          "$CC_BIN" verify --root "$REPO" --run-tests-mode never --format json > /tmp/verify-never.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/verify-never.json')); assert d.get('passed') is True, d"
+
+          echo "=== hook scan ==="
+          "$CC_BIN" hook scan --root "$REPO" | tee /tmp/scan.out
+          grep -q "Scanned" /tmp/scan.out
+
+          echo "=== service print ==="
+          "$CC_BIN" service print --os linux --root "$REPO" | tee /tmp/service.out >/dev/null
+          grep -q "ExecStart=" /tmp/service.out
+
+          echo "=== clean-room sandbox check ==="
+          if grep -q "clean-room bwrap available" /tmp/doctor.out; then
+            echo "PASS: unprivileged bwrap clean-room is available in ${DISTRO}"
+            "$CC_BIN" verify --root "$REPO" --run-tests-mode always --format json > /tmp/verify-always.json
+            python3 -c "import json; d=json.load(open('/tmp/verify-always.json')); assert d.get('passed') is True, d"
+            echo "PASS: clean-room pytest verification passed in ${DISTRO}"
+          elif grep -q "clean-room unavailable" /tmp/doctor.out; then
+            TRUE_BIN="$(command -v true)"
+            bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net -- "$TRUE_BIN" 2>/tmp/bwrap-probe.err || true
+            PROBE_MSG="$(tr '\n' ' ' < /tmp/bwrap-probe.err 2>/dev/null || true)"
+            echo "::notice title=bwrap restricted (${DISTRO})::Unprivileged container blocked bwrap user namespaces (doctor honestly reported clean-room unavailable). Probe: ${PROBE_MSG:-see doctor output}"
+          else
+            echo "Unexpected doctor output: missing clean-room status line" >&2
+            exit 1
+          fi
+
+          echo "OK distro smoke: ${DISTRO}"
+          SH
+          # Run unprivileged (no --privileged) to report realistic container seccomp/userns behavior.
+          docker run --rm \
+            -v "${BIN_DIR}:/opt/cc:ro" \
+            -v "${SMOKE_DIR}:/work:ro" \
+            "$IMAGE" \
+            sh /work/smoke.sh "$DISTRO"

@@ -122,6 +122,12 @@ impl Drop for StdioMcpClient {
     }
 }
 
+fn json_escaped_canon_path(path: &Path) -> String {
+    let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let encoded = serde_json::to_string(&canon.display().to_string()).unwrap();
+    encoded[1..encoded.len() - 1].to_string()
+}
+
 fn init_git_repo(dir: &Path) {
     assert!(Command::new("git")
         .args(["init"])
@@ -243,6 +249,8 @@ fn remediation_p1_p2_p4_p5_p6_p9_p10_command_and_path_hardening() {
     }
 
     // P10: cargo --version succeeds inside --profile full scrubbed env
+    // (requires native clean-room sandbox on Unix; Windows fails closed without --unsafe-no-sandbox).
+    #[cfg(unix)]
     {
         let mut full = StdioMcpClient::spawn(ws.path(), cfg.path(), &["--profile", "full"], &[]);
         let (out, is_err) = full.call_tool("run_command", json!({ "command": "cargo --version" }));
@@ -446,34 +454,38 @@ fn remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill() {
     init_git_repo(ws.path());
 
     // Static #11 & #12: failing pytest test blocks hook run-stop (exit 2), respects retry cap, resets on new session
-    std::fs::write(ws.path().join("test_fail.py"), "def test_broken():\n    assert 1 == 2\n").unwrap();
-    Command::new("git").args(["add", "."]).current_dir(ws.path()).output().unwrap();
-    Command::new("git").args(["commit", "-m", "failing test"]).current_dir(ws.path()).output().unwrap();
+    // (requires native clean-room sandbox on Unix; Windows fails closed with Unsupported).
+    #[cfg(unix)]
+    {
+        std::fs::write(ws.path().join("test_fail.py"), "def test_broken():\n    assert 1 == 2\n").unwrap();
+        Command::new("git").args(["add", "."]).current_dir(ws.path()).output().unwrap();
+        Command::new("git").args(["commit", "-m", "failing test"]).current_dir(ws.path()).output().unwrap();
 
-    let run_stop = |sid: &str| {
-        Command::new(bin_path())
-            .args([
-                "hook",
-                "run-stop",
-                "--root",
-                ws.path().to_str().unwrap(),
-                "--max-retries",
-                "2",
-                "--session-id",
-                sid,
-            ])
-            .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
-            .output()
-            .unwrap()
-            .status
-            .code()
-    };
+        let run_stop = |sid: &str| {
+            Command::new(bin_path())
+                .args([
+                    "hook",
+                    "run-stop",
+                    "--root",
+                    ws.path().to_str().unwrap(),
+                    "--max-retries",
+                    "2",
+                    "--session-id",
+                    sid,
+                ])
+                .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
+                .output()
+                .unwrap()
+                .status
+                .code()
+        };
 
-    assert_eq!(run_stop("sess-1"), Some(2), "attempt 1 must send back (exit 2)");
-    assert_eq!(run_stop("sess-1"), Some(2), "attempt 2 must send back (exit 2)");
-    assert_eq!(run_stop("sess-1"), Some(0), "attempt 3 must hit cap (exit 0)");
-    // New session must reset retry cap and send back again!
-    assert_eq!(run_stop("sess-2"), Some(2), "new session must reset retry cap and exit 2");
+        assert_eq!(run_stop("sess-1"), Some(2), "attempt 1 must send back (exit 2)");
+        assert_eq!(run_stop("sess-1"), Some(2), "attempt 2 must send back (exit 2)");
+        assert_eq!(run_stop("sess-1"), Some(0), "attempt 3 must hit cap (exit 0)");
+        // New session must reset retry cap and send back again!
+        assert_eq!(run_stop("sess-2"), Some(2), "new session must reset retry cap and exit 2");
+    }
 
     // Static #14: get_diagnostics in read-only mode on Rust crate with build.rs canary must NOT execute build.rs
     let rust_ws = TempDir::new().unwrap();
@@ -670,7 +682,9 @@ async fn remediation_static_16_http_session_isolation_and_client_id() {
         json!({ "folder_path": ws_b.path().to_str().unwrap() }),
     )
     .await;
-    assert!(sw.contains(&ws_b.path().display().to_string()), "switch failed: {sw}");
+    let ws_a_esc = json_escaped_canon_path(ws_a.path());
+    let ws_b_esc = json_escaped_canon_path(ws_b.path());
+    assert!(sw.contains(&ws_b_esc), "switch failed (expected '{ws_b_esc}'): {sw}");
 
     // Token Alice sees ws_b even after a brand-new stateless MCP session (claude.ai behavior),
     // while Token Bob STILL sees ws_a!
@@ -678,8 +692,8 @@ async fn remediation_static_16_http_session_isolation_and_client_id() {
     assert_ne!(sid_a, sid_a_reconnect);
     let a_cur = call_http_tool(&created_alice.raw_token, &sid_a_reconnect, 3, "get_current_workspace", json!({})).await;
     let b_cur = call_http_tool(&created_bob.raw_token, &sid_b, 3, "get_current_workspace", json!({})).await;
-    assert!(a_cur.contains(&ws_b.path().display().to_string()), "Alice lost switch across reconnect: {a_cur}");
-    assert!(b_cur.contains(&ws_a.path().display().to_string()), "Bob leaked Alice's switch: {b_cur}");
+    assert!(a_cur.contains(&ws_b_esc), "Alice lost switch across reconnect (expected '{ws_b_esc}'): {a_cur}");
+    assert!(b_cur.contains(&ws_a_esc), "Bob leaked Alice's switch (expected '{ws_a_esc}'): {b_cur}");
 
     // Missing cwd reports a clear directory error (never misleading "Execution error launching '/usr/bin/git'").
     let bad_cwd = call_http_tool(

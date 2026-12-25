@@ -1750,6 +1750,7 @@ impl CleanRoomSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
     use crate::commands::build_scrubbed_env;
     use tempfile::TempDir;
 

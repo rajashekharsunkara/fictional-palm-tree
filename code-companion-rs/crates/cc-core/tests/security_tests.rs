@@ -255,7 +255,10 @@ fn workspace_under_dot_gemini_parent_still_allows_normal_files() {
 #[test]
 fn find_binary_locates_system_and_nonexistent_binaries() {
     let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(unix)]
     assert!(find_binary("sh").is_some());
+    #[cfg(windows)]
+    assert!(find_binary("cmd").is_some());
     assert!(find_binary("definitely_missing_binary_xyz_987654").is_none());
     assert!(find_binary("").is_none());
     assert!(find_binary("bad\0name").is_none());
@@ -754,7 +757,7 @@ fn harden_git_argv_prepends_safety_overrides_only_for_git() {
             .args(args)
             .current_dir(repo.path())
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_GLOBAL", cc_core::null_device_path())
             .output()
             .unwrap()
     };
@@ -778,7 +781,7 @@ fn harden_git_argv_prepends_safety_overrides_only_for_git() {
         .args(&h[1..])
         .current_dir(repo.path())
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_GLOBAL", cc_core::null_device_path())
         .output()
         .unwrap();
     assert!(
@@ -837,7 +840,7 @@ fn build_scrubbed_env_strips_secrets_isolates_home_tmp_and_supports_cargo() {
     assert_eq!(env.get("GIT_CONFIG_NOSYSTEM").map(String::as_str), Some("1"));
     assert_eq!(
         env.get("GIT_CONFIG_GLOBAL").map(String::as_str),
-        Some("/dev/null")
+        Some(cc_core::null_device_path())
     );
     assert_eq!(
         env.get("GIT_TERMINAL_PROMPT").map(String::as_str),

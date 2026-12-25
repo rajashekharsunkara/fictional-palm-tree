@@ -15,6 +15,12 @@ use tempfile::TempDir;
 const BIN: &str = env!("CARGO_BIN_EXE_code-companion");
 const GEMINI_REDIRECT: &str = "https://vertexaisearch.cloud.google.com/oauth-redirect";
 
+fn json_escaped_canon_path(path: &Path) -> String {
+    let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let encoded = serde_json::to_string(&canon.display().to_string()).unwrap();
+    encoded[1..encoded.len() - 1].to_string()
+}
+
 fn free_port() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().port()
@@ -682,7 +688,9 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
     )
     .await;
     assert_eq!(st_sw, reqwest::StatusCode::OK);
-    assert!(sw_body.contains(&ws_b.path().display().to_string()), "{sw_body}");
+    let ws_a_esc = json_escaped_canon_path(ws_a.path());
+    let ws_b_esc = json_escaped_canon_path(ws_b.path());
+    assert!(sw_body.contains(&ws_b_esc), "expected '{ws_b_esc}' in {sw_body}");
 
     let get_chain = client
         .get(format!(
@@ -749,8 +757,8 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
     let (_, owner_cur) =
         call_mcp_tool(&client, &srv.base_url, &owner.raw_token, &sid_owner, 3, "get_current_workspace", json!({}))
             .await;
-    assert!(g2_cur.contains(&ws_b.path().display().to_string()), "lost ws_b on refresh: {g2_cur}");
-    assert!(owner_cur.contains(&ws_a.path().display().to_string()), "owner leaked ws_b: {owner_cur}");
+    assert!(g2_cur.contains(&ws_b_esc), "lost ws_b on refresh (expected '{ws_b_esc}'): {g2_cur}");
+    assert!(owner_cur.contains(&ws_a_esc), "owner leaked ws_b (expected '{ws_a_esc}'): {owner_cur}");
 
     // 8. /oauth/revoke revokes refresh_2.
     let rvk = post_form(

@@ -1461,7 +1461,9 @@ fn collect_config_files(dir: &Path, depth: usize, max_depth: usize, out: &mut Ve
 mod tests {
     use super::*;
     use crate::diff::parse_unified_diff;
-    use crate::test_support::{git_commit_all, init_git_repo, EnvRestore, PytestToolEnv};
+    use crate::test_support::{git_commit_all, init_git_repo, EnvRestore};
+    #[cfg(unix)]
+    use crate::test_support::PytestToolEnv;
 
     fn with_temp_config_dir<F: FnOnce(&Path)>(f: F) {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1626,6 +1628,7 @@ deleted file mode 100644
         assert_eq!(extract_session_id_from_hook_json("not-json"), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn stop_gate_reruns_tests_and_resets_cap_on_new_session_or_changed_diff() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1674,6 +1677,7 @@ deleted file mode 100644
         assert!(!d6.allow_stop);
     }
 
+    #[cfg(unix)]
     #[test]
     fn session_baseline_catches_committed_cheat_and_advances_only_on_clean_pass() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());

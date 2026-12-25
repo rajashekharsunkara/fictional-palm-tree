@@ -111,27 +111,11 @@ pub(crate) mod test_support {
             let bin_dir = venv_root.join("bin");
             std::fs::create_dir_all(&bin_dir).expect("create helper bin dir");
 
+            #[cfg(windows)]
+            let pytest_bin = bin_dir.join("pytest.cmd");
+            #[cfg(not(windows))]
             let pytest_bin = bin_dir.join("pytest");
-            if let Some((py_exe, site_pkgs)) = find_uv_python_with_pytest() {
-                let entry_py = bin_dir.join("_pytest_main.py");
-                let entry_src = format!(
-                    "import os, sys\nos.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'\nsys.path.insert(0, {})\nfrom pytest import console_main\nsys.exit(console_main())\n",
-                    serde_json::to_string(&site_pkgs.to_string_lossy()).unwrap()
-                );
-                std::fs::write(&entry_py, entry_src).expect("write _pytest_main.py");
-                let wrapper = format!(
-                    "#!/bin/sh\nexec '{}' -s '{}' \"$@\"\n",
-                    py_exe.display(),
-                    entry_py.display()
-                );
-                std::fs::write(&pytest_bin, wrapper).expect("write pytest wrapper");
-            } else if let Some(ambient_pytest) = find_working_ambient_pytest(&bin_dir) {
-                let escaped = ambient_pytest.to_string_lossy().replace('\'', "'\\''");
-                let wrapper = format!("#!/bin/sh\nexec '{escaped}' \"$@\"\n");
-                std::fs::write(&pytest_bin, wrapper).expect("write ambient pytest wrapper");
-            } else {
-                let fallback = r#"#!/usr/bin/python3
-import importlib.util
+            let fallback_py = r#"import importlib.util
 import sys
 import traceback
 from pathlib import Path
@@ -180,6 +164,47 @@ def main():
 if __name__ == "__main__":
     main()
 "#;
+            #[cfg(windows)]
+            {
+                if let Some(ambient_pytest) = find_working_ambient_pytest(&bin_dir) {
+                    let wrapper = format!("@echo off\r\n\"{}\" %*\r\n", ambient_pytest.display());
+                    std::fs::write(&pytest_bin, wrapper).expect("write ambient pytest.cmd wrapper");
+                } else {
+                    let entry_py = bin_dir.join("_pytest_fallback.py");
+                    std::fs::write(&entry_py, fallback_py).expect("write _pytest_fallback.py");
+                    let launcher = if let Some(py) = cc_core::find_binary("python3")
+                        .or_else(|| cc_core::find_binary("python"))
+                    {
+                        format!("\"{}\"", py.display())
+                    } else if let Some(py) = cc_core::find_binary("py") {
+                        format!("\"{}\" -3", py.display())
+                    } else {
+                        "python".to_string()
+                    };
+                    let wrapper = format!("@echo off\r\n{launcher} \"%~dp0_pytest_fallback.py\" %*\r\n");
+                    std::fs::write(&pytest_bin, wrapper).expect("write fallback pytest.cmd");
+                }
+            }
+            #[cfg(not(windows))]
+            if let Some((py_exe, site_pkgs)) = find_uv_python_with_pytest() {
+                let entry_py = bin_dir.join("_pytest_main.py");
+                let entry_src = format!(
+                    "import os, sys\nos.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'\nsys.path.insert(0, {})\nfrom pytest import console_main\nsys.exit(console_main())\n",
+                    serde_json::to_string(&site_pkgs.to_string_lossy()).unwrap()
+                );
+                std::fs::write(&entry_py, entry_src).expect("write _pytest_main.py");
+                let wrapper = format!(
+                    "#!/bin/sh\nexec '{}' -s '{}' \"$@\"\n",
+                    py_exe.display(),
+                    entry_py.display()
+                );
+                std::fs::write(&pytest_bin, wrapper).expect("write pytest wrapper");
+            } else if let Some(ambient_pytest) = find_working_ambient_pytest(&bin_dir) {
+                let escaped = ambient_pytest.to_string_lossy().replace('\'', "'\\''");
+                let wrapper = format!("#!/bin/sh\nexec '{escaped}' \"$@\"\n");
+                std::fs::write(&pytest_bin, wrapper).expect("write ambient pytest wrapper");
+            } else {
+                let fallback = format!("#!/usr/bin/python3\n{fallback_py}");
                 std::fs::write(&pytest_bin, fallback).expect("write fallback pytest");
             }
 
@@ -206,6 +231,7 @@ if __name__ == "__main__":
         }
     }
 
+    #[cfg(not(windows))]
     fn find_uv_python_with_pytest() -> Option<(PathBuf, PathBuf)> {
         let home = std::env::var_os("HOME").map(PathBuf::from)?;
         let uv_py_dir = home.join(".local/share/uv/python");
@@ -240,6 +266,9 @@ if __name__ == "__main__":
     }
 
     fn find_working_ambient_pytest(exclude_dir: &Path) -> Option<PathBuf> {
+        #[cfg(windows)]
+        let mut candidates = Vec::new();
+        #[cfg(not(windows))]
         let mut candidates = vec![PathBuf::from("/usr/bin/pytest")];
         if let Some(path_var) = std::env::var_os("PATH") {
             for dir in std::env::split_paths(&path_var) {
@@ -247,6 +276,10 @@ if __name__ == "__main__":
                     continue;
                 }
                 candidates.push(dir.join("pytest"));
+                #[cfg(windows)]
+                for ext in ["exe", "cmd", "bat"] {
+                    candidates.push(dir.join(format!("pytest.{ext}")));
+                }
             }
         }
         for cand in candidates {
