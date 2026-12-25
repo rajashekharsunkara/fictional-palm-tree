@@ -560,6 +560,7 @@ fn command_validation_enforces_bare_names_ruff_git_pytest_and_paths() {
         "git branch -m old new",
         "git branch -u origin/main",
         "git branch sneaky",
+        "git branch 'feat*'",
     ] {
         assert!(
             matches!(
@@ -725,6 +726,7 @@ fn command_validation_enforces_bare_names_ruff_git_pytest_and_paths() {
 fn harden_git_argv_prepends_safety_overrides_only_for_git() {
     let git_argv = vec!["git".to_string(), "status".to_string()];
     let hardened = harden_git_argv(&git_argv);
+    let hooks = format!("core.hooksPath={}", cc_core::null_device_path());
     assert_eq!(hardened[0], "git");
     assert_eq!(
         &hardened[1..9],
@@ -732,7 +734,7 @@ fn harden_git_argv_prepends_safety_overrides_only_for_git() {
             "-c",
             "core.fsmonitor=false",
             "-c",
-            "core.hooksPath=/dev/null",
+            hooks.as_str(),
             "-c",
             "core.pager=cat",
             "-c",

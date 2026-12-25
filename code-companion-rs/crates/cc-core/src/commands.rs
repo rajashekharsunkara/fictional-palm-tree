@@ -1366,6 +1366,16 @@ fn validate_git_command(
         if arg == "--" || arg.starts_with('-') {
             continue;
         }
+        if sub == "branch"
+            && !can_mutate_branch
+            && arg.contains('*')
+            && arg.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'*'))
+        {
+            // The read-only branch validator has required --list/-l for positional
+            // patterns. A simple ref filter such as feat* is not a filesystem path.
+            // Keep path-shaped and revision/path arguments on the normal path checks.
+            continue;
+        }
         if !escalated || has_no_index || is_explicit_path_arg(arg) || arg.contains(':') {
             validate_git_arg_path(arg, policy)?;
         }
@@ -2101,7 +2111,14 @@ mod tests {
         // wrapper whose grandparent `/usr` contains `/usr/src` without a Go toolchain).
         fs::create_dir_all(sdk.path().join("bin")).unwrap();
         fs::create_dir_all(sdk.path().join("src")).unwrap();
-        fs::write(sdk.path().join("bin").join("go"), "#!/bin/sh\n").unwrap();
+        let go_name = if cfg!(windows) { "go.exe" } else { "go" };
+        let external_go = sdk.path().join("bin").join(go_name);
+        fs::write(&external_go, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&external_go, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         std::env::set_var("GOROOT", sdk.path());
         std::env::set_var("PATH", sdk.path().join("bin"));
         assert_eq!(detect_goroot(ws.path()), None);
@@ -2124,8 +2141,12 @@ mod tests {
         fs::create_dir_all(ws_sdk.join("bin")).unwrap();
         fs::create_dir_all(ws_sdk.join("src")).unwrap();
         fs::create_dir_all(ws_sdk.join("pkg").join("tool")).unwrap();
-        fs::write(ws_sdk.join("bin").join("go"), "#!/bin/sh\n").unwrap();
+        let workspace_go = ws_sdk.join("bin").join(go_name);
+        fs::copy(&external_go, &workspace_go).unwrap();
         std::env::set_var("GOROOT", &ws_sdk);
+        std::env::set_var("PATH", ws_sdk.join("bin"));
+        assert_eq!(detect_goroot(ws.path()), None);
+        std::env::remove_var("GOROOT");
         assert_eq!(detect_goroot(ws.path()), None);
 
         // Restore env vars.
