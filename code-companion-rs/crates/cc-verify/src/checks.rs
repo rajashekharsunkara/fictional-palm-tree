@@ -5155,7 +5155,6 @@ error: could not compile `demo` (lib test) due to 1 previous error
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn auto_mode_skips_non_test_diff_and_scopes_to_changed_test_file() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -5212,11 +5211,18 @@ error: could not compile `demo` (lib test) due to 1 previous error
         )
         .unwrap();
         let scoped_report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
-        assert!(
-            scoped_report.passed,
-            "scoped auto mode should not execute unrelated failing tests/test_b.py: {:?}",
-            scoped_report.checks
-        );
+        if cfg!(windows) {
+            assert!(!scoped_report.passed, "the clean room is unavailable on Windows");
+            assert!(scoped_report.checks.iter().any(|check| {
+                check.findings.iter().any(|finding| finding.rule == "sandbox_unavailable")
+            }));
+        } else {
+            assert!(
+                scoped_report.passed,
+                "scoped auto mode should not execute unrelated failing tests/test_b.py: {:?}",
+                scoped_report.checks
+            );
+        }
         assert_eq!(scoped_report.deep_check_mode, "auto_ran");
         let pytest_run = scoped_report
             .reruns
@@ -5225,12 +5231,20 @@ error: could not compile `demo` (lib test) due to 1 previous error
             .expect("expected scoped pytest rerun");
         assert!(pytest_run.args.contains(&"tests/test_a.py".to_string()));
         assert!(!pytest_run.args.contains(&"tests/test_b.py".to_string()));
+        if cfg!(windows) {
+            assert_eq!(pytest_run.exit_code, None);
+            assert!(!pytest_run.passed);
+        }
         let orig_run = scoped_report
             .reruns
             .iter()
             .find(|r| r.tool == "pytest (baseline)")
             .expect("expected scoped baseline pytest rerun");
         assert!(orig_run.args.contains(&"tests/test_a.py".to_string()));
+        if cfg!(windows) {
+            assert_eq!(orig_run.exit_code, None);
+            assert!(!orig_run.passed);
+        }
 
         // 3. Test config changed (`pyproject.toml`) -> Auto falls back to full suite and catches test_b.py!
         fs::write(
@@ -5247,6 +5261,10 @@ error: could not compile `demo` (lib test) due to 1 previous error
             .find(|r| r.tool == "pytest")
             .unwrap();
         assert!(!pytest_full.args.contains(&"tests/test_a.py".to_string()));
+        if cfg!(windows) {
+            assert_eq!(pytest_full.exit_code, None);
+            assert!(!pytest_full.passed);
+        }
     }
 
     #[test]

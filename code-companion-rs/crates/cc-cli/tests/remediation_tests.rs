@@ -558,28 +558,46 @@ fn remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill() {
     // Static #15: timed-out command spawning a background child kills entire process group
     #[cfg(unix)]
     {
-        let pid_file = ws.path().join("bg_child.pid");
+        let ready = ws.path().join("bg_child_ready");
+        let survived = ws.path().join("bg_child_survived");
+        std::fs::write(
+            ws.path().join("timeout_test.py"),
+            r#"
+import subprocess
+import sys
+
+child = """
+import pathlib
+import time
+pathlib.Path("bg_child_ready").touch()
+time.sleep(4)
+pathlib.Path("bg_child_survived").touch()
+"""
+subprocess.run(
+    [sys.executable, "-c", child],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    check=True,
+)
+"#,
+        )
+        .unwrap();
         let mut full = StdioMcpClient::spawn(
             ws.path(),
             cfg.path(),
             &["--profile", "full"],
             &[("CODE_COMPANION_COMMAND_TIMEOUT_SECS", "2")],
         );
-        let script = format!(
-            "import subprocess, time; p = subprocess.Popen(['sleep', '30']); open(r'{}', 'w').write(str(p.pid)); time.sleep(30)",
-            pid_file.display()
-        );
         let (out, is_err) = full.call_tool(
             "run_command",
-            json!({ "command": format!("python3 -c \"{script}\"") }),
+            json!({ "command": "python3 timeout_test.py" }),
         );
         assert!(is_err && out.contains("timed out"), "expected timeout: {out}");
-        std::thread::sleep(Duration::from_millis(200));
-        if let Ok(pid_str) = std::fs::read_to_string(&pid_file) {
-            let pid: i32 = pid_str.trim().parse().unwrap();
-            let alive = unsafe { libc::kill(pid, 0) } == 0;
-            assert!(!alive, "Static #15 failed: grandchild pid {pid} survived timeout!");
-        }
+        assert!(ready.is_file(), "background child never started: {out}");
+        // A PID observed inside Bubblewrap belongs to a different PID namespace.
+        // Wait past the child fixture's four-second delay and check its workspace marker.
+        std::thread::sleep(Duration::from_secs(4));
+        assert!(!survived.exists(), "background child survived the timeout");
     }
 
     // report --strict exits non-zero when ledger is tampered

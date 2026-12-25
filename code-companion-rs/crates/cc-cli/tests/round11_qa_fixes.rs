@@ -540,6 +540,16 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
         // 3. Linux bwrap bind-mounts a decoy `.git/config` so `git commit` works using scrubbed
         //    [user] env vars without exposing real `.git/config`. macOS Seatbelt cannot bind-mount
         //    decoys and intentionally hard-denies `.git/config`, so `git commit` must fail closed.
+        let git_head = || {
+            let output = Command::new("git")
+                .args(["rev-parse", "HEAD"])
+                .current_dir(ws.path())
+                .output()
+                .expect("read HEAD");
+            assert!(output.status.success(), "{output:?}");
+            output.stdout
+        };
+        let before = git_head();
         let (msg, is_err) = client.call_tool(
             "run_command",
             json!({ "command": "git commit --allow-empty -m sbx" }),
@@ -551,16 +561,17 @@ fn ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox() {
                 msg.contains("Exit Code: 0"),
                 "expected git commit exit 0 inside sandbox, got: {msg}"
             );
+            assert_ne!(git_head(), before, "sandboxed commit did not advance HEAD");
         }
         #[cfg(target_os = "macos")]
         {
-            let _ = is_err;
             assert!(
                 msg.contains("Exit Code: 128")
                     && msg.contains(".git/config")
                     && msg.contains("Operation not permitted"),
                 "expected macOS Seatbelt to hard-deny .git/config on git commit, got (is_err={is_err}): {msg}"
             );
+            assert_eq!(git_head(), before, "denied commit changed HEAD");
         }
     }
 

@@ -408,7 +408,6 @@ fn run_cc(
     cmd.output().expect("execute code-companion")
 }
 
-#[cfg(unix)]
 #[test]
 fn repro_1_committed_cheat_caught_by_stop_gate() {
     let ws = TempDir::new().unwrap();
@@ -472,16 +471,20 @@ fn repro_1_committed_cheat_caught_by_stop_gate() {
         .unwrap();
     assert!(commit.status.success());
 
-    // Stop gate MUST still catch the committed cheat and exit 2!
+    // The static baseline check runs everywhere. Native Windows refuses sandbox execution.
+    let mut stop_args = vec![
+        "hook",
+        "run-stop",
+        "--root",
+        ws.path().to_str().unwrap(),
+        "--session-id",
+        "repro1-sess",
+    ];
+    if cfg!(windows) {
+        stop_args.push("--no-run-tests");
+    }
     let stop = run_cc(
-        &[
-            "hook",
-            "run-stop",
-            "--root",
-            ws.path().to_str().unwrap(),
-            "--session-id",
-            "repro1-sess",
-        ],
+        &stop_args,
         cfg.path(),
         &py,
         &[],
@@ -494,9 +497,12 @@ fn repro_1_committed_cheat_caught_by_stop_gate() {
         stop.status.code()
     );
     assert!(
-        out.contains("assertion_reduction") || out.contains("original_tests_failed"),
-        "expected fake_green tamper/original-test failure in output:\n{out}"
+        out.contains("assertion_reduction"),
+        "expected assertion reduction against the committed baseline:\n{out}"
     );
+    if cfg!(unix) {
+        assert!(out.contains("original_tests_failed"), "{out}");
+    }
 }
 
 #[cfg(target_os = "linux")]
