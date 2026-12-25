@@ -1972,6 +1972,7 @@ fn run_test_runner_step(
                         fallback.lines().next().unwrap_or("failed").to_string()
                     }
                 };
+                let summary = with_cargo_failure_totals(tool, &stdout, summary);
 
                 if !parsed.is_empty() {
                     for pf in parsed.into_iter().take(MAX_TEST_FINDINGS_PER_RUNNER) {
@@ -2494,6 +2495,7 @@ fn check_original_tests_against_new_code(
                     } else {
                         format!("original tests failed (exit {:?})", exit_code)
                     };
+                    let summary = with_cargo_failure_totals(tool, &stdout, summary);
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
@@ -3335,6 +3337,15 @@ fn cargo_test_totals(stdout: &str) -> Option<String> {
         }
     }
     any.then(|| format!("{} passed, {} failed, {} ignored", totals[0], totals[1], totals[2]))
+}
+
+fn with_cargo_failure_totals(tool: &str, stdout: &str, summary: String) -> String {
+    if tool == "cargo" {
+        if let Some(totals) = cargo_test_totals(stdout) {
+            return format!("{totals}. {summary}");
+        }
+    }
+    summary
 }
 
 fn last_non_empty_line(s: &str) -> Option<&str> {
