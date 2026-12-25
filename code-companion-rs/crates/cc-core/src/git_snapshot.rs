@@ -1,11 +1,13 @@
 //! Per-command Git configuration for macOS Seatbelt. Git reads the generated config from a
 //! private common directory while its index, refs and objects still belong to the real repo.
 
-use std::ffi::OsStr;
-use std::fs::{self, OpenOptions};
+use std::ffi::{CString, OsStr};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, Write};
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{symlink, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use tempfile::{Builder, TempDir};
@@ -248,11 +250,45 @@ fn protected_metadata_dir(path: &Path) -> bool {
         })
 }
 
+fn open_at(directory: &File, name: &OsStr, flags: libc::c_int) -> io::Result<File> {
+    let name = CString::new(name.as_bytes()).map_err(|_| io::ErrorKind::InvalidInput)?;
+    // SAFETY: The directory fd and NUL-terminated entry name outlive the call.
+    let fd = unsafe { libc::openat(directory.as_raw_fd(), name.as_ptr(), flags) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: openat returned a new owned descriptor.
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
 fn read_small_file(path: &Path) -> io::Result<Vec<u8>> {
-    let file = OpenOptions::new()
+    let parent = path
+        .parent()
+        .filter(|path| path.is_absolute())
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let no_links = libc::O_NOFOLLOW | libc::O_CLOEXEC;
+    let mut directory = OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
+        .custom_flags(libc::O_DIRECTORY)
+        .open("/")?;
+    // Pin each directory while opening the next component. A concurrent rename cannot
+    // redirect a checked config path through a symlink into another repository or home.
+    for component in parent.components().skip(1) {
+        let Component::Normal(entry) = component else {
+            return Err(io::ErrorKind::InvalidInput.into());
+        };
+        directory = open_at(
+            &directory,
+            entry,
+            libc::O_RDONLY | libc::O_DIRECTORY | no_links,
+        )?;
+    }
+    let file = open_at(
+        &directory,
+        name,
+        libc::O_RDONLY | libc::O_NONBLOCK | no_links,
+    )?;
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.nlink() != 1 || metadata.len() > MAX_CONFIG_BYTES {
         return Err(io::ErrorKind::InvalidData.into());
@@ -321,6 +357,13 @@ fn global_identity(
         home.map(|home| home.join(".gitconfig")),
     ];
     for path in paths.into_iter().flatten() {
+        let parent = path.parent().expect("global config parent");
+        let parent = match parent.canonicalize() {
+            Ok(parent) => parent,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => return Err("global Git config directory is unreadable"),
+        };
+        let path = parent.join(path.file_name().expect("global config filename"));
         if let Some(settings) = optional_config(&path)? {
             for (key, value) in settings {
                 if matches!(key.as_str(), "user.name" | "user.email") && missing(&key) {
@@ -598,6 +641,12 @@ mod tests {
         fs::rename(&config, root.join("config-target")).unwrap();
         symlink(root.join("config-target"), &config).unwrap();
         assert!(prepare(&root, &[&root], "status", None).is_err());
+
+        let alias = root.join("metadata-alias");
+        symlink(&root, &alias).unwrap();
+        let through_alias = alias.join("config-target");
+        assert!(fs::read(&through_alias).is_ok());
+        assert!(read_small_file(&through_alias).is_err());
     }
 
     #[test]
