@@ -130,6 +130,7 @@ code-companion checkpoint restore --root /path/to/repo
 # Modular verification & PR report card (tests & linters run inside fail-closed bwrap clean room)
 code-companion verify --root /path/to/repo --base origin/main --run-tests-mode auto --format markdown
 code-companion verify --root /path/to/repo --base origin/main --run-tests-mode always --format markdown
+code-companion verify --root /path/to/repo --run-tests --cargo-manifest-path crates/project/Cargo.toml --test-timeout-secs 600
 code-companion verify --root /path/to/repo --run-tests --format markdown              # alias for always
 code-companion verify --root /path/to/repo --run-tests-mode never --format markdown   # alias: false
 code-companion verify --root /path/to/repo --run-tests --allow-network                # opt-in host/external net

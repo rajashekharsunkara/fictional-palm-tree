@@ -22,6 +22,10 @@ inputs:
     description: 'Relative Cargo.toml path for a Rust workspace nested below the repository root.'
     required: false
     default: ''
+  test-timeout-secs:
+    description: 'Time budget for each sandboxed test suite and its build.'
+    required: false
+    default: ''
   scope-paths:
     description: 'Optional comma-separated allowed path prefixes for scope-creep checks.'
     required: false
@@ -312,6 +316,7 @@ runs:
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         RUN_TESTS: ${{ inputs.run-tests }}
         CARGO_MANIFEST_PATH: ${{ inputs.cargo-manifest-path }}
+        TEST_TIMEOUT_SECS: ${{ inputs.test-timeout-secs }}
         SCOPE_PATHS: ${{ inputs.scope-paths }}
         CC_BIN: ${{ steps.locate.outputs.bin }}
       run: |
@@ -334,6 +339,9 @@ runs:
         ARGS+=(--run-tests-mode "$RUN_TESTS")
         if [[ -n "$CARGO_MANIFEST_PATH" ]]; then
           ARGS+=(--cargo-manifest-path "$CARGO_MANIFEST_PATH")
+        fi
+        if [[ -n "$TEST_TIMEOUT_SECS" ]]; then
+          ARGS+=(--test-timeout-secs "$TEST_TIMEOUT_SECS")
         fi
         if [[ -n "$SCOPE_PATHS" ]]; then
           IFS=',' read -ra SCOPES <<< "$SCOPE_PATHS"

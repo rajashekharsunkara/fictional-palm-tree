@@ -216,6 +216,8 @@ pub struct VerifyOptions {
     pub run_tests_mode: Option<RunTestsMode>,
     /// Relative Cargo manifest for a Rust workspace nested below the verification root.
     pub cargo_manifest_path: Option<PathBuf>,
+    /// Timeout for each independently executed test suite, including its build.
+    pub test_timeout: Option<std::time::Duration>,
     /// Allow network access inside the clean-room sandbox. Defaults to `false` (private loopback only).
     pub allow_network: bool,
     /// Optional scrubbed environment supplied by caller (e.g. `cc_core::build_scrubbed_env`).
@@ -251,6 +253,10 @@ impl VerifyOptions {
         } else {
             RunTestsMode::Never
         })
+    }
+
+    fn test_timeout(&self) -> std::time::Duration {
+        self.test_timeout.unwrap_or_else(|| std::time::Duration::from_secs(120))
     }
 }
 
@@ -1838,7 +1844,7 @@ fn run_test_runner_step(
         None,
         &[],
         &[],
-        std::time::Duration::from_secs(120),
+        options.test_timeout(),
     );
 
     match outcome {
@@ -2339,7 +2345,7 @@ fn check_original_tests_against_new_code(
             Some(&orig_env),
             &extra_rw_roots,
             &extra_ro_roots,
-            std::time::Duration::from_secs(120),
+            options.test_timeout(),
         );
 
         match outcome {

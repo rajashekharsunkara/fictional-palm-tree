@@ -41,6 +41,8 @@ jobs:
           base-ref: origin/${{ github.base_ref }}
           pr-body: ${{ github.event.pull_request.body }}
           run-tests: 'true'
+          # Verify compiles the full workspace and its restored baseline inside Bubblewrap.
+          test-timeout-secs: '600'
           cargo-manifest-path: code-companion-rs/Cargo.toml
           strict: 'true'
           comment-pr: 'true'
