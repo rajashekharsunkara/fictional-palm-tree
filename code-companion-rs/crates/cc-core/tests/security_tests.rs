@@ -3,13 +3,14 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
 
+#[cfg(unix)]
+use cc_core::resolve_trusted_command_binary;
 use cc_core::{
     build_scrubbed_env, contains_secret, find_binary, harden_git_argv, is_protected_path,
-    resolve_and_validate_outbound_request, resolve_trusted_command_binary, scrub_secrets,
-    validate_and_split_command, validate_outbound_request,
-    validate_outbound_request_with_blocked_ports, PermissionProfile, SecurityError, TokenManager,
-    ToolProfile, ValidatedOutboundTarget, WorkspacePolicy, BOUNDED_COMMANDS, CODING_TOOLS,
-    FULL_TOOLS, MINIMAL_TOOLS, TEST_RUNNER_COMMANDS,
+    resolve_and_validate_outbound_request, scrub_secrets, validate_and_split_command,
+    validate_outbound_request, validate_outbound_request_with_blocked_ports, PermissionProfile,
+    SecurityError, TokenManager, ToolProfile, ValidatedOutboundTarget, WorkspacePolicy,
+    BOUNDED_COMMANDS, CODING_TOOLS, FULL_TOOLS, MINIMAL_TOOLS, TEST_RUNNER_COMMANDS,
 };
 use tempfile::TempDir;
 
