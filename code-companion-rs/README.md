@@ -26,7 +26,7 @@ CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --bin code-companion
 CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo build --release --bin code-companion
 ```
 
-Verified baseline: **0 clippy warnings** (`-D warnings`) and **212/212 workspace tests passing** (Round 15).
+Verified baseline: **0 clippy warnings** (`-D warnings`) and **227/227 Linux workspace tests passing** (Round 18; `205/205` macOS Xcode & CLT and `179/179` Windows on `9abfc51`, plus 2 cross-platform `cc-verify` formatting tests added in `44c147b`).
 
 ### Promoting the Release Binary (`~/.local/bin/code-companion`)
 
@@ -85,7 +85,7 @@ sudo sysctl -w user.max_user_namespaces=15000
 |---|---|---|---|
 | `x86_64-unknown-linux-musl` | Built (`cross`, `ubuntu-latest`) | Full workspace test suite + `bwrap` enabled + `scripts/e2e_smoke.py` on `debian:bookworm`, `fedora:latest`, `archlinux:latest`, `opensuse/tumbleweed:latest`, `alpine:latest`; separate restricted-container fail-closed job (`debian:bookworm`, `alpine:latest`). Native glibc `x86_64-unknown-linux-gnu` also tested on `ubuntu-latest`. | **Tested (CI)** |
 | `aarch64-unknown-linux-musl` | Built (`cross`, `ubuntu-latest`) | Not run in `ci.yml` | **Build-only / Untested** |
-| `aarch64-apple-darwin` | Built (`macos-latest`) | `clippy -D warnings` + `cargo test --workspace` + Seatbelt hard-deny tests + `scripts/e2e_smoke.py` on `macos-latest` | **Tested (CI)** |
+| `aarch64-apple-darwin` | Built (`macos-latest`) | `clippy -D warnings` + `cargo test --workspace` + Seatbelt hard-deny & checked Git-snapshot tests + `16/16` `scripts/e2e_smoke.py` in separate `macOS xcode` and `macOS command-line-tools` jobs | **Tested (CI)** |
 | `x86_64-apple-darwin` | Cross-compiled from ARM64 `macos-latest` | Not run natively in `ci.yml` | **Build-only / Untested** |
 | `x86_64-pc-windows-msvc` | Built (`windows-latest`) | `clippy -D warnings` + `cargo test --workspace` + fail-closed refusal & secret-scrubbing tests + `scripts/e2e_smoke.py` on `windows-latest` | **Tested (CI)** |
 | RHEL/Rocky/Alma, Kali, NixOS | Uses `*-linux-musl` (or source) | Not directly run in `ci.yml` distro matrix | **Untested in CI** |

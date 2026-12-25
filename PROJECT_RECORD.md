@@ -594,6 +594,34 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 - **Portable E2E smoke test & honest platform matrix (`code-companion-rs/scripts/e2e_smoke.py`, `code-companion-rs/README.md`, `PRODUCT_PLAN.md`):**
   - Added stdlib-only Python 3 `scripts/e2e_smoke.py` (16 end-to-end checks: `--version`, `doctor`, stdio MCP `tools/list` + `write_file` + `replace_content` + `undo_last_edit` + `view_file` secret scrubbing + `run_command`, `hook session-start`, `verify --run-tests` + `fake_green`, `hook run-stop`, and `hook install` + `hook scan`) wired into Ubuntu, macOS (Xcode & CLT), Windows, and all 5 Linux distro jobs.
   - Documented the `release.yml` vs `ci.yml` verification table in `README.md` and `PRODUCT_PLAN.md`, marking `x86_64-unknown-linux-musl` (+ 5 distros), `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc` as **Tested (CI)**; `aarch64-unknown-linux-musl` and `x86_64-apple-darwin` as **Build-only / Untested**; RHEL/Rocky/Alma/Kali/NixOS as **Untested in CI**; and `zed-companion/` as **Frozen baseline / Untested in CI**.
+- **Ubuntu 22.04 `pytest 6.2.5` `sys.path[0]` fix & structured PR Report-Card failure formatting (`275d7e1`, `44c147b`, merged to `main` at `49c5ce5`):**
+  - Updated `/usr/local/bin/pytest` in both `.github/workflows/code-companion-verify.yml` and `code-companion-rs/.github/workflows/code-companion-verify.yml` (`275d7e1`) to replace `/usr/local/bin` in `sys.path[0]` with `os.getcwd()` before calling `pytest.console_main()`, fixing Ubuntu 22.04 `pytest 6.2.5` `ModuleNotFoundError: No module named 'app'` on 8 tests.
+  - Updated `cc-verify/src/checks.rs` and `cc-verify/src/format.rs` (`44c147b`) so huge Rust panic/debug dumps are summarized cleanly in bullets (`<=220` chars) and rerun table cells (`<=140`/`220` chars), shortened repeated `original_tests_failed` boilerplate (keeping the no-CLI-command security invariant), moved long/multiline snippets into collapsible `<details><summary>Output excerpt</summary>` fenced `text` blocks, and added 2 unit tests (`summarize_and_bound_failure_details_prevent_report_blobs`, `formats_large_test_failure_blobs_into_concise_bullets_and_collapsible_excerpts`).
+  - Replaced PR #1's stale report comment (`#issuecomment-8056645680`) with the clean passing `ubuntu:22.04` Podman report card and merged PR #1 into `main` (`49c5ce5b200ce278f07ca73f5100388574d587a1`).
+
+### Verification Evidence
+- **Local Fedora 45 (`44c147b` / `49c5ce5`):**
+  - `CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo clippy --workspace --all-targets -- -D warnings`: **PASS (0 warnings)**
+  - `CC=/usr/bin/gcc CXX=/usr/bin/g++ cargo test --workspace`: **227 passed, 0 failed, 0 ignored** (`cc-core` 57/57, `cc-storage` 17/17, `cc-tools` 47/47, `cc-verify` 45/45, `cc-cli` 61/61)
+  - Workflow hygiene: 7 YAML files + 63 `bash -n` run blocks validated, 0 inline `${{ }}` expressions in `run:` blocks.
+- **Exact `ubuntu:22.04` Podman `Code Companion Verify` (`44c147b`, exact `python3-pytest 6.2.5` + nested `bwrap` + `275d7e1` `/usr/local/bin/pytest`):**
+  - Exit `0`, `0` critical findings; `ruff` PASS (`0` new lint errors); `cargo test` PASS (**227 passed, 0 failed, 0 ignored**); `cargo (baseline) test` PASS (**227 passed, 0 failed, 0 ignored**).
+- **GitHub Actions `CI` (`RUN 51810637649` on `9abfc51`) — 13/13 GREEN:**
+  - Ubuntu + Debian, Fedora, Arch, openSUSE, Alpine (`musl`): **225 passed, 0 failed, 0 ignored, 0 filtered** + **16/16** `e2e_smoke.py` checks each.
+  - macOS full Xcode & macOS Command Line Tools: **205 passed, 0 failed, 0 ignored, 0 filtered** + **16/16** `e2e_smoke.py` checks each.
+  - Windows: **179 passed, 0 failed, 0 ignored, 0 filtered** + **16/16** `e2e_smoke.py` checks.
+  - Validate Action & Workflow YAML / `bash -n`, Build Static Linux `musl` Binary & Test Suite, Restricted Container Fail-Closed (Debian & Alpine): all **success**.
+- **GitHub Actions Quota Caveat (Honest Accounting):**
+  - The private repo `rajashekharsunkara/fictional-palm-tree` hit its 2,000-minute monthly Free Actions cap (`2,037` billed min: 807 Linux + 84×10 macOS + 195×2 Windows; `$0.00` charged) right after `9abfc51`; GitHub resets the quota on **2027-01-01 00:00 UTC**. Consequently, GitHub-hosted runs on `275d7e1`/`44c147b`/`49c5ce5` have not executed on GitHub's runners yet (the `275d7e1`/`44c147b` changes were verified locally on Fedora 45 + in `ubuntu:22.04` Podman above).
+
+### Next-Session Handoff
+- **Git state:** `main` is synced with `origin/main` (clean working tree; PR #1 merged at `49c5ce5` + this docs sync commit).
+- **Build & auth notes:** Always prefix local Cargo commands on this Fedora host with `CC=/usr/bin/gcc CXX=/usr/bin/g++`. GitHub token for `rajashekharsunkara/fictional-palm-tree` (private) is stored at `~/.config/code-companion/github.env` (`0600` — never print, log, or commit). Do not touch `zed-companion/` or `~/.cache/cc-review/`.
+- **Local binary note:** `~/.local/bin/code-companion` is still the Round 15 binary until explicitly re-promoted via `install -m 755 code-companion-rs/target/release/code-companion ~/.local/bin/code-companion`.
+- **Next stage (`PRODUCT_PLAN.md` §5 & §7 Stage 2b → Stage 3):** (1) live dogfooding on real Claude Code CLI, Codex CLI, and external web connectors (Claude Web, ChatGPT Dev Mode, Gemini, Grok via Cloudflare Tunnel); (2) add `paths` filtering to `ci.yml` so workflow/doc tweaks don't burn 10× macOS minutes, then re-verify on GitHub Actions after `2027-01-01 00:00 UTC` (or via self-hosted/alt CI) and tag `v0.2.0` to test `release.yml` + `install.{sh,ps1}` + `action.yml` prebuilt downloads; (3) clean up unverified competitor names in `docs/self-audit-launch.md` and prepare the public OSS launch.
+
+### Updates Made to `PRODUCT_PLAN.md`
+- Updated header date (`2026-12-25`), Companion Log range (`Rounds 0–18`), Repository Layout, 5-Crate Workspace Map (`227/227` Linux tests with exact per-crate counts), Platform CI Matrix (macOS Xcode + CLT split), §5 Remaining Before Public Release, and §7 Validation-First Sequence (marking Stage 2a cross-OS CI / PR #1 merge complete and laying out the exact next-session queue). Also synced `code-companion-rs/README.md` verified test counts and macOS CI job descriptions.
 
 ---
 
