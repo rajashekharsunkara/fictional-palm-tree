@@ -70,11 +70,14 @@ impl TempProfileDir {
         } else {
             base
         };
-        tempfile::Builder::new()
-            .prefix("cc-browser-")
-            .rand_bytes(6)
-            .tempdir_in(base)
-            .map(Self)
+        let mut profile = tempfile::Builder::new();
+        profile.prefix("cc-browser-").rand_bytes(6);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            profile.permissions(fs::Permissions::from_mode(0o700));
+        }
+        profile.tempdir_in(base).map(Self)
     }
 
     fn configure(&self, cmd: &mut Command) {
