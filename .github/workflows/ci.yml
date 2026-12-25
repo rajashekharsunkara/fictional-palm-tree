@@ -326,6 +326,122 @@ jobs:
           set -euo pipefail
           python3 "${WS_DIR}/scripts/e2e_smoke.py" --bin "${WS_DIR}/target/debug/code-companion"
 
+      - name: Diagnose macOS Seatbelt sandbox-exec failure
+        if: failure()
+        shell: bash
+        run: |
+          set -u
+          echo "=== macOS version / arch ==="
+          sw_vers
+          uname -m
+
+          BASE_PROFILE='(version 1)
+          (deny default)
+          (allow process-exec)
+          (allow process-fork)
+          (allow signal (target self))
+          (allow sysctl-read)
+          (allow process-info* (target self))
+          (allow mach-lookup)
+          (deny network*)
+          (allow file-read-metadata)
+          (allow file-read*
+            (subpath "/usr")
+            (subpath "/bin")
+            (subpath "/sbin")
+            (subpath "/lib")
+            (subpath "/System")
+            (subpath "/Library")
+            (subpath "/opt/homebrew")
+            (subpath "/usr/local")
+            (subpath "/private/etc")
+            (subpath "/etc")
+            (subpath "/private/var/db")
+            (subpath "/dev"))
+          (allow file-map-executable
+            (subpath "/usr")
+            (subpath "/bin")
+            (subpath "/sbin")
+            (subpath "/lib")
+            (subpath "/System")
+            (subpath "/Library")
+            (subpath "/opt/homebrew")
+            (subpath "/usr/local")
+            (subpath "/private/etc")
+            (subpath "/etc")
+            (subpath "/private/var/db"))
+          (allow file-write*
+            (literal "/dev/null")
+            (literal "/dev/zero")
+            (literal "/dev/tty")
+            (literal "/dev/dtracehelper"))'
+
+          run_probe() {
+            local label="$1"
+            local mode="$2"
+            local profile="$3"
+            local rc=0
+            local out_file="${RUNNER_TEMP}/sb-diag.out"
+            : > "$out_file"
+            case "$mode" in
+              dashdash)
+                /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1
+                rc=$?
+                ;;
+              nodash)
+                /usr/bin/sandbox-exec -p "$profile" /usr/bin/true >"$out_file" 2>&1
+                rc=$?
+                ;;
+              envclear)
+                env -i /usr/bin/sandbox-exec -p "$profile" -- /usr/bin/true >"$out_file" 2>&1
+                rc=$?
+                ;;
+            esac
+            echo "probe[$label]: rc=$rc"
+            if [[ -s "$out_file" ]]; then
+              head -c 512 "$out_file"
+              echo
+            fi
+          }
+
+          echo "=== Seatbelt bisection ==="
+          run_probe "base_dashdash" dashdash "$BASE_PROFILE"
+          run_probe "base_nodash" nodash "$BASE_PROFILE"
+          run_probe "base_envclear" envclear "$BASE_PROFILE"
+          run_probe "plus_file_test_existence" dashdash "${BASE_PROFILE}"$'\n(allow file-test-existence)'
+          run_probe "plus_root_literal" dashdash "${BASE_PROFILE}"$'\n(allow file-read* (literal "/"))'
+          run_probe "plus_file_ioctl" dashdash "${BASE_PROFILE}"$'\n(allow file-ioctl)'
+          run_probe "plus_ipc_posix_shm" dashdash "${BASE_PROFILE}"$'\n(allow ipc-posix-shm*)'
+          run_probe "plus_system_volumes" dashdash "${BASE_PROFILE}"$'\n(allow file-read* file-map-executable (subpath "/System/Volumes"))'
+          run_probe "plus_process_exec_star" dashdash "${BASE_PROFILE}"$'\n(allow process-exec*)'
+          run_probe "plus_dev_map_exec" dashdash "${BASE_PROFILE}"$'\n(allow file-map-executable (subpath "/dev"))'
+          run_probe "plus_env_regex_deny" dashdash "${BASE_PROFILE}"$'\n(deny file-read* file-write* (regex #"/\\.env$"))'
+
+          echo "=== Unified log (last 2m sandbox entries) ==="
+          log show --style syslog --last 2m \
+            --predicate 'subsystem == "com.apple.sandbox" OR eventMessage contains[c] "Sandbox:"' \
+            >"${RUNNER_TEMP}/sb-log.txt" 2>&1
+          LOG_RC=$?
+          echo "log show rc=${LOG_RC}"
+          tail -n 60 "${RUNNER_TEMP}/sb-log.txt"
+
+          echo "=== DiagnosticReports (newest) ==="
+          REPORT_DIR="${HOME}/Library/Logs/DiagnosticReports"
+          if [[ -d "$REPORT_DIR" ]]; then
+            ls -lt "$REPORT_DIR" | head -n 15
+            NEWEST="$(find "$REPORT_DIR" -maxdepth 1 -type f \( -name '*.ips' -o -name '*.crash' \) -print | head -n 5)"
+            if [[ -n "$NEWEST" ]]; then
+              while IFS= read -r f; do
+                echo "--- ${f} ---"
+                head -n 80 "$f"
+              done <<< "$NEWEST"
+            else
+              echo "(no .ips/.crash files in ${REPORT_DIR})"
+            fi
+          else
+            echo "(no ${REPORT_DIR})"
+          fi
+
   test-windows:
     name: Clippy, Tests & E2E (Windows)
     runs-on: windows-latest
@@ -795,6 +911,9 @@ jobs:
               ;;
           esac
 
+          export HOME="/tmp/cc-home"
+          mkdir -p "$HOME"
+
           bwrap --version
           git --version
           python3 --version
@@ -824,10 +943,22 @@ jobs:
               :
             fi
             cat /tmp/ldd.out
-            if ! grep -Eiq "statically linked|static-pie|not a dynamic executable|Not a valid dynamic program" /tmp/ldd.out; then
-              echo "Expected static musl binary on Alpine, got unexpected ldd output" >&2
-              exit 1
-            fi
+            python3 - /tmp/ldd.out <<'PY'
+          import re
+          import sys
+
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          low = text.lower()
+          if any(tok in low for tok in ("statically linked", "static-pie", "not a dynamic executable", "not a valid dynamic program")):
+              print("Alpine ldd check: confirmed static binary")
+          else:
+              lines = [l.strip() for l in text.splitlines() if l.strip()]
+              # static-pie musl binaries report only the self-relocating musl loader line and no "=>" NEEDED libs.
+              self_loader = re.compile(r"^/lib/ld-musl-x86_64\.so\.1(?:\s+\(0x[0-9a-fA-F]+\))?$")
+              if not lines or any("=>" in l or not self_loader.match(l) for l in lines):
+                  raise SystemExit(f"Expected static musl binary on Alpine, got unexpected ldd output:\n{text}")
+              print("Alpine ldd check: confirmed static-pie musl (only self-relocating ld-musl-x86_64.so.1)")
+          PY
           fi
 
           TRUE_BIN="$(command -v true)"
@@ -893,11 +1024,12 @@ jobs:
           SH
 
           # Minimal capability/security-opt set required for nested bwrap inside Docker
-          # (avoids --privileged while permitting mount/user namespaces).
+          # (avoids --privileged while permitting mount/user/pid namespaces and unmasked /proc).
           docker run --rm \
             --cap-add=SYS_ADMIN \
             --security-opt seccomp=unconfined \
             --security-opt apparmor=unconfined \
+            --security-opt systempaths=unconfined \
             -e HOME=/tmp/cc-home \
             -v "${WS_ABS}:${BUILD_WS_DIR}:ro" \
             -v "${TESTS_DIR}/target:${BUILD_TARGET_DIR}:ro" \
