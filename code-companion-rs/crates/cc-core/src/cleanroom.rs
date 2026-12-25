@@ -773,10 +773,9 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         out.push_str("(deny network*)\n\n");
     }
 
-    // System runtime reads & minimal /dev writes.
-    out.push_str("(allow file-read-metadata)\n");
-    out.push_str("(allow file-read*\n");
-    for sys_dir in [
+    // System runtime reads, executable mappings (required by dyld on macOS 14/15 under deny default),
+    // and minimal /dev writes.
+    const SYS_READ_DIRS: &[&str] = &[
         "/usr",
         "/bin",
         "/sbin",
@@ -789,9 +788,8 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         "/etc",
         "/private/var/db",
         "/dev",
-    ] {
-        out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
-    }
+    ];
+    let mut home_toolchain_dirs = Vec::new();
     if let Some(ref h) = home {
         for rel in [
             ".rustup",
@@ -809,10 +807,27 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         ] {
             let candidate = h.join(rel);
             if !is_forbidden_host_secret_path_macos(&candidate, Some(h.as_path())) {
-                let escaped = normalize_sbpl_dir(&candidate)?;
-                out.push_str(&format!("  (subpath \"{escaped}\")\n"));
+                home_toolchain_dirs.push(normalize_sbpl_dir(&candidate)?);
             }
         }
+    }
+    out.push_str("(allow file-read-metadata)\n");
+    out.push_str("(allow file-read*\n");
+    for sys_dir in SYS_READ_DIRS {
+        out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
+    }
+    for escaped in &home_toolchain_dirs {
+        out.push_str(&format!("  (subpath \"{escaped}\")\n"));
+    }
+    out.push_str(")\n");
+    out.push_str("(allow file-map-executable\n");
+    for sys_dir in SYS_READ_DIRS {
+        if *sys_dir != "/dev" {
+            out.push_str(&format!("  (subpath \"{sys_dir}\")\n"));
+        }
+    }
+    for escaped in &home_toolchain_dirs {
+        out.push_str(&format!("  (subpath \"{escaped}\")\n"));
     }
     out.push_str(")\n");
     out.push_str("(allow file-write*\n");
@@ -821,13 +836,17 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
     }
     out.push_str(")\n\n");
 
-    // Workspace & explicit extra root read rules.
+    // Workspace & explicit extra root read + executable-mapping rules.
     out.push_str(&format!("(allow file-read* (subpath \"{ws}\"))\n"));
+    out.push_str(&format!("(allow file-map-executable (subpath \"{ws}\"))\n"));
     let mut allowed_rw = Vec::new();
     for rw in &opts.extra_rw_roots {
         if !is_forbidden_host_secret_path_macos(rw, home.as_deref()) {
             let escaped = normalize_sbpl_dir(rw)?;
             out.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+            out.push_str(&format!(
+                "(allow file-map-executable (subpath \"{escaped}\"))\n"
+            ));
             allowed_rw.push(escaped);
         }
     }
@@ -836,6 +855,9 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
         if !is_forbidden_host_secret_path_macos(ro, home.as_deref()) {
             let escaped = normalize_sbpl_dir(ro)?;
             out.push_str(&format!("(allow file-read* (subpath \"{escaped}\"))\n"));
+            out.push_str(&format!(
+                "(allow file-map-executable (subpath \"{escaped}\"))\n"
+            ));
             allowed_ro.push(escaped);
         }
     }
@@ -856,21 +878,29 @@ pub fn try_build_macos_seatbelt_profile(opts: &CleanRoomOptions) -> io::Result<S
 
     // Deny `.code-companion` internals broadly, then re-allow only primary sandbox subdirs
     // (handling nested workspaces located inside a parent `.code-companion/sandbox_tmp/` tree).
-    out.push_str("(deny file-read* file-write* (regex #\"/\\.code-companion(/|$)\"))\n");
+    out.push_str(
+        "(deny file-read* file-write* file-map-executable (regex #\"/\\.code-companion(/|$)\"))\n",
+    );
     if path_has_component(&opts.workspace_root, ".code-companion") {
         out.push_str(&format!("(allow file-read* (subpath \"{ws}\"))\n"));
+        out.push_str(&format!(
+            "(allow file-map-executable (subpath \"{ws}\"))\n"
+        ));
         if opts.allow_writes {
             out.push_str(&format!("(allow file-write* (subpath \"{ws}\"))\n"));
         }
         out.push_str(&format!(
-            "(deny file-read* file-write* (subpath \"{ws_cc_dir}\"))\n"
+            "(deny file-read* file-write* file-map-executable (subpath \"{ws_cc_dir}\"))\n"
         ));
     }
     out.push_str("(allow file-read* file-write*\n");
     out.push_str(&format!("  (subpath \"{sandbox_tmp}\")\n"));
     out.push_str(&format!("  (subpath \"{sandbox_home}\")\n"));
     out.push_str(&format!("  (subpath \"{sandbox_cargo}\")\n"));
-    out.push_str(")\n\n");
+    out.push_str(")\n");
+    out.push_str(&format!(
+        "(allow file-map-executable (subpath \"{sandbox_tmp}\"))\n\n"
+    ));
 
     // Protected workspace directories & files (applied after allow rules so denials always win).
     out.push_str("(deny file-read* file-write*\n");
@@ -1525,18 +1555,31 @@ mod macos {
             .arg(probe_bin)
             .env_clear()
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .output()?;
         if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let detail = stderr.trim();
+            let raw = if !out.stderr.is_empty() {
+                String::from_utf8_lossy(&out.stderr)
+            } else {
+                String::from_utf8_lossy(&out.stdout)
+            };
+            let sanitized: String = raw
+                .trim()
+                .chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .take(512)
+                .collect();
+            let detail = sanitized.trim();
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 if detail.is_empty() {
                     format!("sandbox-exec probe exited with status {}", out.status)
                 } else {
-                    format!("sandbox-exec probe failed: {detail}")
+                    format!(
+                        "sandbox-exec probe exited with status {}: {detail}",
+                        out.status
+                    )
                 },
             ));
         }
@@ -2365,6 +2408,11 @@ mod tests {
         let ro_profile = build_macos_seatbelt_profile(&ro_opts);
         assert!(ro_profile.starts_with("(version 1)\n"), "{ro_profile}");
         assert!(ro_profile.contains("(deny default)"), "{ro_profile}");
+        assert!(ro_profile.contains("(allow file-map-executable"), "{ro_profile}");
+        assert!(
+            ro_profile.contains("(allow file-map-executable (subpath \"/Users/dev/my project\"))"),
+            "{ro_profile}"
+        );
         assert!(ro_profile.contains("deprecated sandbox-exec"), "{ro_profile}");
         assert!(ro_profile.contains("(deny network*)"), "{ro_profile}");
         assert!(!ro_profile.contains("(allow network*)"), "{ro_profile}");
