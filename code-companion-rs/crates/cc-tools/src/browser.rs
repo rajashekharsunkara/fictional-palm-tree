@@ -9,7 +9,6 @@ use std::fs;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -31,7 +30,6 @@ use crate::web::UrlValidator;
 
 const MAX_CONSOLE_CAPTURE: usize = 200;
 const MAX_LOG_LINE_CHARS: usize = 500;
-static PROFILE_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// Error returned by [`fetch_rendered_html_with_chromium`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,24 +54,33 @@ impl fmt::Display for RenderHtmlError {
 
 impl std::error::Error for RenderHtmlError {}
 
-struct TempProfileDir(PathBuf);
+struct TempProfileDir(tempfile::TempDir);
 
 impl TempProfileDir {
-    fn create() -> Option<Self> {
-        let seq = PROFILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = env::temp_dir().join(format!("cc-chromium-profile-{}-{seq}", std::process::id()));
-        fs::create_dir_all(&dir).ok()?;
-        Some(Self(dir))
+    fn create() -> std::io::Result<Self> {
+        Self::create_in(&env::temp_dir())
     }
 
-    fn path(&self) -> &Path {
-        &self.0
+    fn create_in(base: &Path) -> std::io::Result<Self> {
+        // Reserve space for our directory name and Chromium's randomly named
+        // SingletonSocket path within the Linux 108-byte Unix socket limit.
+        // Bubblewrap already provides a private /tmp, including in baseline reruns.
+        let base = if cfg!(target_os = "linux") && base.as_os_str().len() > 28 {
+            Path::new("/tmp")
+        } else {
+            base
+        };
+        tempfile::Builder::new()
+            .prefix("cc-browser-")
+            .rand_bytes(6)
+            .tempdir_in(base)
+            .map(Self)
     }
-}
 
-impl Drop for TempProfileDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+    fn configure(&self, cmd: &mut Command) {
+        cmd.arg(format!("--user-data-dir={}", self.0.path().display()));
+        #[cfg(target_os = "linux")]
+        cmd.env("TMPDIR", self.0.path());
     }
 }
 
@@ -814,7 +821,8 @@ pub async fn fetch_rendered_html_with_chromium(
         return Err(RenderHtmlError::ChromiumMissing);
     };
 
-    let profile = TempProfileDir::create();
+    let profile = TempProfileDir::create()
+        .map_err(|e| RenderHtmlError::Failed(format!("Failed creating Chromium profile: {e}")))?;
     let timeout = Duration::from_secs(timeout_secs.clamp(2, 60));
     let mut cmd = Command::new(&chromium_bin);
     cmd.args([
@@ -829,9 +837,7 @@ pub async fn fetch_rendered_html_with_chromium(
         "--remote-debugging-port=0",
         "--proxy-bypass-list=<-loopback>,localhost,127.0.0.1",
     ]);
-    if let Some(ref p) = profile {
-        cmd.arg(format!("--user-data-dir={}", p.path().display()));
-    }
+    profile.configure(&mut cmd);
     if let Some(ref rule) = host_resolver_rule {
         cmd.arg(format!("--host-resolver-rules={rule}"));
     }
@@ -1425,7 +1431,21 @@ async fn run_cdp_session(
     screenshot_out_path: Option<&Path>,
     validator: Option<UrlValidator<'_>>,
 ) -> BrowserInspectionResult {
-    let profile = TempProfileDir::create();
+    let profile = match TempProfileDir::create() {
+        Ok(profile) => profile,
+        Err(error) => {
+            return BrowserInspectionResult {
+                report: format!("Failed creating Chromium profile: {error}"),
+                screenshot_png: None,
+                saved_screenshot: None,
+                http_status: None,
+                console_error_count: 0,
+                page_error_count: 0,
+                chromium_used: false,
+                chromium_path: Some(chromium_bin.to_path_buf()),
+            };
+        }
+    };
     let timeout = Duration::from_secs(options.timeout_secs.clamp(2, 60));
     let mut cmd = Command::new(chromium_bin);
     cmd.args([
@@ -1440,9 +1460,7 @@ async fn run_cdp_session(
         "--remote-debugging-port=0",
         "--proxy-bypass-list=<-loopback>,localhost,127.0.0.1",
     ]);
-    if let Some(ref p) = profile {
-        cmd.arg(format!("--user-data-dir={}", p.path().display()));
-    }
+    profile.configure(&mut cmd);
     if let Some(rule) = host_resolver_rule {
         cmd.arg(format!("--host-resolver-rules={rule}"));
     }
@@ -1970,6 +1988,27 @@ async fn find_page_ws_url(port: u16) -> Result<String, String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn chromium_uses_a_private_short_socket_directory_for_a_deep_workspace() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempdir().unwrap();
+        let deep = root.path().join("a".repeat(96));
+        fs::create_dir(&deep).unwrap();
+        let profile = TempProfileDir::create_in(&deep).unwrap();
+        let mut command = Command::new("chromium");
+        profile.configure(&mut command);
+        let tmp = command.as_std().get_envs()
+            .find(|(key, _)| *key == "TMPDIR")
+            .and_then(|(_, value)| value)
+            .map(Path::new)
+            .expect("Chromium must have an isolated temporary socket directory");
+        assert_eq!(tmp, profile.0.path());
+        assert!(tmp.as_os_str().len() + 60 < 108, "{tmp:?}");
+        assert_eq!(fs::metadata(tmp).unwrap().permissions().mode() & 0o777, 0o700);
+    }
 
     #[test]
     fn mime_types_cover_wasm_and_esm() {
