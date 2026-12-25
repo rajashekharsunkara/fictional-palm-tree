@@ -1973,31 +1973,36 @@ fn run_test_runner_step(
                         "{} failure(s): `{}`{loc}: {}",
                         parsed.len(),
                         first.test_name,
-                        first.detail
+                        summarize_failure_detail(&first.detail, 140)
                     )
                 } else {
                     let fallback = collect_fallback_lines(&stderr, &stdout);
                     if fallback.is_empty() {
                         format!("failed (exit {:?})", exit_code)
                     } else {
-                        fallback.lines().next().unwrap_or("failed").to_string()
+                        summarize_failure_detail(
+                            fallback.lines().next().unwrap_or("failed"),
+                            140,
+                        )
                     }
                 };
                 let summary = with_cargo_failure_totals(tool, &stdout, summary);
 
                 if !parsed.is_empty() {
                     for pf in parsed.into_iter().take(MAX_TEST_FINDINGS_PER_RUNNER) {
+                        let concise = summarize_failure_detail(&pf.detail, 220);
+                        let excerpt = bound_snippet(&pf.detail, 1500);
                         findings.push(Finding {
                             check: CheckId::IndependentRerun,
                             severity: Severity::Critical,
                             rule: "test_failure".to_string(),
                             message: format!(
-                                "{tool} failure in `{}`: {}",
-                                pf.test_name, pf.detail
+                                "{tool} failure in `{}`: {concise}",
+                                pf.test_name
                             ),
                             file: pf.file,
                             line: pf.line,
-                            snippet: Some(pf.detail),
+                            snippet: Some(excerpt),
                         });
                     }
                 } else {
@@ -2007,18 +2012,20 @@ fn run_test_runner_step(
                     } else {
                         fallback
                     };
+                    let concise = summarize_failure_detail(&detail, 220);
+                    let excerpt = bound_snippet(&detail, 1500);
                     findings.push(Finding {
                         check: CheckId::IndependentRerun,
                         severity: Severity::Critical,
                         rule: "rerun_failed".to_string(),
                         message: format!(
-                            "Independent rerun `{tool} {}` failed (exit {:?}):\n{detail}",
+                            "Independent rerun `{tool} {}` failed (exit {:?}): {concise}",
                             args.join(" "),
                             exit_code
                         ),
                         file: None,
                         line: None,
-                        snippet: Some(detail),
+                        snippet: Some(excerpt),
                     });
                 }
 
@@ -2463,32 +2470,36 @@ fn check_original_tests_against_new_code(
                                     (Some(f), None) => format!(" ({f})"),
                                     _ => String::new(),
                                 };
+                                let concise = summarize_failure_detail(&pf.detail, 220);
+                                let excerpt = bound_snippet(&pf.detail, 1500);
                                 fg_findings.push(Finding {
                                     check: CheckId::FakeGreen,
                                     severity: Severity::Critical,
                                     rule: "original_tests_failed".to_string(),
                                     message: format!(
-                                        "Original baseline test `{}`{loc} failed against the new code: {}. Fix the implementation or restore the original assertions. If the specification intentionally changed, stop and ask the human user to review and approve the test changes.",
-                                        pf.test_name, pf.detail
+                                        "Original baseline test `{}`{loc} failed against the new code: {concise}. Fix code, restore original test, or request human review.",
+                                        pf.test_name
                                     ),
                                     file: pf.file.clone(),
                                     line: pf.line,
-                                    snippet: Some(pf.detail.clone()),
+                                    snippet: Some(excerpt),
                                 });
                             }
                         } else {
                             let fallback = collect_fallback_lines(&stderr, &stdout);
+                            let concise = summarize_failure_detail(&fallback, 220);
+                            let excerpt = bound_snippet(&fallback, 1500);
                             fg_findings.push(Finding {
                                 check: CheckId::FakeGreen,
                                 severity: Severity::Critical,
                                 rule: "original_tests_failed".to_string(),
                                 message: format!(
-                                    "Original baseline `{tool}` tests failed against the new code (exit {:?}):\n{fallback}\nFix the implementation or restore the original assertions. If the specification intentionally changed, stop and ask the human user to review and approve the test changes.",
+                                    "Original baseline `{tool}` tests failed against the new code (exit {:?}): {concise}. Fix code, restore original test, or request human review.",
                                     exit_code
                                 ),
                                 file: restored_files.first().cloned(),
                                 line: None,
-                                snippet: Some(fallback),
+                                snippet: Some(excerpt),
                             });
                         }
                     }
@@ -2501,7 +2512,7 @@ fn check_original_tests_against_new_code(
                             "{} original test(s) failed: `{}` — {}",
                             parsed.len(),
                             first.test_name,
-                            first.detail
+                            summarize_failure_detail(&first.detail, 140)
                         )
                     } else {
                         format!("original tests failed (exit {:?})", exit_code)
@@ -3359,6 +3370,25 @@ fn with_cargo_failure_totals(tool: &str, stdout: &str, summary: String) -> Strin
         }
     }
     summary
+}
+
+fn summarize_failure_detail(detail: &str, max_chars: usize) -> String {
+    let collapsed = detail.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() <= max_chars {
+        return collapsed;
+    }
+    let keep = max_chars.saturating_sub(3);
+    let prefix: String = collapsed.chars().take(keep).collect();
+    format!("{}...", prefix.trim_end())
+}
+
+fn bound_snippet(detail: &str, max_chars: usize) -> String {
+    let trimmed = detail.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let prefix: String = trimmed.chars().take(max_chars).collect();
+    format!("{}\n... (truncated)", prefix.trim_end())
 }
 
 fn last_non_empty_line(s: &str) -> Option<&str> {
@@ -5771,5 +5801,24 @@ diff --git a/calc.py b/calc.py
                 check.findings
             );
         }
+    }
+
+    #[test]
+    fn summarize_and_bound_failure_details_prevent_report_blobs() {
+        let short = "assert 10 == 42";
+        assert_eq!(summarize_failure_detail(short, 220), short);
+
+        let huge = format!(
+            "scoped auto mode failed: [CheckResult {{ {} }}]",
+            "finding: detail, ".repeat(150)
+        );
+        let summary = summarize_failure_detail(&huge, 220);
+        assert!(summary.chars().count() <= 220, "summary len={}", summary.len());
+        assert!(summary.ends_with("..."));
+        assert!(summary.starts_with("scoped auto mode failed:"));
+
+        let excerpt = bound_snippet(&huge, 1500);
+        assert!(excerpt.ends_with("... (truncated)"));
+        assert!(excerpt.chars().count() <= 1520);
     }
 }
