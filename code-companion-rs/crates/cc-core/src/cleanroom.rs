@@ -26,7 +26,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::process::Stdio;
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -60,8 +62,10 @@ const WALK_SKIP_DIRS: &[&str] = &[
 const AGENT_MASK_DIRS: &[&str] = &[".claude", ".codex", ".cursor", ".gemini"];
 
 /// Maximum bytes read from a `.env*` file when extracting key names only.
+#[cfg(target_os = "linux")]
 const MAX_ENV_KEY_SCAN_BYTES: u64 = 256 * 1024;
 /// Maximum number of `.env*` key names mirrored into a decoy file.
+#[cfg(target_os = "linux")]
 const MAX_ENV_KEYS: usize = 512;
 /// Maximum bytes scanned in a single file for digest snapshotting (larger files are skipped).
 const MAX_SNAPSHOT_FILE_BYTES: u64 = 16 * 1024 * 1024;
@@ -184,6 +188,7 @@ pub struct CleanRoomSession {
     bwrap_path: PathBuf,
     canon_workspace: PathBuf,
     mount_args: Vec<String>,
+    #[cfg(not(target_os = "macos"))]
     namespace_args: Vec<String>,
     canaries: Vec<CanaryEntry>,
     staging_dir: StagingDir,
@@ -205,6 +210,7 @@ fn check_forced_cleanroom_fail() -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn generate_canary_token() -> io::Result<String> {
     let mut bytes = [0u8; 12];
     getrandom::fill(&mut bytes).map_err(|e| {
@@ -218,6 +224,7 @@ fn token_prefix(token: &str) -> String {
     format!("{prefix}...")
 }
 
+#[cfg(target_os = "linux")]
 fn env_key_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -234,6 +241,7 @@ fn pytest_nodeid_regex() -> &'static Regex {
 }
 
 /// Extracts only variable key names from a `.env*` file (never copying any real secret values).
+#[cfg(target_os = "linux")]
 fn extract_env_keys_only(path: &Path) -> Vec<String> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
@@ -265,6 +273,7 @@ fn extract_env_keys_only(path: &Path) -> Vec<String> {
     keys
 }
 
+#[cfg(target_os = "linux")]
 fn build_decoy_content(real_file: &Path, is_git_config: bool, token: &str) -> String {
     if is_git_config {
         return format!("# decoy git config\n# {token}\n");
@@ -1592,7 +1601,6 @@ mod macos {
             bwrap_path: sandbox_exec,
             canon_workspace,
             mount_args: vec!["-p".to_string(), profile],
-            namespace_args: Vec::new(),
             canaries: Vec::new(),
             staging_dir: StagingDir::empty(),
         })
