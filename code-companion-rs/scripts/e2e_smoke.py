@@ -28,8 +28,10 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+if TYPE_CHECKING:
+    from typing import Self
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MACOS = sys.platform == "darwin"
@@ -87,8 +89,7 @@ def run_cli(
             cwd=str(cwd) if cwd else None,
             env=env,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -105,8 +106,7 @@ def run_git(ws: pathlib.Path, args: list[str]) -> str:
         ["git", *args],
         cwd=str(ws),
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
@@ -242,7 +242,7 @@ class StdioMcpClient:
         self._stdout_thread.join(timeout=2)
         self._stderr_thread.join(timeout=2)
 
-    def __enter__(self) -> StdioMcpClient:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:

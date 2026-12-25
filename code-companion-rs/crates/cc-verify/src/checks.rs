@@ -1234,6 +1234,7 @@ fn cargo_test_args(options: &VerifyOptions) -> Vec<String> {
         args.extend([
             "--workspace".into(),
             "--locked".into(),
+            "--no-fail-fast".into(),
             "--manifest-path".into(),
             manifest.to_string_lossy().into_owned(),
         ]);
@@ -4977,9 +4978,14 @@ error: could not compile `demo` (lib test) due to 1 previous error
 
         fs::create_dir_all(project.join("src")).unwrap();
         fs::create_dir_all(project.join("tests")).unwrap();
+        let mut manifest =
+            "[package]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n".to_owned();
+        if nested_project.is_some() {
+            manifest.push_str("\n[workspace]\n");
+        }
         fs::write(
             project.join("Cargo.toml"),
-            "[package]\nname = \"tiny_verify_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
+            manifest,
         )
         .unwrap();
         fs::write(
