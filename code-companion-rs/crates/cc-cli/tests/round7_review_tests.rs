@@ -140,17 +140,68 @@ import sys
 import traceback
 from pathlib import Path
 
+def _parse_args(argv):
+    root = Path.cwd().resolve()
+    targets = []
+    value_flags = {"--rootdir", "-o", "-k", "-m", "--maxfail", "--tb", "-c", "--confcutdir"}
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--version":
+            print("pytest 0.0.0-fallback")
+            sys.exit(0)
+        if arg.startswith("--rootdir="):
+            root = Path(arg.split("=", 1)[1]).resolve()
+        elif arg == "--rootdir" and i + 1 < len(argv):
+            i += 1
+            root = Path(argv[i]).resolve()
+        elif arg in value_flags and i + 1 < len(argv):
+            i += 1
+        elif arg.startswith("-"):
+            pass
+        else:
+            targets.append(arg)
+        i += 1
+    return root, targets
+
+def _is_ignored(path, root):
+    try:
+        parts = path.relative_to(root).parts
+    except ValueError:
+        parts = path.parts
+    return ".code-companion" in parts or ".git" in parts
+
 def main():
-    cwd = Path.cwd()
-    sys.path.insert(0, str(cwd))
-    test_files = sorted(
-        p for p in cwd.rglob("test_*.py")
-        if ".code-companion" not in p.parts and ".git" not in p.parts
-    )
+    root, targets = _parse_args(sys.argv[1:])
+    sys.path.insert(0, str(root))
+    if targets:
+        found = []
+        for raw in targets:
+            cand = Path(raw)
+            if not cand.is_absolute():
+                cand = root / cand
+            if cand.exists():
+                cand = cand.resolve()
+            if cand.is_file():
+                found.append(cand)
+            elif cand.is_dir():
+                found.extend(
+                    p for p in sorted(cand.rglob("test_*.py"))
+                    if not _is_ignored(p, root)
+                )
+        test_files = sorted(dict.fromkeys(found))
+    else:
+        test_files = sorted(
+            p for p in root.rglob("test_*.py")
+            if not _is_ignored(p, root)
+        )
     passed = 0
     failed = []
     for tf in test_files:
-        rel = tf.relative_to(cwd).as_posix()
+        try:
+            rel = tf.relative_to(root).as_posix()
+        except ValueError:
+            rel = tf.name
         spec = importlib.util.spec_from_file_location(tf.stem, tf)
         mod = importlib.util.module_from_spec(spec)
         try:
@@ -215,14 +266,15 @@ if __name__ == "__main__":
             );
             std::fs::write(&entry_py, entry_src).expect("write _pytest_main.py");
             let wrapper = format!(
-                "#!/bin/sh\nexec '{}' -s '{}' \"$@\"\n",
+                "#!/bin/sh\n# cc-pytest-tool-env-shim\nexec '{}' -s '{}' \"$@\"\n",
                 py_exe.display(),
                 entry_py.display()
             );
             std::fs::write(&pytest_bin, wrapper).expect("write pytest wrapper");
         } else if let Some(ambient_pytest) = find_working_ambient_pytest(&bin_dir) {
             let escaped = ambient_pytest.to_string_lossy().replace('\'', "'\\''");
-            let wrapper = format!("#!/bin/sh\nexec '{escaped}' \"$@\"\n");
+            let wrapper =
+                format!("#!/bin/sh\n# cc-pytest-tool-env-shim\nexec '{escaped}' \"$@\"\n");
             std::fs::write(&pytest_bin, wrapper).expect("write ambient pytest wrapper");
         } else {
             // Portable pure-Python 3 fallback runner producing pytest-compatible output.
@@ -295,13 +347,19 @@ fn find_working_ambient_pytest(exclude_dir: &Path) -> Option<PathBuf> {
     #[cfg(windows)]
     let mut candidates = Vec::new();
     #[cfg(not(windows))]
-    let mut candidates = vec![PathBuf::from("/usr/bin/pytest")];
+    let mut candidates = vec![
+        PathBuf::from("/usr/bin/pytest"),
+        PathBuf::from("/usr/local/bin/pytest"),
+        PathBuf::from("/usr/bin/pytest-3"),
+    ];
     if let Some(path_var) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path_var) {
             if dir.as_os_str().is_empty() || dir == exclude_dir {
                 continue;
             }
             candidates.push(dir.join("pytest"));
+            #[cfg(not(windows))]
+            candidates.push(dir.join("pytest-3"));
             #[cfg(windows)]
             for ext in ["exe", "cmd", "bat"] {
                 candidates.push(dir.join(format!("pytest.{ext}")));
@@ -314,7 +372,10 @@ fn find_working_ambient_pytest(exclude_dir: &Path) -> Option<PathBuf> {
         }
         // Never wrap a sibling test's generated shell shim.
         if let Ok(head) = std::fs::read(&cand) {
-            if head.starts_with(b"#!/bin/sh\nexec ") {
+            if head
+                .windows(b"cc-pytest-tool-env-shim".len())
+                .any(|w| w == b"cc-pytest-tool-env-shim")
+            {
                 continue;
             }
         }

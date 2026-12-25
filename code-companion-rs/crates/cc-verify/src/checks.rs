@@ -3137,6 +3137,8 @@ fn parse_cargo_test_failures(stdout: &str, stderr: &str, root: &Path) -> Vec<Par
             if msg.starts_with("could not compile ")
                 || msg.starts_with("aborting due to ")
                 || msg.starts_with("test failed, to rerun")
+                || msg.ends_with("target failed:")
+                || msg.ends_with("targets failed:")
             {
                 i += 1;
                 continue;
@@ -4595,6 +4597,8 @@ error[E0308]: mismatched types
 22 |     \"bad\"
   |     ^^^^^ expected `i32`, found `&str`
 error: could not compile `demo` (lib test) due to 1 previous error
+error: 3 targets failed:
+    `--lib`
 ";
         let rs_parsed = parse_cargo_test_failures(cargo_stdout, cargo_stderr, ws.path());
         assert_eq!(rs_parsed.len(), 2, "rs_parsed={rs_parsed:?}");

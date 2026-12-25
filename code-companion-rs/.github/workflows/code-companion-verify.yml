@@ -30,8 +30,11 @@ jobs:
           # Jammy packages the module separately from the unversioned launcher.
           # Use its system Python and export the same trusted executable to nested tests.
           cat > "${RUNNER_TEMP}/verify-pytest" <<'EOF'
-          #!/bin/sh
-          exec /usr/bin/python3 -m pytest "$@"
+          #!/usr/bin/python3
+          import pytest
+
+          if __name__ == "__main__":
+              raise SystemExit(pytest.console_main())
           EOF
           sudo install -m 0755 "${RUNNER_TEMP}/verify-pytest" /usr/local/bin/pytest
           /usr/local/bin/pytest --version
