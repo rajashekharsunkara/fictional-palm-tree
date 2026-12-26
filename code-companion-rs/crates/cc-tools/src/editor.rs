@@ -58,24 +58,50 @@ impl EditOutcome {
 pub struct UndoResult {
     pub message: String,
     pub restored: bool,
+    pub blocked_by_conflict: bool,
     pub path: Option<PathBuf>,
     pub before_content: Option<String>,
     pub after_content: Option<String>,
 }
 
+#[derive(Debug, Clone)]
+struct UndoEntry {
+    id: u64,
+    workspace_root: PathBuf,
+    path: PathBuf,
+    before_content: Option<String>,
+    expected_after_sha256: Option<String>,
+    strict_workspace: bool,
+}
+
 #[derive(Debug, Default)]
 struct UndoState {
-    /// `Some(content)` stores prior file content; `None` marks a newly created file
-    /// that should be deleted when undone.
-    per_file: HashMap<PathBuf, VecDeque<Option<String>>>,
-    global_log: Vec<PathBuf>,
+    next_id: u64,
+    /// Per-file bounded deques (`MAX_UNDO_SNAPSHOTS` per normalized file path).
+    per_file: HashMap<PathBuf, VecDeque<UndoEntry>>,
+    /// Chronological order of `(normalized_file_path, entry_id)` across all workspaces.
+    global_log: Vec<(PathBuf, u64)>,
+}
+
+fn normalize_undo_path(path: &Path) -> PathBuf {
+    cc_core::canonicalize_with_existing_ancestor(path, 0)
+        .unwrap_or_else(|_| cc_core::normalize_lexical(path))
+}
+
+fn entry_matches_workspace(entry: &UndoEntry, norm_root: &Path) -> bool {
+    let ws_ok = if entry.strict_workspace {
+        entry.workspace_root == norm_root
+    } else {
+        entry.workspace_root == norm_root || entry.path.starts_with(norm_root)
+    };
+    ws_ok && entry.path.starts_with(norm_root)
 }
 
 /// Thread-safe in-memory undo cache retaining up to [`MAX_UNDO_SNAPSHOTS`] per file.
 ///
-/// Designed to pair with `cc-storage`'s persistent shadow-git checkpoints: when
-/// `undo_last_edit` reports `restored == false`, the host can fall back to
-/// restoring the latest shadow-git checkpoint.
+/// Designed to pair with `cc-storage`'s persistent shadow-git checkpoints and undo journal:
+/// when `undo_last_edit` reports `restored == false` and `blocked_by_conflict == false` with
+/// no in-memory entry, the host can fall back to the persistent undo journal.
 #[derive(Debug, Clone, Default)]
 pub struct UndoHistory {
     inner: Arc<Mutex<UndoState>>,
@@ -86,66 +112,158 @@ impl UndoHistory {
         Self::default()
     }
 
-    /// Record a snapshot of `target_path`'s content before modification.
+    /// Record a completed edit after `fs::write` succeeded, capturing workspace scope and
+    /// expected post-edit SHA-256 so external modifications are never clobbered on undo.
+    pub fn record_edit(
+        &self,
+        workspace_root: &Path,
+        target_path: &Path,
+        before_content: Option<&str>,
+        after_content: &str,
+    ) {
+        let expected_after_sha256 = Some(cc_core::sha256_hex(after_content));
+        self.push_entry(
+            workspace_root,
+            target_path,
+            before_content.map(ToOwned::to_owned),
+            expected_after_sha256,
+            true,
+        );
+    }
+
+    /// Backwards-compatible wrapper recording a pre-edit snapshot without conflict hash checking.
     pub fn record_snapshot(&self, target_path: &Path, current_content: &str) {
-        self.push_entry(target_path, Some(current_content.to_string()));
+        let ws_root = target_path.parent().unwrap_or_else(|| Path::new(""));
+        self.push_entry(
+            ws_root,
+            target_path,
+            Some(current_content.to_string()),
+            None,
+            false,
+        );
     }
 
-    /// Record that `target_path` did not exist before `write_file` created it.
+    /// Backwards-compatible wrapper recording that `target_path` was newly created.
     pub fn record_new_file(&self, target_path: &Path) {
-        self.push_entry(target_path, None);
+        let ws_root = target_path.parent().unwrap_or_else(|| Path::new(""));
+        self.push_entry(ws_root, target_path, None, None, false);
     }
 
-    fn push_entry(&self, target_path: &Path, entry_val: Option<String>) {
+    fn push_entry(
+        &self,
+        workspace_root: &Path,
+        target_path: &Path,
+        before_content: Option<String>,
+        expected_after_sha256: Option<String>,
+        strict_workspace: bool,
+    ) {
         let Ok(mut state) = self.inner.lock() else {
             return;
         };
-        let key = target_path.to_path_buf();
-        let entry = state.per_file.entry(key.clone()).or_default();
-        if entry.len() >= MAX_UNDO_SNAPSHOTS {
-            entry.pop_front();
+        let norm_root = normalize_undo_path(workspace_root);
+        let norm_path = normalize_undo_path(target_path);
+        state.next_id += 1;
+        let id = state.next_id;
+        let entry = UndoEntry {
+            id,
+            workspace_root: norm_root,
+            path: norm_path.clone(),
+            before_content,
+            expected_after_sha256,
+            strict_workspace,
+        };
+        let evicted_id = {
+            let deque = state.per_file.entry(norm_path.clone()).or_default();
+            let evicted = if deque.len() >= MAX_UNDO_SNAPSHOTS {
+                deque.pop_front().map(|e| e.id)
+            } else {
+                None
+            };
+            deque.push_back(entry);
+            evicted
+        };
+        if let Some(evicted_id) = evicted_id {
+            state.global_log.retain(|(_, log_id)| *log_id != evicted_id);
         }
-        entry.push_back(entry_val);
-        state.global_log.push(key);
+        state.global_log.push((norm_path, id));
     }
 
     /// Pop the previous snapshot for a specific file without touching disk.
     /// Returns `Some(Some(content))` for modified files, `Some(None)` for newly created files.
     pub fn pop_file(&self, target_path: &Path) -> Option<Option<String>> {
         let mut state = self.inner.lock().ok()?;
-        let content = state.per_file.get_mut(target_path)?.pop_back()?;
-        if let Some(pos) = state.global_log.iter().rposition(|p| p == target_path) {
+        let key = normalize_undo_path(target_path);
+        let entry = state.per_file.get_mut(&key)?.pop_back()?;
+        if let Some(pos) = state
+            .global_log
+            .iter()
+            .rposition(|(p, id)| p == &key && *id == entry.id)
+        {
             state.global_log.remove(pos);
         }
-        Some(content)
+        Some(entry.before_content)
     }
 
-    /// Pop the most recent edited file snapshot across the workspace without touching disk.
+    /// Pop the most recent edited file snapshot across all workspaces without touching disk.
     pub fn pop_last(&self) -> Option<(PathBuf, Option<String>)> {
         let mut state = self.inner.lock().ok()?;
-        while let Some(path) = state.global_log.pop() {
+        while let Some((path, id)) = state.global_log.pop() {
             if let Some(history) = state.per_file.get_mut(&path) {
-                if let Some(content) = history.pop_back() {
-                    return Some((path, content));
+                if let Some(pos) = history.iter().rposition(|e| e.id == id) {
+                    if let Some(entry) = history.remove(pos) {
+                        return Some((entry.path, entry.before_content));
+                    }
                 }
             }
         }
         None
     }
 
-    /// Revert the last edit made to `target_path` (or the most recent edit globally).
-    /// Removes newly created files when the recorded prior state is `None`.
+    /// Revert the last edit made within `workspace_root` to `target_path` (or the most recent
+    /// edit within `workspace_root` when `target_path` is `None`).
+    ///
+    /// Strictly filters to `workspace_root`, validates `expected_after_sha256` before mutating
+    /// disk or popping the entry, and removes newly created files when prior state is `None`.
     pub fn undo_last_edit(
         &self,
         workspace_root: &Path,
         target_path: Option<&Path>,
     ) -> UndoResult {
-        let popped = match target_path {
-            Some(p) => self.pop_file(p).map(|c| (p.to_path_buf(), c)),
-            None => self.pop_last(),
+        let norm_root = normalize_undo_path(workspace_root);
+        let norm_target = target_path.map(normalize_undo_path);
+
+        let Ok(mut state) = self.inner.lock() else {
+            return UndoResult {
+                message: "Error during undo: undo history lock poisoned.".to_string(),
+                restored: false,
+                blocked_by_conflict: false,
+                path: target_path.map(Path::to_path_buf),
+                before_content: None,
+                after_content: None,
+            };
         };
 
-        let Some((path, maybe_previous)) = popped else {
+        // 1. Peek matching entry strictly scoped to `workspace_root` without removing it yet.
+        let peeked: Option<UndoEntry> = match norm_target.as_ref() {
+            Some(target_key) => state.per_file.get(target_key).and_then(|deque| {
+                deque
+                    .iter()
+                    .rev()
+                    .find(|e| entry_matches_workspace(e, &norm_root))
+                    .cloned()
+            }),
+            None => state.global_log.iter().rev().find_map(|(path_key, id)| {
+                state.per_file.get(path_key).and_then(|deque| {
+                    deque
+                        .iter()
+                        .rev()
+                        .find(|e| e.id == *id && entry_matches_workspace(e, &norm_root))
+                        .cloned()
+                })
+            }),
+        };
+
+        let Some(entry) = peeked else {
             let msg = match target_path {
                 Some(p) => format!(
                     "No undo history available for '{}'.",
@@ -156,69 +274,118 @@ impl UndoHistory {
             return UndoResult {
                 message: msg,
                 restored: false,
-                path: target_path.map(|p| p.to_path_buf()),
+                blocked_by_conflict: false,
+                path: target_path.map(Path::to_path_buf),
                 before_content: None,
                 after_content: None,
             };
         };
 
-        let before = fs::read_to_string(&path).ok();
-        let rel = display_path(workspace_root, &path);
+        let rel = display_path(workspace_root, &entry.path);
 
-        let Some(previous_content) = maybe_previous else {
-            if path.is_file() {
-                if let Err(err) = fs::remove_file(&path) {
+        // 2. Conflict check before mutating disk or popping the entry.
+        if let Some(ref expected) = entry.expected_after_sha256 {
+            let disk_matches = fs::symlink_metadata(&entry.path)
+                .map(|m| m.is_file())
+                .unwrap_or(false)
+                && fs::read(&entry.path)
+                    .ok()
+                    .and_then(|bytes| std::str::from_utf8(&bytes).ok().map(cc_core::sha256_hex))
+                    .as_deref()
+                    == Some(expected.as_str());
+            if !disk_matches {
+                return UndoResult {
+                    message: format!(
+                        "Refusing to undo '{rel}': file was modified externally since the last AI edit."
+                    ),
+                    restored: false,
+                    blocked_by_conflict: true,
+                    path: Some(entry.path),
+                    before_content: None,
+                    after_content: None,
+                };
+            }
+        }
+
+        let before = fs::read_to_string(&entry.path).ok();
+
+        // 3. Apply revert on disk; only remove entry from UndoHistory on success.
+        let result = match entry.before_content {
+            None => {
+                if entry.path.is_file() {
+                    if let Err(err) = fs::remove_file(&entry.path) {
+                        return UndoResult {
+                            message: format!("Error removing newly created file '{rel}': {err}"),
+                            restored: false,
+                            blocked_by_conflict: false,
+                            path: Some(entry.path),
+                            before_content: before,
+                            after_content: None,
+                        };
+                    }
+                }
+                UndoResult {
+                    message: format!(
+                        "Successfully reverted creation of '{rel}' (removed newly created file)."
+                    ),
+                    restored: true,
+                    blocked_by_conflict: false,
+                    path: Some(entry.path.clone()),
+                    before_content: before,
+                    after_content: None,
+                }
+            }
+            Some(previous_content) => {
+                if let Some(parent) = entry.path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                if let Err(err) = fs::write(&entry.path, &previous_content) {
                     return UndoResult {
-                        message: format!("Error removing newly created file '{rel}': {err}"),
+                        message: format!("Error during undo: {err}"),
                         restored: false,
-                        path: Some(path),
+                        blocked_by_conflict: false,
+                        path: Some(entry.path),
                         before_content: before,
                         after_content: None,
                     };
                 }
+                UndoResult {
+                    message: format!(
+                        "Successfully reverted '{rel}' to its state before the last edit ({} characters).",
+                        previous_content.chars().count()
+                    ),
+                    restored: true,
+                    blocked_by_conflict: false,
+                    path: Some(entry.path.clone()),
+                    before_content: before,
+                    after_content: Some(previous_content),
+                }
             }
-            return UndoResult {
-                message: format!(
-                    "Successfully reverted creation of '{rel}' (removed newly created file)."
-                ),
-                restored: true,
-                path: Some(path),
-                before_content: before,
-                after_content: None,
-            };
         };
 
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
+        // 4. Remove the reverted entry by ID.
+        if let Some(deque) = state.per_file.get_mut(&entry.path) {
+            if let Some(pos) = deque.iter().rposition(|e| e.id == entry.id) {
+                deque.remove(pos);
+            }
+            if deque.is_empty() {
+                state.per_file.remove(&entry.path);
+            }
         }
-        if let Err(err) = fs::write(&path, &previous_content) {
-            return UndoResult {
-                message: format!("Error during undo: {err}"),
-                restored: false,
-                path: Some(path),
-                before_content: before,
-                after_content: None,
-            };
+        if let Some(pos) = state.global_log.iter().rposition(|(_, id)| *id == entry.id) {
+            state.global_log.remove(pos);
         }
 
-        UndoResult {
-            message: format!(
-                "Successfully reverted '{rel}' to its state before the last edit ({} characters).",
-                previous_content.chars().count()
-            ),
-            restored: true,
-            path: Some(path),
-            before_content: before,
-            after_content: Some(previous_content),
-        }
+        result
     }
 
     /// Number of retained snapshots for a specific file.
     pub fn len_for_file(&self, target_path: &Path) -> usize {
+        let key = normalize_undo_path(target_path);
         self.inner
             .lock()
             .ok()
-            .and_then(|s| s.per_file.get(target_path).map(|v| v.len()))
+            .and_then(|s| s.per_file.get(&key).map(|v| v.len()))
             .unwrap_or(0)
     }
 
@@ -641,14 +808,6 @@ pub fn write_file(
         None
     };
 
-    if let Some(u) = undo {
-        if let Some(ref prev) = before {
-            u.record_snapshot(target_path, prev);
-        } else {
-            u.record_new_file(target_path);
-        }
-    }
-
     if let Some(parent) = target_path.parent() {
         if let Err(e) = fs::create_dir_all(parent) {
             return EditOutcome::err(
@@ -663,6 +822,10 @@ pub fn write_file(
             format!("Error writing '{disp}': {e}"),
             "write_file",
         );
+    }
+
+    if let Some(u) = undo {
+        u.record_edit(workspace_root, target_path, before.as_deref(), content);
     }
 
     let linter = get_linter_feedback(workspace_root, target_path);
@@ -696,12 +859,12 @@ fn save_and_validate(
         );
     }
 
-    if let Some(u) = undo {
-        u.record_snapshot(target_path, original_text);
-    }
-
     if let Err(e) = fs::write(target_path, new_text) {
         return EditOutcome::err(format!("Error saving file: {e}"), operation_name);
+    }
+
+    if let Some(u) = undo {
+        u.record_edit(workspace_root, target_path, Some(original_text), new_text);
     }
 
     let linter = get_linter_feedback(workspace_root, target_path);
@@ -1828,5 +1991,76 @@ mod tests {
         let ts_ok = replace_symbol(dir.path(), &ts, "Svc.run", "run(): number {\n\treturn 2;\n}", None);
         assert!(ts_ok.changed, "{}", ts_ok.message);
         assert!(fs::read_to_string(&ts).unwrap().contains("\trun(): number {\n\t\treturn 2;\n\t}"));
+    }
+
+    #[test]
+    fn undo_refuses_externally_modified_or_deleted_file_and_preserves_entry() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("notes.txt");
+        fs::write(&file, "v1\n").unwrap();
+        let undo = UndoHistory::new();
+
+        let edited = replace_content(dir.path(), &file, "v1", "v2", None, None, Some(&undo));
+        assert!(edited.changed);
+        assert_eq!(undo.len_for_file(&file), 1);
+
+        // Human edits file externally -> undo must refuse without touching disk or popping entry.
+        fs::write(&file, "human edit\n").unwrap();
+        let conflict = undo.undo_last_edit(dir.path(), Some(&file));
+        assert!(!conflict.restored);
+        assert!(conflict.blocked_by_conflict);
+        assert!(conflict.message.contains("modified externally"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "human edit\n");
+        assert_eq!(undo.len_for_file(&file), 1);
+
+        // Also refused if deleted externally.
+        fs::remove_file(&file).unwrap();
+        let del_conflict = undo.undo_last_edit(dir.path(), None);
+        assert!(!del_conflict.restored);
+        assert!(del_conflict.blocked_by_conflict);
+        assert_eq!(undo.len_for_file(&file), 1);
+
+        // Once disk matches expected AI content again, undo succeeds and pops entry.
+        fs::write(&file, "v2\n").unwrap();
+        let ok = undo.undo_last_edit(dir.path(), Some(&file));
+        assert!(ok.restored);
+        assert!(!ok.blocked_by_conflict);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "v1\n");
+        assert_eq!(undo.len_for_file(&file), 0);
+    }
+
+    #[test]
+    fn undo_strictly_isolates_workspaces_and_skips_failed_writes() {
+        let ws_a = tempdir().unwrap();
+        let ws_b = tempdir().unwrap();
+        let undo = UndoHistory::new();
+
+        let file_a = ws_a.path().join("a.txt");
+        let w = write_file(ws_a.path(), &file_a, "from a\n", Some(&undo));
+        assert!(w.changed);
+        assert_eq!(undo.total_snapshots(), 1);
+
+        // Failed write_file (writing to a directory) must NOT record an undo snapshot.
+        let subdir = ws_b.path().join("dir_target");
+        fs::create_dir_all(&subdir).unwrap();
+        let failed = write_file(ws_b.path(), &subdir, "cannot write to dir", Some(&undo));
+        assert!(!failed.changed);
+        assert_eq!(undo.total_snapshots(), 1);
+
+        // In Workspace B, Workspace A's edit is invisible and never popped.
+        let b_none = undo.undo_last_edit(ws_b.path(), None);
+        assert!(!b_none.restored);
+        assert!(!b_none.blocked_by_conflict);
+        let b_targeted = undo.undo_last_edit(ws_b.path(), Some(&file_a));
+        assert!(!b_targeted.restored);
+        assert!(!b_targeted.blocked_by_conflict);
+        assert_eq!(fs::read_to_string(&file_a).unwrap(), "from a\n");
+        assert_eq!(undo.total_snapshots(), 1);
+
+        // Switching back to Workspace A still restores cleanly.
+        let a_ok = undo.undo_last_edit(ws_a.path(), None);
+        assert!(a_ok.restored);
+        assert!(!file_a.exists());
+        assert_eq!(undo.total_snapshots(), 0);
     }
 }

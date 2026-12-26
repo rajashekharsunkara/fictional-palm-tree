@@ -17,7 +17,7 @@ use crate::commands::{
     run_report, run_service, run_stats, run_token, run_verify,
 };
 use crate::http::{run_http_server, ManagedTokenVerifier};
-use crate::oauth::{OAuthConfig, OAuthService};
+use crate::oauth::{is_loopback_bind_host, OAuthConfig, OAuthService};
 use crate::server::{CodeCompanionServer, ServerRuntimeConfig};
 
 async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
@@ -53,6 +53,12 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
             running.waiting().await?;
         }
         TransportArg::Http => {
+            if args.trust_forwarded_headers && !is_loopback_bind_host(&args.host) {
+                anyhow::bail!(
+                    "Refusing --trust-forwarded-headers on non-loopback bind host '{}': use --public-url when binding externally.",
+                    args.host
+                );
+            }
             let token_mgr = TokenManager::new()?;
             let oauth_mgr = OAuthClientManager::new()?;
             let public_url = match args.public_url {
@@ -65,6 +71,7 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
                 .map(|raw| normalize_origin(raw))
                 .collect::<Result<Vec<_>, _>>()?;
             let enable_dcr = !args.no_dcr;
+            let trust_forwarded_headers = args.trust_forwarded_headers;
             if args.unsafe_no_auth {
                 tracing::warn!(
                     "--unsafe-no-auth is enabled; HTTP MCP endpoints accept unauthenticated requests!"
@@ -82,6 +89,7 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
                     local_host: args.host.clone(),
                     local_port: args.port,
                     enable_dcr,
+                    trust_forwarded_headers,
                 },
             ));
             run_http_server(
@@ -93,6 +101,7 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
                 Some(oauth_service),
                 public_url,
                 enable_dcr,
+                trust_forwarded_headers,
                 allow_origins,
             )
             .await?;
@@ -124,10 +133,7 @@ async fn main() -> anyhow::Result<()> {
             run_serve(args).await?;
             0
         }
-        Some(Commands::Doctor { root }) => {
-            run_doctor(root)?;
-            0
-        }
+        Some(Commands::Doctor { root }) => run_doctor(root)?,
         Some(Commands::Token { action }) => {
             run_token(action)?;
             0

@@ -129,9 +129,17 @@ pub struct ServeArgs {
     #[arg(long, default_value_t = 8080)]
     pub port: u16,
 
-    /// Explicit public base URL for OAuth discovery metadata (defaults to X-Forwarded-Proto/Host headers).
+    /// Explicit public base URL for OAuth discovery metadata (defaults to local loopback address unless --trust-forwarded-headers is set).
     #[arg(long, env = "CODE_COMPANION_PUBLIC_URL")]
     pub public_url: Option<String>,
+
+    /// Trust X-Forwarded-Proto and X-Forwarded-Host headers for OAuth discovery metadata (loopback binds only; supports rotating tunnels like cloudflared/ngrok).
+    #[arg(
+        long,
+        default_value_t = false,
+        env = "CODE_COMPANION_TRUST_FORWARDED_HEADERS"
+    )]
+    pub trust_forwarded_headers: bool,
 
     /// Disable OAuth 2.1 Dynamic Client Registration (`POST /oauth/register`, RFC 7591).
     #[arg(long, default_value_t = false)]

@@ -110,6 +110,8 @@ pub struct OAuthConfig {
     pub local_port: u16,
     /// Whether RFC 7591 Dynamic Client Registration (`POST /oauth/register`) is enabled.
     pub enable_dcr: bool,
+    /// Whether to honor `X-Forwarded-Proto` / `X-Forwarded-Host` headers (only permitted on loopback binds).
+    pub trust_forwarded_headers: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -384,13 +386,40 @@ fn sanitize_authority(raw: &str) -> Option<String> {
     }
 }
 
+/// Returns `true` when `host` is a local loopback bind address (`127.0.0.1`, `::1`, `[::1]`, or `localhost`).
+pub fn is_loopback_bind_host(host: &str) -> bool {
+    let trimmed = host.trim();
+    let bare = trimmed
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(trimmed);
+    bare.eq_ignore_ascii_case("localhost") || bare == "127.0.0.1" || bare == "::1"
+}
+
 fn is_loopback_authority(authority: &str) -> bool {
-    let host = if let Some(rest) = authority.strip_prefix('[') {
-        rest.split(']').next().unwrap_or("")
+    let (host, port_part) = if let Some(rest) = authority.strip_prefix('[') {
+        let Some((h, after)) = rest.split_once(']') else {
+            return false;
+        };
+        let port = match after {
+            "" => None,
+            s => match s.strip_prefix(':') {
+                Some(p) => Some(p),
+                None => return false,
+            },
+        };
+        (h, port)
+    } else if let Some((h, p)) = authority.split_once(':') {
+        (h, Some(p))
     } else {
-        authority.split(':').next().unwrap_or("")
+        (authority, None)
     };
-    matches!(host, "localhost" | "127.0.0.1" | "::1")
+    if let Some(p) = port_part {
+        if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    }
+    host.eq_ignore_ascii_case("localhost") || matches!(host, "127.0.0.1" | "::1")
 }
 
 fn forwarded_proto(headers: &HeaderMap) -> Option<&'static str> {
@@ -404,29 +433,39 @@ fn forwarded_proto(headers: &HeaderMap) -> Option<&'static str> {
 
 /// Resolves the public base URL (`https://...` or `http://...`, no trailing `/`).
 ///
-/// Order: explicit `--public-url` > validated `X-Forwarded-Proto` + `X-Forwarded-Host`
-/// (handles rotating `ngrok` URLs even with `--host-header=rewrite`) > sanitized `Host` >
-/// configured local bind address.
+/// Order:
+/// 1. Explicit `--public-url`.
+/// 2. If `--trust-forwarded-headers` is enabled AND local bind host is loopback, validated
+///    `X-Forwarded-Proto` + `X-Forwarded-Host` (supports rotating `cloudflared` / `ngrok` URLs).
+/// 3. Otherwise, ignore `X-Forwarded-*` and any non-loopback `Host` header, returning only a
+///    sanitized loopback `http://<loopback_host>` or `http://<cfg.local_host>:<cfg.local_port>`.
 pub fn public_base_url(headers: &HeaderMap, cfg: &OAuthConfig) -> String {
     if let Some(ref explicit) = cfg.public_url {
         return explicit.clone();
     }
-    if let Some(fwd_host) = headers
-        .get("x-forwarded-host")
-        .and_then(|v| v.to_str().ok())
-        .and_then(sanitize_authority)
-    {
-        let proto = forwarded_proto(headers)
-            .unwrap_or_else(|| if is_loopback_authority(&fwd_host) { "http" } else { "https" });
-        return format!("{proto}://{fwd_host}");
+    if cfg.trust_forwarded_headers && is_loopback_bind_host(&cfg.local_host) {
+        if let Some(fwd_host) = headers
+            .get("x-forwarded-host")
+            .and_then(|v| v.to_str().ok())
+            .and_then(sanitize_authority)
+        {
+            let proto = forwarded_proto(headers).unwrap_or_else(|| {
+                if is_loopback_authority(&fwd_host) {
+                    "http"
+                } else {
+                    "https"
+                }
+            });
+            return format!("{proto}://{fwd_host}");
+        }
     }
     if let Some(host) = headers
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
         .and_then(sanitize_authority)
+        .filter(|h| is_loopback_authority(h))
     {
-        let proto = forwarded_proto(headers).unwrap_or("http");
-        return format!("{proto}://{host}");
+        return format!("http://{host}");
     }
     let host = if cfg.local_host.contains(':') && !cfg.local_host.starts_with('[') {
         format!("[{}]", cfg.local_host)
@@ -1666,6 +1705,7 @@ mod tests {
             local_host: "127.0.0.1".to_string(),
             local_port: 8080,
             enable_dcr: true,
+            trust_forwarded_headers: true,
         };
         let mut hdrs = HeaderMap::new();
         hdrs.insert(header::HOST, HeaderValue::from_static("127.0.0.1:8080"));
@@ -1676,20 +1716,55 @@ mod tests {
         hdrs.insert("x-forwarded-proto", HeaderValue::from_static("https"));
         assert_eq!(public_base_url(&hdrs, &explicit_cfg), "https://pinned.example.com");
 
-        let auto_cfg = OAuthConfig {
+        // By default (trust_forwarded_headers = false), X-Forwarded-Host/Proto are ignored.
+        let default_cfg = OAuthConfig {
             public_url: None,
             local_host: "127.0.0.1".to_string(),
             local_port: 8080,
             enable_dcr: true,
+            trust_forwarded_headers: false,
         };
-        assert_eq!(public_base_url(&hdrs, &auto_cfg), "https://evil.ngrok.app");
+        assert_eq!(public_base_url(&hdrs, &default_cfg), "http://127.0.0.1:8080");
 
-        // Malicious forwarded host falls back to Host header.
+        // Non-loopback Host header is also ignored when untrusted.
+        let mut non_loopback_hdrs = HeaderMap::new();
+        non_loopback_hdrs.insert(header::HOST, HeaderValue::from_static("spoofed.example"));
+        non_loopback_hdrs.insert("x-forwarded-host", HeaderValue::from_static("evil.ngrok.app"));
+        non_loopback_hdrs.insert("x-forwarded-proto", HeaderValue::from_static("https"));
+        assert_eq!(
+            public_base_url(&non_loopback_hdrs, &default_cfg),
+            "http://127.0.0.1:8080"
+        );
+
+        // With trust_forwarded_headers = true on loopback, X-Forwarded-Host/Proto are honored.
+        let trusted_cfg = OAuthConfig {
+            public_url: None,
+            local_host: "127.0.0.1".to_string(),
+            local_port: 8080,
+            enable_dcr: true,
+            trust_forwarded_headers: true,
+        };
+        assert_eq!(public_base_url(&hdrs, &trusted_cfg), "https://evil.ngrok.app");
+
+        // Non-loopback bind host never honors X-Forwarded-Host even if flag is somehow true.
+        let external_bind_cfg = OAuthConfig {
+            public_url: None,
+            local_host: "0.0.0.0".to_string(),
+            local_port: 8080,
+            enable_dcr: true,
+            trust_forwarded_headers: true,
+        };
+        assert_eq!(
+            public_base_url(&hdrs, &external_bind_cfg),
+            "http://127.0.0.1:8080"
+        );
+
+        // Malicious forwarded host falls back to sanitized loopback Host (ignoring X-Forwarded-Proto).
         hdrs.insert(
             "x-forwarded-host",
             HeaderValue::from_static("bad.example/inject"),
         );
-        assert_eq!(public_base_url(&hdrs, &auto_cfg), "https://127.0.0.1:8080");
+        assert_eq!(public_base_url(&hdrs, &trusted_cfg), "http://127.0.0.1:8080");
     }
 
     #[test]
@@ -1779,6 +1854,7 @@ mod tests {
                 local_host: "127.0.0.1".to_string(),
                 local_port: port,
                 enable_dcr: false,
+                trust_forwarded_headers: false,
             },
             fetcher,
         ));
