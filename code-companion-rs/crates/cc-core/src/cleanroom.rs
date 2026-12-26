@@ -1419,9 +1419,8 @@ mod linux {
                     }
                     continue;
                 }
-                if should_skip_walk_dir(&lower) {
-                    continue;
-                }
+                // Do NOT skip WALK_SKIP_DIRS (`node_modules`, `target`, `build`, `dist`, `.venv`, etc.)
+                // during decoy masking, or protected secrets placed inside them would stay readable.
                 mask_workspace_tree(
                     canon_workspace,
                     &path,
@@ -2564,6 +2563,69 @@ mod tests {
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(stdout.contains("CC_CANARY_"), "expected canary decoy: {stdout}");
         assert!(!stdout.contains("HOST_REAL_SECRET_12345"), "{stdout}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn masks_secrets_inside_node_modules_target_and_build() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = tempfile::tempdir().unwrap();
+        let nm = ws.path().join("node_modules/pkg");
+        let tgt = ws.path().join("target/debug");
+        let bld = ws.path().join("build");
+        fs::create_dir_all(&nm).unwrap();
+        fs::create_dir_all(&tgt).unwrap();
+        fs::create_dir_all(&bld).unwrap();
+
+        let nm_secret = "NM_REAL_SECRET_XYZ";
+        let tgt_secret = "TGT_REAL_SECRET_XYZ";
+        let bld_secret = "BLD_REAL_SECRET_XYZ";
+        fs::write(nm.join(".env"), format!("API_KEY={nm_secret}\n")).unwrap();
+        fs::write(
+            tgt.join("credentials.json"),
+            format!("{{\"token\":\"{tgt_secret}\"}}\n"),
+        )
+        .unwrap();
+        fs::write(bld.join("server.key"), format!("KEY={bld_secret}\n")).unwrap();
+
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_rw_roots: Vec::new(),
+            extra_ro_roots: Vec::new(),
+            allow_writes: true,
+            allow_network: false,
+        })
+        .expect("prepare bwrap clean room");
+
+        let mut env = BTreeMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+        let mut cmd = session.build_command(
+            Path::new("/bin/sh"),
+            &[
+                "-c".to_string(),
+                "cat node_modules/pkg/.env target/debug/credentials.json build/server.key"
+                    .to_string(),
+            ],
+            ws.path(),
+            &env,
+        );
+        let output = cmd.output().expect("run cat inside bwrap");
+        assert!(
+            output.status.success(),
+            "stderr={}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(!stdout.contains(nm_secret), "node_modules/.env leaked: {stdout}");
+        assert!(
+            !stdout.contains(tgt_secret),
+            "target/debug/credentials.json leaked: {stdout}"
+        );
+        assert!(!stdout.contains(bld_secret), "build/server.key leaked: {stdout}");
+        assert!(
+            stdout.matches("CC_CANARY_").count() >= 3,
+            "expected 3 canary decoys: {stdout}"
+        );
     }
 
     #[test]
