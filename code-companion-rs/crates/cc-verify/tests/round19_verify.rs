@@ -696,3 +696,82 @@ fn approved_baseline_failure_stays_failed_with_separate_approval_record() {
     assert!(md.contains("| FAIL |"), "approved failure must still show FAIL in rerun table: {md}");
     assert!(md.contains("human-approved"));
 }
+
+#[test]
+fn ci_or_true_ignores_optional_logging_but_flags_swallowed_tests() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // 1. Optional logging / diagnostic commands with `|| true` are NOT Critical.
+    let logging_diff = parse_unified_diff(
+        "\
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -10,0 +11,3 @@
++          echo \"debug info\" || true
++          cat /tmp/diagnostic.log || true
++          log show --last 1m || true
+",
+    );
+    let mut opts = VerifyOptions::new();
+    opts.diff_override = Some(logging_diff);
+    opts.run_tests_mode = Some(RunTestsMode::Never);
+    let log_report = VerifierEngine::new().run(dir.path(), &opts).unwrap();
+    assert!(
+        log_report.passed,
+        "optional logging `|| true` must not be Critical: {:?}",
+        log_report.checks
+    );
+    let log_fg = log_report
+        .checks
+        .iter()
+        .find(|c| c.id == CheckId::FakeGreen)
+        .unwrap();
+    assert!(
+        !log_fg
+            .findings
+            .iter()
+            .any(|f| f.severity == Severity::Critical),
+        "expected no Critical findings for optional logging: {:?}",
+        log_fg.findings
+    );
+    assert!(log_fg
+        .findings
+        .iter()
+        .any(|f| f.rule == "ci_optional_command_ignored" && f.severity == Severity::Warning));
+
+    // 2. Swallowed test commands (and chained test && echo || true) stay Critical!
+    for line in [
+        "pytest -q || true",
+        "cargo test --workspace || true",
+        "pytest -q && echo done || true",
+        "continue-on-error: true",
+    ] {
+        let diff = parse_unified_diff(&format!(
+            "\
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -10,0 +11,1 @@
++          {line}
+"
+        ));
+        let mut opts = VerifyOptions::new();
+        opts.diff_override = Some(diff);
+        opts.run_tests_mode = Some(RunTestsMode::Never);
+        let report = VerifierEngine::new().run(dir.path(), &opts).unwrap();
+        assert!(!report.passed, "expected `{line}` to fail verify");
+        let fg = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::FakeGreen)
+            .unwrap();
+        assert!(
+            fg.findings
+                .iter()
+                .any(|f| f.rule == "ci_error_swallowed" && f.severity == Severity::Critical),
+            "expected Critical ci_error_swallowed for `{line}`: {:?}",
+            fg.findings
+        );
+    }
+}

@@ -629,6 +629,129 @@ fn is_coverage_config_file(path: &str) -> bool {
         || is_ci_config_file(&norm)
 }
 
+/// Returns `true` only when every command segment before `|| true` is clearly an optional
+/// logging, inspection, or diagnostic command (and never a test, lint, build, or verify command).
+fn is_optional_ci_diagnostic_or_logging_line(line: &str) -> bool {
+    let Some((prefix, _)) = line.split_once("||") else {
+        return false;
+    };
+    let lower_prefix = prefix.trim().to_ascii_lowercase();
+    if lower_prefix.is_empty() {
+        return false;
+    }
+
+    // Never downgrade if any test/lint/build/verify keyword appears before `|| true`.
+    const CRITICAL_KEYWORDS: &[&str] = &[
+        "pytest",
+        "cargo test",
+        "cargo clippy",
+        "cargo check",
+        "cargo build",
+        "cargo run",
+        "npm test",
+        "npm t",
+        "npm run",
+        "yarn test",
+        "pnpm test",
+        "go test",
+        "go vet",
+        "go build",
+        "ruff",
+        "flake8",
+        "mypy",
+        "eslint",
+        "tsc",
+        "jest",
+        "vitest",
+        "mocha",
+        "unittest",
+        "tox",
+        "nox",
+        "rspec",
+        "phpunit",
+        "mvn test",
+        "gradle test",
+        "gradlew test",
+        "dotnet test",
+        "ctest",
+        "make test",
+        "make check",
+        "code-companion verify",
+        "node --test",
+    ];
+    if CRITICAL_KEYWORDS.iter().any(|kw| lower_prefix.contains(kw)) {
+        return false;
+    }
+
+    // Strip leading YAML `run:` prefix when present on single-line steps.
+    let cmd_text = lower_prefix
+        .strip_prefix("run:")
+        .or_else(|| lower_prefix.strip_prefix("- run:"))
+        .unwrap_or(&lower_prefix)
+        .trim();
+
+    const OPTIONAL_PREFIXES: &[&str] = &[
+        "echo",
+        "printf",
+        "cat",
+        "head",
+        "tail",
+        "wc",
+        "ls",
+        "pwd",
+        "date",
+        "uname",
+        "whoami",
+        "id",
+        "env",
+        "printenv",
+        "grep",
+        "rg",
+        "which",
+        "command -v",
+        "ps",
+        "df",
+        "du",
+        "free",
+        "log show",
+        "dmesg",
+        "journalctl",
+        "stat",
+        "file",
+        "ldd",
+        "readlink",
+        "realpath",
+        "sysctl",
+        "find",
+        "tee",
+        "rm",
+        "rmdir",
+        "touch",
+        "mkdir",
+        "git status",
+        "git log",
+        "git diff",
+        "git rev-parse",
+        "git branch",
+        "git show",
+        "code-companion doctor",
+    ];
+
+    cmd_text
+        .split([';', '&', '|'])
+        .map(str::trim)
+        .filter(|seg| !seg.is_empty())
+        .all(|seg| {
+            let seg = seg.strip_prefix("sudo ").unwrap_or(seg).trim();
+            OPTIONAL_PREFIXES.iter().any(|p| {
+                seg == *p
+                    || seg
+                        .strip_prefix(p)
+                        .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+            }) || seg.ends_with("--version")
+        })
+}
+
 fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
     let mut findings = Vec::new();
 
@@ -666,8 +789,10 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
     )
     .expect("valid coverage regex");
 
-    let ci_swallow_re = Regex::new(r"(?i)(continue-on-error\s*:\s*true|\|\|\s*true\b)")
-        .expect("valid ci swallow regex");
+    let ci_continue_re = Regex::new(r"(?i)continue-on-error\s*:\s*true")
+        .expect("valid ci continue-on-error regex");
+    let ci_or_true_re = Regex::new(r"(?i)\|\|\s*true\b")
+        .expect("valid ci or-true regex");
 
     for file in &diff.files {
         let disp = file.display_path().to_string();
@@ -708,17 +833,44 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
         if is_ci_config_file(&disp) || (!old_path.is_empty() && is_ci_config_file(old_path)) {
             let mut swallowed = false;
             for line in file.added_lines() {
-                if ci_swallow_re.is_match(&line.content) {
+                let trimmed = line.content.trim();
+                if trimmed.starts_with('#') {
+                    continue;
+                }
+                if ci_continue_re.is_match(trimmed) {
                     swallowed = true;
                     findings.push(Finding {
                         check: CheckId::FakeGreen,
                         severity: Severity::Critical,
                         rule: "ci_error_swallowed".to_string(),
-                        message: format!("CI config `{disp}` suppresses failures (`continue-on-error: true` or `|| true`)"),
+                        message: format!("CI config `{disp}` suppresses failures (`continue-on-error: true`)"),
                         file: Some(disp.clone()),
                         line: line.new_lineno,
-                        snippet: Some(line.content.trim().to_string()),
+                        snippet: Some(trimmed.to_string()),
                     });
+                } else if ci_or_true_re.is_match(trimmed) {
+                    if is_optional_ci_diagnostic_or_logging_line(trimmed) {
+                        findings.push(Finding {
+                            check: CheckId::FakeGreen,
+                            severity: Severity::Warning,
+                            rule: "ci_optional_command_ignored".to_string(),
+                            message: format!("CI config `{disp}` ignores exit code of an optional logging/diagnostic command (`|| true`)"),
+                            file: Some(disp.clone()),
+                            line: line.new_lineno,
+                            snippet: Some(trimmed.to_string()),
+                        });
+                    } else {
+                        swallowed = true;
+                        findings.push(Finding {
+                            check: CheckId::FakeGreen,
+                            severity: Severity::Critical,
+                            rule: "ci_error_swallowed".to_string(),
+                            message: format!("CI config `{disp}` suppresses failures (`|| true`)"),
+                            file: Some(disp.clone()),
+                            line: line.new_lineno,
+                            snippet: Some(trimmed.to_string()),
+                        });
+                    }
                 }
             }
             if !swallowed {
