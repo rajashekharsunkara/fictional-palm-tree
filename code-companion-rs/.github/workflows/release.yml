@@ -27,8 +27,255 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality-gate:
+    name: Quality Gate (Version Parity, YAML, Clippy, Tests & E2E)
+    runs-on: ubuntu-latest
+    env:
+      CC: /usr/bin/gcc
+      CXX: /usr/bin/g++
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Rust workspace directory
+        id: ws
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f Cargo.toml ]]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [[ -f code-companion-rs/Cargo.toml ]]; then
+            echo "dir=code-companion-rs" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not locate Cargo.toml at '.' or 'code-companion-rs/'."
+            exit 1
+          fi
+
+      - name: Check workspace crate version parity & tag alignment
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_FULL: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          python3 - "$WS_DIR" "${REF_NAME:-}" "${REF_FULL:-}" <<'PY'
+          import os
+          import pathlib
+          import sys
+          import tomllib
+
+          ws_dir = pathlib.Path(sys.argv[1])
+          ref_name = sys.argv[2]
+          ref_full = sys.argv[3] or os.environ.get("GITHUB_REF", "")
+
+          cli_manifest = ws_dir / "crates" / "cc-cli" / "Cargo.toml"
+          if not cli_manifest.is_file():
+              print(f"::error::Missing CLI manifest: {cli_manifest}")
+              sys.exit(1)
+
+          cli_data = tomllib.loads(cli_manifest.read_text(encoding="utf-8"))
+          cli_version = cli_data.get("package", {}).get("version")
+          if not isinstance(cli_version, str) or not cli_version:
+              print(f"::error::Missing package.version in {cli_manifest}")
+              sys.exit(1)
+
+          crate_manifests = sorted((ws_dir / "crates").glob("*/Cargo.toml"))
+          if not crate_manifests:
+              print(f"::error::No crate manifests found under {ws_dir / 'crates'}")
+              sys.exit(1)
+
+          for manifest in crate_manifests:
+              data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+              ver = data.get("package", {}).get("version")
+              if not isinstance(ver, str) or not ver:
+                  print(f"::error::Missing package.version in {manifest}")
+                  sys.exit(1)
+              if ver != cli_version:
+                  print(
+                      f"::error::Workspace crate version drift in {manifest}: "
+                      f"found '{ver}', expected '{cli_version}' (from {cli_manifest})."
+                  )
+                  sys.exit(1)
+
+          print(f"OK workspace crate versions aligned at {cli_version} ({len(crate_manifests)} crates)")
+
+          if ref_name.startswith("v") or ref_full.startswith("refs/tags/"):
+              expected_tag = f"v{cli_version}"
+              if ref_name != expected_tag:
+                  print(
+                      f"::error::Release tag '{ref_name}' does not match Cargo.toml crate version '{cli_version}' "
+                      f"(expected '{expected_tag}')."
+                  )
+                  sys.exit(1)
+              print(f"OK release tag '{ref_name}' matches Cargo.toml crate version '{cli_version}'")
+          PY
+
+      - name: Validate YAML and bash syntax
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          python3 - "$WS_DIR" <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+          import yaml
+
+          ws_dir = pathlib.Path(sys.argv[1])
+          nested_ci = ws_dir / ".github" / "workflows" / "ci.yml"
+          root_ci = pathlib.Path(".github/workflows/ci.yml")
+          if ws_dir != pathlib.Path(".") and nested_ci.read_bytes() != root_ci.read_bytes():
+              raise SystemExit("Root and workspace ci.yml must be identical")
+          candidates = [ws_dir / "action.yml"]
+          for wf_dir in [ws_dir / ".github" / "workflows", pathlib.Path(".github/workflows")]:
+              if wf_dir.is_dir():
+                  for p in sorted(wf_dir.iterdir()):
+                      if p.suffix in {".yml", ".yaml"} and p not in candidates:
+                          candidates.append(p)
+
+          checked_scripts = 0
+          for path in candidates:
+              if not path.is_file():
+                  raise SystemExit(f"Missing expected file: {path}")
+              data = yaml.safe_load(path.read_text(encoding="utf-8"))
+              if not isinstance(data, dict):
+                  raise SystemExit(f"Expected YAML mapping at top level of {path}")
+
+              step_groups = []
+              if path.name == "action.yml":
+                  step_groups.append(("runs.steps", data.get("runs", {}).get("steps", [])))
+              else:
+                  jobs = data.get("jobs", {})
+                  if not isinstance(jobs, dict):
+                      raise SystemExit(f"Expected 'jobs' mapping in {path}")
+                  for job_name, job in jobs.items():
+                      step_groups.append((f"jobs.{job_name}.steps", job.get("steps", [])))
+
+              for group_label, steps in step_groups:
+                  for idx, step in enumerate(steps):
+                      run_body = step.get("run")
+                      if not run_body:
+                          continue
+                      expr_open = "$" + "{{"
+                      if expr_open in run_body:
+                          raise SystemExit(
+                              f"Forbidden expression interpolation in run block: "
+                              f"{path} {group_label}[{idx}] ({step.get('name', 'unnamed')})"
+                          )
+                      shell = step.get("shell")
+                      if shell not in (None, "", "bash"):
+                          continue
+                      proc = subprocess.run(
+                          ["bash", "-n"],
+                          input=run_body,
+                          text=True,
+                          capture_output=True,
+                      )
+                      if proc.returncode != 0:
+                          raise SystemExit(
+                              f"bash -n failed for {path} {group_label}[{idx}] "
+                              f"({step.get('name', 'unnamed')}):\n{proc.stderr}"
+                          )
+                      checked_scripts += 1
+              print(f"OK YAML: {path}")
+
+          print(f"OK bash -n on {checked_scripts} script step(s)")
+          PY
+
+      - name: Install tools, verify Chromium & npm/go, and assert bwrap userns works
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap python3-pytest
+          if ! command -v ruff >/dev/null 2>&1; then
+            pipx install ruff
+            echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+            export PATH="${HOME}/.local/bin:${PATH}"
+          fi
+          bwrap --version
+          pytest --version
+          ruff --version
+          npm --version
+          go version
+
+          CHROME_BIN=""
+          for name in chromium chromium-browser google-chrome google-chrome-stable brave-browser brave microsoft-edge msedge; do
+            if found="$(command -v "$name" 2>/dev/null)"; then
+              CHROME_BIN="$found"
+              break
+            fi
+          done
+          if [[ -z "$CHROME_BIN" ]]; then
+            echo "::error::No Chromium-based browser found on Ubuntu runner."
+            exit 1
+          fi
+          echo "Chromium browser: ${CHROME_BIN}"
+          "$CHROME_BIN" --version
+
+          if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+            if [[ "$cur" == "1" ]]; then
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            fi
+          fi
+          if [[ -r /proc/sys/kernel/unprivileged_userns_clone ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/kernel/unprivileged_userns_clone)"
+            if [[ "$cur" == "0" ]]; then
+              sudo sysctl -w kernel.unprivileged_userns_clone=1
+            fi
+          fi
+          if [[ -r /proc/sys/user/max_user_namespaces ]]; then
+            cur="$(tr -d '[:space:]' < /proc/sys/user/max_user_namespaces)"
+            if [[ "$cur" =~ ^-?[0-9]+$ && "$cur" -le 0 ]]; then
+              sudo sysctl -w user.max_user_namespaces=15000
+            fi
+          fi
+
+          TRUE_BIN="$(command -v true)"
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid --unshare-net -- "$TRUE_BIN"
+          echo "bwrap userns probe: OK"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ steps.ws.outputs.dir }}
+          key: quality-gate-ubuntu-x86_64
+
+      - name: Run cargo clippy (-D warnings)
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cargo clippy --workspace --all-targets --locked --manifest-path "${WS_DIR}/Cargo.toml" -- -D warnings
+
+      - name: Run cargo test --workspace
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cargo test --workspace --locked --no-fail-fast --manifest-path "${WS_DIR}/Cargo.toml"
+
+      - name: Run E2E smoke test
+        shell: bash
+        env:
+          WS_DIR: ${{ steps.ws.outputs.dir }}
+        run: |
+          set -euo pipefail
+          python3 "${WS_DIR}/scripts/e2e_smoke.py" --bin "${WS_DIR}/target/debug/code-companion"
+
   build:
     name: Build (${{ matrix.target }})
+    needs: quality-gate
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -86,14 +333,64 @@ jobs:
         shell: bash
         env:
           REF_NAME: ${{ github.ref_name }}
+          REF_FULL: ${{ github.ref }}
           WS_DIR: ${{ steps.ws.outputs.dir }}
         run: |
           set -euo pipefail
-          if [[ "$REF_NAME" == v* ]]; then
-            VER="${REF_NAME#v}"
-          else
-            VER="$(python3 -c "import pathlib, re, sys; t = pathlib.Path(sys.argv[1]).read_text(); m = re.search(r'^version\s*=\s*\"([^\"]+)\"', t, re.M); print(m.group(1) if m else '0.0.0-dev')" "${WS_DIR}/crates/cc-cli/Cargo.toml")"
-          fi
+          VER_OUT="$(mktemp)"
+          trap 'rm -f "$VER_OUT"' EXIT
+          python3 - "$WS_DIR" "${REF_NAME:-}" "${REF_FULL:-}" "$VER_OUT" <<'PY'
+          import os
+          import pathlib
+          import sys
+          import tomllib
+
+          ws_dir = pathlib.Path(sys.argv[1])
+          ref_name = sys.argv[2]
+          ref_full = sys.argv[3] or os.environ.get("GITHUB_REF", "")
+          out_path = pathlib.Path(sys.argv[4])
+
+          cli_manifest = ws_dir / "crates" / "cc-cli" / "Cargo.toml"
+          if not cli_manifest.is_file():
+              print(f"::error::Missing CLI manifest: {cli_manifest}")
+              sys.exit(1)
+
+          cli_data = tomllib.loads(cli_manifest.read_text(encoding="utf-8"))
+          cli_version = cli_data.get("package", {}).get("version")
+          if not isinstance(cli_version, str) or not cli_version:
+              print(f"::error::Missing package.version in {cli_manifest}")
+              sys.exit(1)
+
+          crate_manifests = sorted((ws_dir / "crates").glob("*/Cargo.toml"))
+          if not crate_manifests:
+              print(f"::error::No crate manifests found under {ws_dir / 'crates'}")
+              sys.exit(1)
+
+          for manifest in crate_manifests:
+              data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+              ver = data.get("package", {}).get("version")
+              if not isinstance(ver, str) or not ver:
+                  print(f"::error::Missing package.version in {manifest}")
+                  sys.exit(1)
+              if ver != cli_version:
+                  print(
+                      f"::error::Workspace crate version drift in {manifest}: "
+                      f"found '{ver}', expected '{cli_version}' (from {cli_manifest})."
+                  )
+                  sys.exit(1)
+
+          if ref_name.startswith("v") or ref_full.startswith("refs/tags/"):
+              expected_tag = f"v{cli_version}"
+              if ref_name != expected_tag:
+                  print(
+                      f"::error::Release tag '{ref_name}' does not match Cargo.toml crate version '{cli_version}' "
+                      f"(expected '{expected_tag}')."
+                  )
+                  sys.exit(1)
+
+          out_path.write_text(cli_version, encoding="utf-8")
+          PY
+          VER="$(cat "$VER_OUT")"
           echo "value=${VER}" >> "$GITHUB_OUTPUT"
 
       - name: Install Rust toolchain
@@ -222,7 +519,7 @@ jobs:
 
   release:
     name: Generate checksums & publish GitHub Release
-    needs: build
+    needs: [quality-gate, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
