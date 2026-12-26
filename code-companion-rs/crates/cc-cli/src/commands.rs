@@ -33,23 +33,34 @@ pub fn resolve_workspace_root(opt: Option<PathBuf>) -> anyhow::Result<PathBuf> {
     Ok(std::fs::canonicalize(&raw).unwrap_or(raw))
 }
 
-fn resolve_hook_session_id(session_id: Option<String>) -> Option<String> {
-    match session_id {
-        Some(s) if !s.trim().is_empty() => Some(s),
-        _ => {
-            let stdin = std::io::stdin();
-            if !stdin.is_terminal() {
-                let mut buf = String::new();
-                if stdin.lock().read_to_string(&mut buf).is_ok() && !buf.trim().is_empty() {
-                    extract_session_id_from_hook_json(&buf)
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        }
+fn parse_hook_stdin_payload(raw: &str) -> (Option<String>, bool) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (None, false);
     }
+    let is_json_obj = serde_json::from_str::<serde_json::Value>(trimmed)
+        .map(|v| v.is_object())
+        .unwrap_or(false);
+    let sid = extract_session_id_from_hook_json(trimmed);
+    (sid, is_json_obj)
+}
+
+/// Resolves the effective hook session ID and reports whether a JSON hook payload was piped on stdin
+/// (as agent hosts such as Codex CLI and Claude Code always supply when running hooks).
+fn resolve_hook_input(session_id: Option<String>) -> (Option<String>, bool) {
+    let explicit = session_id.filter(|s| !s.trim().is_empty());
+    let stdin = std::io::stdin();
+    let (stdin_sid, has_json_hook_stdin) = if !stdin.is_terminal() {
+        let mut buf = String::new();
+        if stdin.lock().take(64 * 1024).read_to_string(&mut buf).is_ok() {
+            parse_hook_stdin_payload(&buf)
+        } else {
+            (None, false)
+        }
+    } else {
+        (None, false)
+    };
+    (explicit.or(stdin_sid), has_json_hook_stdin)
 }
 
 #[cfg(target_os = "linux")]
@@ -575,7 +586,7 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             Ok(0)
         }
         HookAction::SessionStart { session_id } => {
-            let effective_session_id = resolve_hook_session_id(session_id);
+            let (effective_session_id, _has_json_hook_stdin) = resolve_hook_input(session_id);
             match record_session_start(&workspace, effective_session_id.as_deref())? {
                 Some(sha) => {
                     eprintln!("Recorded session-start baseline commit {sha}.");
@@ -593,7 +604,7 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             allow_network,
             unsafe_no_sandbox,
         } => {
-            let effective_session_id = resolve_hook_session_id(session_id);
+            let (effective_session_id, has_json_hook_stdin) = resolve_hook_input(session_id);
 
             let mut opts = VerifyOptions::new();
             opts.base_ref = base;
@@ -619,7 +630,11 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             )?;
             match decision.outcome {
                 GateOutcome::AllowClean => {
-                    eprintln!("{}", decision.message);
+                    if has_json_hook_stdin {
+                        eprintln!("{}", decision.message);
+                    } else {
+                        println!("{}", decision.message);
+                    }
                     Ok(0)
                 }
                 GateOutcome::SendBack => {
@@ -1946,5 +1961,20 @@ mod tests {
         assert!(!lin_none.contains("--trust-forwarded-headers"));
         assert!(!mac_none.contains("--trust-forwarded-headers"));
         assert!(!win_none.contains("--trust-forwarded-headers"));
+    }
+
+    #[test]
+    fn parse_hook_stdin_payload_detects_agent_json_vs_empty_stdin() {
+        assert_eq!(parse_hook_stdin_payload(""), (None, false));
+        assert_eq!(parse_hook_stdin_payload("   \n"), (None, false));
+        assert_eq!(parse_hook_stdin_payload("plain text"), (None, false));
+        assert_eq!(
+            parse_hook_stdin_payload(r#"{"hook_event_name":"Stop"}"#),
+            (None, true)
+        );
+        assert_eq!(
+            parse_hook_stdin_payload(r#"{"session_id":"codex-123","hook_event_name":"Stop"}"#),
+            (Some("codex-123".to_string()), true)
+        );
     }
 }
