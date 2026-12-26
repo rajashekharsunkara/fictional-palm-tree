@@ -1,0 +1,291 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use cc_verify::{
+    format_report, parse_unified_diff, CheckId, ReportFormat, RerunResult, RerunStatus,
+    RunTestsMode, Severity, VerifierEngine, VerifyOptions,
+};
+
+fn init_git(dir: &Path) {
+    for args in [
+        &["init", "-b", "main"][..],
+        &["config", "user.email", "dev2@example.com"][..],
+        &["config", "user.name", "Dev Two"][..],
+    ] {
+        let st = Command::new("git").current_dir(dir).args(args).status().unwrap();
+        assert!(st.success(), "git {args:?} failed");
+    }
+}
+
+fn commit_all(dir: &Path, msg: &str) -> String {
+    let st = Command::new("git")
+        .current_dir(dir)
+        .args(["add", "-A"])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let st = Command::new("git")
+        .current_dir(dir)
+        .args(["commit", "-m", msg])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+#[test]
+fn node_project_with_failing_test_never_reports_passed() {
+    let ws = tempfile::tempdir().unwrap();
+    init_git(ws.path());
+    fs::create_dir_all(ws.path().join("test")).unwrap();
+    fs::write(
+        ws.path().join("package.json"),
+        r#"{"name":"demo","scripts":{"test":"node --test"}}"#,
+    )
+    .unwrap();
+    fs::write(ws.path().join("app.js"), "exports.add = (a, b) => a + b;\n").unwrap();
+    fs::write(
+        ws.path().join("test/app.test.js"),
+        "const assert = require('node:assert');\nconst { add } = require('../app');\nassert.strictEqual(add(2, 2), 4);\n",
+    )
+    .unwrap();
+    let base_sha = commit_all(ws.path(), "baseline");
+
+    // Break app.js and adjust test so the test file itself changes under Auto mode too.
+    fs::write(ws.path().join("app.js"), "exports.add = (a, b) => a + b + 1;\n").unwrap();
+    fs::write(
+        ws.path().join("test/app.test.js"),
+        "const assert = require('node:assert');\nconst { add } = require('../app');\nassert.strictEqual(add(2, 2), 4);\n// comment\n",
+    )
+    .unwrap();
+
+    for mode in [RunTestsMode::Always, RunTestsMode::Auto] {
+        let mut opts = VerifyOptions::new();
+        opts.run_tests_mode = Some(mode);
+        opts.base_ref = Some(base_sha.clone());
+        let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+        assert!(
+            !report.passed,
+            "Node project must not report passed in mode {mode:?}: {report:?}"
+        );
+        let node_run = report
+            .reruns
+            .iter()
+            .find(|r| r.tool == "node")
+            .expect("expected explicit node rerun entry");
+        assert_eq!(node_run.status, RerunStatus::Unsupported);
+        assert!(!node_run.passed);
+        assert_eq!(node_run.exit_code, None);
+
+        let rerun_check = report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::IndependentRerun)
+            .unwrap();
+        assert!(rerun_check
+            .findings
+            .iter()
+            .any(|f| f.rule == "unsupported_test_runner" && f.severity == Severity::Critical));
+
+        let md = format_report(&report, ReportFormat::Markdown);
+        assert!(md.contains("UNSUPPORTED"), "markdown should show UNSUPPORTED: {md}");
+        assert!(
+            !md.contains("Deep clean-room check RAN"),
+            "banner must not claim tests ran: {md}"
+        );
+        let txt = format_report(&report, ReportFormat::Text);
+        assert!(txt.contains("UNSUPPORTED"), "text should show UNSUPPORTED: {txt}");
+        assert!(
+            !txt.contains("Deep clean-room check RAN"),
+            "text banner must not claim tests ran: {txt}"
+        );
+    }
+}
+
+#[test]
+fn go_and_unrecognized_projects_report_unsupported_when_tests_requested() {
+    // Go project
+    let go_ws = tempfile::tempdir().unwrap();
+    init_git(go_ws.path());
+    fs::write(go_ws.path().join("go.mod"), "module example.com/demo\n\ngo 1.22\n").unwrap();
+    fs::write(
+        go_ws.path().join("calc_test.go"),
+        "package demo\nimport \"testing\"\nfunc TestAdd(t *testing.T) { t.Fatal(\"boom\") }\n",
+    )
+    .unwrap();
+    let go_base = commit_all(go_ws.path(), "baseline");
+    fs::write(go_ws.path().join("calc.go"), "package demo\n").unwrap();
+
+    let mut opts = VerifyOptions::new();
+    opts.run_tests_mode = Some(RunTestsMode::Always);
+    opts.base_ref = Some(go_base);
+    let go_report = VerifierEngine::new().run(go_ws.path(), &opts).unwrap();
+    assert!(!go_report.passed);
+    let go_run = go_report.reruns.iter().find(|r| r.tool == "go").unwrap();
+    assert_eq!(go_run.status, RerunStatus::Unsupported);
+    assert!(!go_run.passed);
+
+    // Unrecognized project (no Python/Rust/Node/Go test setup)
+    let misc_ws = tempfile::tempdir().unwrap();
+    init_git(misc_ws.path());
+    fs::write(misc_ws.path().join("README.md"), "# hello\n").unwrap();
+    let misc_base = commit_all(misc_ws.path(), "baseline");
+    fs::write(misc_ws.path().join("README.md"), "# hello world\n").unwrap();
+
+    let mut misc_opts = VerifyOptions::new();
+    misc_opts.run_tests_mode = Some(RunTestsMode::Always);
+    misc_opts.base_ref = Some(misc_base);
+    let misc_report = VerifierEngine::new().run(misc_ws.path(), &misc_opts).unwrap();
+    assert!(!misc_report.passed);
+    let verify_run = misc_report.reruns.iter().find(|r| r.tool == "verify").unwrap();
+    assert_eq!(verify_run.status, RerunStatus::Unsupported);
+    assert!(!verify_run.passed);
+}
+
+#[test]
+fn skipped_reruns_are_not_marked_passed_and_do_not_trigger_lint_claim_false_positive() {
+    let ws = tempfile::tempdir().unwrap();
+    init_git(ws.path());
+    fs::create_dir_all(ws.path().join("tests")).unwrap();
+    fs::write(
+        ws.path().join("pyproject.toml"),
+        "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+    )
+    .unwrap();
+    fs::write(ws.path().join("app.py"), "def ok():\n    return 1\n").unwrap();
+    fs::write(ws.path().join("tests/test_old.py"), "def test_old():\n    assert True\n").unwrap();
+    let base_sha = commit_all(ws.path(), "baseline");
+
+    // Delete the only test file so Auto mode emits skipped pytest AND skipped ruff.
+    fs::remove_file(ws.path().join("tests/test_old.py")).unwrap();
+
+    let mut opts = VerifyOptions::new();
+    opts.run_tests_mode = Some(RunTestsMode::Auto);
+    opts.base_ref = Some(base_sha);
+    opts.pr_body = Some("ruff clean".to_string());
+    let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+    let ruff_run = report.reruns.iter().find(|r| r.tool == "ruff").unwrap();
+    assert_eq!(ruff_run.status, RerunStatus::Skipped);
+    assert!(!ruff_run.passed);
+    assert_eq!(ruff_run.exit_code, None);
+
+    let pytest_run = report.reruns.iter().find(|r| r.tool == "pytest").unwrap();
+    assert_eq!(pytest_run.status, RerunStatus::Skipped);
+    assert!(!pytest_run.passed);
+    assert_eq!(pytest_run.exit_code, None);
+
+    assert!(
+        !report
+            .claim_mismatches
+            .iter()
+            .any(|m| m.actual.contains("ruff")),
+        "skipped ruff must not trigger claim_vs_actual_lint: {:?}",
+        report.claim_mismatches
+    );
+
+    let md = format_report(&report, ReportFormat::Markdown);
+    assert!(md.contains("| `ruff check` | SKIP |"));
+    assert!(md.contains("| `pytest -q` | SKIP |"));
+}
+
+#[test]
+fn banners_distinguish_all_rerun_states_honestly() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = VerifyOptions::new();
+    opts.diff_override = Some(parse_unified_diff(""));
+    let base = VerifierEngine::new().run(dir.path(), &opts).unwrap();
+
+    // 1. All 6 statuses render explicit labels in text and markdown.
+    let mut all_states = base.clone();
+    all_states.deep_check_mode = "always".to_string();
+    all_states.reruns = vec![
+        RerunResult {
+            tool: "a".to_string(),
+            args: vec![],
+            exit_code: Some(0),
+            passed: true,
+            status: RerunStatus::Passed,
+            summary: "ok".to_string(),
+        },
+        RerunResult {
+            tool: "b".to_string(),
+            args: vec![],
+            exit_code: Some(1),
+            passed: false,
+            status: RerunStatus::Failed,
+            summary: "fail".to_string(),
+        },
+        RerunResult {
+            tool: "c".to_string(),
+            args: vec![],
+            exit_code: None,
+            passed: false,
+            status: RerunStatus::Skipped,
+            summary: "skip".to_string(),
+        },
+        RerunResult {
+            tool: "d".to_string(),
+            args: vec![],
+            exit_code: None,
+            passed: false,
+            status: RerunStatus::Unsupported,
+            summary: "unsupported".to_string(),
+        },
+        RerunResult {
+            tool: "e".to_string(),
+            args: vec![],
+            exit_code: None,
+            passed: false,
+            status: RerunStatus::Blocked,
+            summary: "blocked".to_string(),
+        },
+        RerunResult {
+            tool: "f".to_string(),
+            args: vec![],
+            exit_code: None,
+            passed: false,
+            status: RerunStatus::Incomplete,
+            summary: "incomplete".to_string(),
+        },
+    ];
+    let md = format_report(&all_states, ReportFormat::Markdown);
+    let txt = format_report(&all_states, ReportFormat::Text);
+    for badge in ["PASS", "FAIL", "SKIP", "UNSUPPORTED", "BLOCKED", "INCOMPLETE"] {
+        assert!(md.contains(&format!("| {badge} |")), "missing {badge} in md: {md}");
+        assert!(txt.contains(&format!("[{badge}]")), "missing [{badge}] in txt: {txt}");
+    }
+    assert!(md.contains("BLOCKED"), "blocked state should win banner: {md}");
+    assert!(!md.contains("Deep clean-room check RAN"));
+
+    // 2. Current tests only (no baseline rerun) must NOT claim original baseline tests ran.
+    let mut current_only = base.clone();
+    current_only.deep_check_mode = "always".to_string();
+    current_only.reruns = vec![RerunResult {
+        tool: "pytest".to_string(),
+        args: vec!["-q".to_string()],
+        exit_code: Some(0),
+        passed: true,
+        status: RerunStatus::Passed,
+        summary: "1 passed".to_string(),
+    }];
+    let md_cur = format_report(&current_only, ReportFormat::Markdown);
+    assert!(md_cur.contains("no original baseline tests ran"), "md={md_cur}");
+    assert!(!md_cur.contains("(original baseline tests +"), "md={md_cur}");
+
+    // 3. Empty reruns under mode="always" must NOT claim tests ran.
+    let mut empty_always = base;
+    empty_always.deep_check_mode = "always".to_string();
+    empty_always.reruns.clear();
+    let md_empty = format_report(&empty_always, ReportFormat::Markdown);
+    assert!(md_empty.contains("did not run tests"), "md={md_empty}");
+    assert!(!md_empty.contains("Deep clean-room check RAN"), "md={md_empty}");
+}

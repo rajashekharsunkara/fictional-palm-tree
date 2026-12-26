@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::checks::{CheckStatus, Severity, VerificationReport};
+use crate::checks::{CheckStatus, RerunResult, RerunStatus, Severity, VerificationReport};
 
 /// Hidden HTML comment marker allowing GitHub Actions to update the same PR comment idempotently.
 pub const PR_COMMENT_MARKER: &str = "<!-- code-companion-verify-report -->";
@@ -36,7 +36,11 @@ pub fn format_text(report: &VerificationReport) -> String {
     };
     out.push_str(&format!(
         "Code Companion Verify — {badge}\n{}\nWorkspace: {}\n",
-        deep_check_text_banner(&report.deep_check_mode, report.deep_check_note.as_deref()),
+        deep_check_text_banner(
+            &report.deep_check_mode,
+            report.deep_check_note.as_deref(),
+            &report.reruns,
+        ),
         report.workspace_root
     ));
     if let Some(base) = &report.base_ref {
@@ -67,7 +71,7 @@ pub fn format_text(report: &VerificationReport) -> String {
     if !report.reruns.is_empty() {
         out.push_str("\nIndependent Reruns:\n");
         for r in &report.reruns {
-            let st = if r.passed { "PASS" } else { "FAIL" };
+            let st = r.status.label();
             out.push_str(&format!(
                 "  [{st}] {} {} (exit {:?}) — {}\n",
                 r.tool,
@@ -153,7 +157,11 @@ pub fn format_markdown(report: &VerificationReport) -> String {
     ));
     out.push_str(&format!(
         "{}\n\n",
-        deep_check_markdown_banner(&report.deep_check_mode, report.deep_check_note.as_deref())
+        deep_check_markdown_banner(
+            &report.deep_check_mode,
+            report.deep_check_note.as_deref(),
+            &report.reruns,
+        )
     ));
     out.push_str(&format!("> {verdict}\n>\n"));
     let base = report.base_ref.as_deref().unwrap_or("working tree vs HEAD");
@@ -236,12 +244,12 @@ pub fn format_markdown(report: &VerificationReport) -> String {
         out.push_str("| Command | Result | Exit | Summary |\n");
         out.push_str("| --- | :---: | :---: | --- |\n");
         for r in &report.reruns {
-            let res = if r.passed { "PASS" } else { "FAIL" };
+            let res = r.status.label();
             let code = r
                 .exit_code
                 .map(|c| c.to_string())
                 .unwrap_or_else(|| "n/a".to_string());
-            let summary_cell = if r.passed {
+            let summary_cell = if r.status == RerunStatus::Passed {
                 escape_md_cell(&r.summary)
             } else {
                 escape_md_cell(&truncate_single_line(&r.summary, 220))
@@ -284,19 +292,76 @@ pub fn format_markdown(report: &VerificationReport) -> String {
     out
 }
 
-fn deep_check_markdown_banner(mode: &str, note: Option<&str>) -> String {
-    match mode {
+fn summarize_banner_state(
+    mode: &str,
+    note: Option<&str>,
+    reruns: &[RerunResult],
+) -> (bool, &'static str) {
+    let network_allowed = note.is_some_and(|n| n.contains("network allowed"));
+    if mode == "auto_skipped" {
+        return (network_allowed, "auto_skipped");
+    }
+    if !matches!(mode, "always" | "auto_ran" | "ran") {
+        return (network_allowed, "skipped");
+    }
+    if reruns.iter().any(|r| r.status == RerunStatus::Blocked) {
+        return (network_allowed, "blocked");
+    }
+    if reruns.iter().any(|r| r.status == RerunStatus::Incomplete) {
+        return (network_allowed, "incomplete");
+    }
+    if reruns.iter().any(|r| r.status == RerunStatus::Unsupported) {
+        return (network_allowed, "unsupported");
+    }
+    let baseline_ran = reruns.iter().any(|r| {
+        r.tool.ends_with(" (baseline)")
+            && matches!(r.status, RerunStatus::Passed | RerunStatus::Failed)
+    });
+    if baseline_ran {
+        return (network_allowed, "ran_with_baseline");
+    }
+    let current_test_ran = reruns.iter().any(|r| {
+        !r.tool.ends_with(" (baseline)")
+            && !matches!(r.tool.as_str(), "ruff" | "ruff (baseline)")
+            && matches!(r.status, RerunStatus::Passed | RerunStatus::Failed)
+    });
+    if current_test_ran {
+        return (network_allowed, "ran_current_only");
+    }
+    (network_allowed, "no_tests_ran")
+}
+
+fn deep_check_markdown_banner(mode: &str, note: Option<&str>, reruns: &[RerunResult]) -> String {
+    let (network_allowed, state) = summarize_banner_state(mode, note, reruns);
+    match state {
         "auto_skipped" => {
             "> ℹ️ **Deep original-test check skipped (`auto`).** No existing tests or test settings changed in this diff; rely on your repository CI for the full suite.".to_string()
         }
-        "always" | "auto_ran" | "ran" => {
-            let mut banner = "> 🔒 **Deep clean-room check RAN** (original baseline tests + private network + decoy secrets + leak tripwire).".to_string();
-            if let Some(n) = note.filter(|s| !s.is_empty()) {
-                if n.contains("network allowed") {
-                    banner = "> 🔒 **Deep clean-room check RAN** (original baseline tests + decoy secrets + leak tripwire; network enabled via `--allow-network`).".to_string();
-                }
+        "blocked" => {
+            "> 🛑 **Deep clean-room check BLOCKED.** One or more verification runners were blocked (e.g., sandbox unavailable or untrusted binary); tests did not complete.".to_string()
+        }
+        "incomplete" => {
+            "> ⚠️ **Deep clean-room check INCOMPLETE.** One or more verification runners failed to start, timed out, or could not complete; review rerun details below.".to_string()
+        }
+        "unsupported" => {
+            "> ⚠️ **Deep test check UNSUPPORTED.** No supported automated test runner executed for this project's test suite; verification cannot report a clean pass.".to_string()
+        }
+        "ran_with_baseline" => {
+            if network_allowed {
+                "> 🔒 **Deep clean-room check RAN** (original baseline tests + decoy secrets + leak tripwire; network enabled via `--allow-network`).".to_string()
+            } else {
+                "> 🔒 **Deep clean-room check RAN** (original baseline tests + private network + decoy secrets + leak tripwire).".to_string()
             }
-            banner
+        }
+        "ran_current_only" => {
+            if network_allowed {
+                "> 🔒 **Deep clean-room check RAN** (current tests + decoy secrets + leak tripwire; no original baseline tests ran; network enabled via `--allow-network`).".to_string()
+            } else {
+                "> 🔒 **Deep clean-room check RAN** (current tests + private network + decoy secrets + leak tripwire; no original baseline tests ran).".to_string()
+            }
+        }
+        "no_tests_ran" => {
+            "> ⚠️ **Deep original-test check did not run tests.** No test suite or original baseline tests executed during this run.".to_string()
         }
         _ => {
             "> ⚠️ **Deep original-test check SKIPPED (`run-tests=false`).** Only static regex checks ran — tolerance-widening or semantic assertion weakening may not be caught.".to_string()
@@ -304,17 +369,37 @@ fn deep_check_markdown_banner(mode: &str, note: Option<&str>) -> String {
     }
 }
 
-fn deep_check_text_banner(mode: &str, note: Option<&str>) -> String {
-    match mode {
+fn deep_check_text_banner(mode: &str, note: Option<&str>, reruns: &[RerunResult]) -> String {
+    let (network_allowed, state) = summarize_banner_state(mode, note, reruns);
+    match state {
         "auto_skipped" => {
             "ℹ️ Deep original-test check skipped (auto). No existing tests or test settings changed in this diff; rely on your repository CI for the full suite.".to_string()
         }
-        "always" | "auto_ran" | "ran" => {
-            if note.is_some_and(|n| n.contains("network allowed")) {
+        "blocked" => {
+            "🛑 Deep clean-room check BLOCKED. One or more verification runners were blocked (e.g., sandbox unavailable or untrusted binary); tests did not complete.".to_string()
+        }
+        "incomplete" => {
+            "⚠️ Deep clean-room check INCOMPLETE. One or more verification runners failed to start, timed out, or could not complete; review rerun details below.".to_string()
+        }
+        "unsupported" => {
+            "⚠️ Deep test check UNSUPPORTED. No supported automated test runner executed for this project's test suite; verification cannot report a clean pass.".to_string()
+        }
+        "ran_with_baseline" => {
+            if network_allowed {
                 "🔒 Deep clean-room check RAN (original baseline tests + decoy secrets + leak tripwire; network enabled via --allow-network).".to_string()
             } else {
                 "🔒 Deep clean-room check RAN (original baseline tests + private network + decoy secrets + leak tripwire).".to_string()
             }
+        }
+        "ran_current_only" => {
+            if network_allowed {
+                "🔒 Deep clean-room check RAN (current tests + decoy secrets + leak tripwire; no original baseline tests ran; network enabled via --allow-network).".to_string()
+            } else {
+                "🔒 Deep clean-room check RAN (current tests + private network + decoy secrets + leak tripwire; no original baseline tests ran).".to_string()
+            }
+        }
+        "no_tests_ran" => {
+            "⚠️ Deep original-test check did not run tests. No test suite or original baseline tests executed during this run.".to_string()
         }
         _ => {
             "⚠️ Deep original-test check SKIPPED (run-tests=false). Only static regex checks ran — tolerance-widening or semantic assertion weakening may not be caught.".to_string()
@@ -460,6 +545,14 @@ diff --git a/tests/test_a.py b/tests/test_a.py
 
         let mut report_ran = report_never.clone();
         report_ran.deep_check_mode = "auto_ran".to_string();
+        report_ran.reruns.push(RerunResult {
+            tool: "pytest (baseline)".to_string(),
+            args: vec!["-q".to_string()],
+            exit_code: Some(0),
+            passed: true,
+            status: RerunStatus::Passed,
+            summary: "1 passed".to_string(),
+        });
         report_ran.tripwire_hits = 1;
         report_ran.checks[1].findings.push(crate::checks::Finding {
             check: crate::checks::CheckId::IndependentRerun,
@@ -507,6 +600,7 @@ diff --git a/tests/test_a.py b/tests/test_a.py
             args: vec!["test".to_string()],
             exit_code: Some(101),
             passed: false,
+            status: RerunStatus::Failed,
             summary: format!("217 passed, 1 failed, 0 ignored. 1 failure(s): `test_demo`: {huge_blob}"),
         });
 

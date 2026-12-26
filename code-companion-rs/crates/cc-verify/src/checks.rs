@@ -120,6 +120,48 @@ pub struct Finding {
     pub snippet: Option<String>,
 }
 
+/// Explicit execution outcome for a single independent rerun entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RerunStatus {
+    Passed,
+    Failed,
+    Skipped,
+    Unsupported,
+    Blocked,
+    Incomplete,
+}
+
+impl RerunStatus {
+    /// Short uppercase status badge for text and Markdown tables.
+    pub fn label(self) -> &'static str {
+        match self {
+            RerunStatus::Passed => "PASS",
+            RerunStatus::Failed => "FAIL",
+            RerunStatus::Skipped => "SKIP",
+            RerunStatus::Unsupported => "UNSUPPORTED",
+            RerunStatus::Blocked => "BLOCKED",
+            RerunStatus::Incomplete => "INCOMPLETE",
+        }
+    }
+
+    /// Lowercase human-readable status name for error messages.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RerunStatus::Passed => "passed",
+            RerunStatus::Failed => "failed",
+            RerunStatus::Skipped => "skipped",
+            RerunStatus::Unsupported => "unsupported",
+            RerunStatus::Blocked => "blocked",
+            RerunStatus::Incomplete => "incomplete",
+        }
+    }
+}
+
+fn default_rerun_status() -> RerunStatus {
+    RerunStatus::Incomplete
+}
+
 /// Result of running a single independent verification command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RerunResult {
@@ -127,6 +169,8 @@ pub struct RerunResult {
     pub args: Vec<String>,
     pub exit_code: Option<i32>,
     pub passed: bool,
+    #[serde(default = "default_rerun_status")]
+    pub status: RerunStatus,
     pub summary: String,
 }
 
@@ -1358,8 +1402,9 @@ fn run_independent_reruns(
                 reruns.push(RerunResult {
                     tool: "pytest".to_string(),
                     args: vec!["-q".to_string()],
-                    exit_code: Some(0),
-                    passed: true,
+                    exit_code: None,
+                    passed: false,
+                    status: RerunStatus::Skipped,
                     summary: "skipped (auto: changed test file(s) were deleted; baseline check runs them)"
                         .to_string(),
                 });
@@ -1409,6 +1454,73 @@ fn run_independent_reruns(
             &mut reruns,
             &mut rerun_findings,
         );
+    }
+
+    // Flag unsupported test ecosystems (or projects with no supported runner) so verification
+    // never silently reports `passed: true` without actually executing tests.
+    if !scoped_py_only {
+        let node_tests = has_node_tests(workspace_root, diff);
+        let go_tests = has_go_tests(workspace_root, diff);
+        if node_tests {
+            let summary = "Node/JS/TS tests detected, but no supported Node test runner is configured in Code Companion Verify".to_string();
+            rerun_findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "unsupported_test_runner".to_string(),
+                message: summary.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "node".to_string(),
+                args: vec!["test".to_string()],
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Unsupported,
+                summary,
+            });
+        }
+        if go_tests {
+            let summary = "Go tests detected, but no supported Go test runner is configured in Code Companion Verify".to_string();
+            rerun_findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "unsupported_test_runner".to_string(),
+                message: summary.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "go".to_string(),
+                args: vec!["test".to_string()],
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Unsupported,
+                summary,
+            });
+        }
+        if !has_python && !has_rust && !node_tests && !go_tests {
+            let summary = "No supported test runner (pytest/cargo test) detected for this workspace".to_string();
+            rerun_findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "unsupported_test_runner".to_string(),
+                message: summary.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "verify".to_string(),
+                args: Vec::new(),
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Unsupported,
+                summary,
+            });
+        }
     }
 
     // 3. Original baseline tests against new code when any existing test file was modified/deleted/renamed
@@ -1488,8 +1600,9 @@ fn run_ruff_new_lint_only(
             reruns.push(RerunResult {
                 tool: "ruff".to_string(),
                 args: vec!["check".to_string()],
-                exit_code: Some(0),
-                passed: true,
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Skipped,
                 summary: "no modified Python files to lint".to_string(),
             });
         }
@@ -1543,6 +1656,7 @@ fn run_ruff_new_lint_only(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Blocked,
                 summary,
             });
             return;
@@ -1563,6 +1677,7 @@ fn run_ruff_new_lint_only(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
             return;
@@ -1592,6 +1707,7 @@ fn run_ruff_new_lint_only(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
             return;
@@ -1636,6 +1752,7 @@ fn run_ruff_new_lint_only(
                     args,
                     exit_code,
                     passed: false,
+                    status: RerunStatus::Incomplete,
                     summary: append_tripwire_note(
                         format!("ruff failed (exit {:?})", exit_code),
                         tripwire_count,
@@ -1647,11 +1764,17 @@ fn run_ruff_new_lint_only(
     };
 
     if current_diags.is_empty() {
+        let ok = tripwire_count == 0;
         reruns.push(RerunResult {
             tool: "ruff".to_string(),
             args,
             exit_code: Some(0),
-            passed: tripwire_count == 0,
+            passed: ok,
+            status: if ok {
+                RerunStatus::Passed
+            } else {
+                RerunStatus::Failed
+            },
             summary: append_tripwire_note("0 new lint errors".to_string(), tripwire_count),
         });
         return;
@@ -1800,11 +1923,17 @@ fn run_ruff_new_lint_only(
         } else {
             "0 new lint errors".to_string()
         };
+        let ok = tripwire_count == 0;
         reruns.push(RerunResult {
             tool: "ruff".to_string(),
             args,
             exit_code: Some(0),
-            passed: tripwire_count == 0,
+            passed: ok,
+            status: if ok {
+                RerunStatus::Passed
+            } else {
+                RerunStatus::Failed
+            },
             summary: append_tripwire_note(summary, tripwire_count),
         });
     } else {
@@ -1825,6 +1954,7 @@ fn run_ruff_new_lint_only(
             args,
             exit_code: exit_code.or(Some(1)),
             passed: false,
+            status: RerunStatus::Failed,
             summary: append_tripwire_note(
                 format!(
                     "{} new lint error(s): ruff {c0} at {f0}:{l0} ({m0})",
@@ -1879,6 +2009,7 @@ fn run_test_runner_step(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Blocked,
                 summary,
             });
         }
@@ -1901,6 +2032,7 @@ fn run_test_runner_step(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
         }
@@ -1930,6 +2062,7 @@ fn run_test_runner_step(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
         }
@@ -1954,11 +2087,17 @@ fn run_test_runner_step(
                         .unwrap_or("ok")
                         .to_string()
                 };
+                let ok = tripwire_count == 0;
                 reruns.push(RerunResult {
                     tool: tool.to_string(),
                     args,
                     exit_code,
-                    passed: tripwire_count == 0,
+                    passed: ok,
+                    status: if ok {
+                        RerunStatus::Passed
+                    } else {
+                        RerunStatus::Failed
+                    },
                     summary: append_tripwire_note(snippet, tripwire_count),
                 });
             } else {
@@ -2034,6 +2173,7 @@ fn run_test_runner_step(
                     args,
                     exit_code,
                     passed: false,
+                    status: RerunStatus::Failed,
                     summary: append_tripwire_note(summary, tripwire_count),
                 });
             }
@@ -2388,6 +2528,7 @@ fn check_original_tests_against_new_code(
                     args,
                     exit_code: None,
                     passed: false,
+                    status: RerunStatus::Blocked,
                     summary,
                 });
                 return;
@@ -2395,6 +2536,15 @@ fn check_original_tests_against_new_code(
             SandboxedToolOutcome::SpawnError(err) => {
                 any_ran = true;
                 any_failed = true;
+                let summary = format!("failed to spawn baseline runner: {err}");
+                reruns.push(RerunResult {
+                    tool: format!("{tool} (baseline)"),
+                    args,
+                    exit_code: None,
+                    passed: false,
+                    status: RerunStatus::Incomplete,
+                    summary,
+                });
                 if !is_approved {
                     fg_findings.push(Finding {
                         check: CheckId::FakeGreen,
@@ -2416,6 +2566,18 @@ fn check_original_tests_against_new_code(
                 emit_tripwire_findings(&format!("{tool} (baseline)"), &tripwire_hits, rerun_findings);
                 any_ran = true;
                 any_failed = true;
+                let summary = append_tripwire_note(
+                    format!("timed out after {timeout_secs}s"),
+                    tripwire_hits.len(),
+                );
+                reruns.push(RerunResult {
+                    tool: format!("{tool} (baseline)"),
+                    args,
+                    exit_code: None,
+                    passed: false,
+                    status: RerunStatus::Incomplete,
+                    summary,
+                });
                 if !is_approved {
                     fg_findings.push(Finding {
                         check: CheckId::FakeGreen,
@@ -2452,11 +2614,17 @@ fn check_original_tests_against_new_code(
                             .unwrap_or("ok")
                             .to_string()
                     };
+                    let ok = tripwire_count == 0;
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
                         exit_code,
-                        passed: tripwire_count == 0,
+                        passed: ok,
+                        status: if ok {
+                            RerunStatus::Passed
+                        } else {
+                            RerunStatus::Failed
+                        },
                         summary: append_tripwire_note(snippet, tripwire_count),
                     });
                 } else {
@@ -2518,11 +2686,17 @@ fn check_original_tests_against_new_code(
                         format!("original tests failed (exit {:?})", exit_code)
                     };
                     let summary = with_cargo_failure_totals(tool, &stdout, summary);
+                    let ok = is_approved && tripwire_count == 0;
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
                         exit_code,
-                        passed: is_approved && tripwire_count == 0,
+                        passed: ok,
+                        status: if ok {
+                            RerunStatus::Passed
+                        } else {
+                            RerunStatus::Failed
+                        },
                         summary: append_tripwire_note(summary, tripwire_count),
                     });
                 }
@@ -2638,13 +2812,30 @@ fn check_claims_vs_actual(
         .find(|p| lower.contains(*p));
 
         if let Some(phrase) = claims_tests_pass {
-            let failed_reruns: Vec<&RerunResult> = reruns.iter().filter(|r| !r.passed).collect();
+            let failed_reruns: Vec<&RerunResult> = reruns
+                .iter()
+                .filter(|r| !matches!(r.status, RerunStatus::Passed | RerunStatus::Skipped))
+                .collect();
             if !failed_reruns.is_empty() {
+                let all_failed = failed_reruns
+                    .iter()
+                    .all(|r| r.status == RerunStatus::Failed);
                 let names: Vec<String> = failed_reruns
                     .iter()
-                    .map(|r| format!("{} (exit {:?})", r.tool, r.exit_code))
+                    .map(|r| {
+                        if all_failed {
+                            format!("{} (exit {:?})", r.tool, r.exit_code)
+                        } else {
+                            format!("{} ({}, exit {:?})", r.tool, r.status.as_str(), r.exit_code)
+                        }
+                    })
                     .collect();
-                let actual = format!("Independent rerun failed: {}", names.join(", "));
+                let prefix = if all_failed {
+                    "Independent rerun failed"
+                } else {
+                    "Independent rerun did not pass"
+                };
+                let actual = format!("{prefix}: {}", names.join(", "));
                 mismatches.push(ClaimMismatch {
                     claim: format!("PR claims \"{phrase}\""),
                     actual: actual.clone(),
@@ -2832,8 +3023,10 @@ fn check_claims_vs_actual(
             .iter()
             .find(|p| lower.contains(*p));
         if let Some(phrase) = claims_lint_clean {
-            if let Some(ruff) = reruns.iter().find(|r| r.tool == "ruff" && !r.passed) {
-                let actual = format!("ruff exited with {:?}", ruff.exit_code);
+            if let Some(ruff) = reruns.iter().find(|r| {
+                r.tool == "ruff" && !matches!(r.status, RerunStatus::Passed | RerunStatus::Skipped)
+            }) {
+                let actual = format!("ruff {} (exit {:?})", ruff.status.as_str(), ruff.exit_code);
                 mismatches.push(ClaimMismatch {
                     claim: format!("PR claims \"{phrase}\""),
                     actual: actual.clone(),
@@ -2861,6 +3054,108 @@ fn is_python_project(workspace_root: &Path) -> bool {
         || workspace_root.join("requirements.txt").exists()
         || workspace_root.join("setup.py").exists();
     has_python_config || has_python_test_files(workspace_root)
+}
+
+fn is_js_ts_test_file(path: &str) -> bool {
+    if !is_test_file(path) {
+        return false;
+    }
+    let lower = path.to_ascii_lowercase();
+    [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
+fn is_go_test_file(path: &str) -> bool {
+    path.to_ascii_lowercase().ends_with("_test.go")
+}
+
+fn has_shallow_matching_test_file(
+    workspace_root: &Path,
+    predicate: fn(&str) -> bool,
+) -> bool {
+    fn walk(root: &Path, dir: &Path, depth: usize, predicate: fn(&str) -> bool) -> bool {
+        if depth > 3 {
+            return false;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if path.is_dir() {
+                if matches!(
+                    name,
+                    ".git" | ".code-companion" | "node_modules" | "target" | "dist" | "build" | ".venv" | "venv"
+                ) {
+                    continue;
+                }
+                if walk(root, &path, depth + 1, predicate) {
+                    return true;
+                }
+            } else if path.is_file() {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if predicate(&rel) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    walk(workspace_root, workspace_root, 0, predicate)
+}
+
+fn package_json_has_test_script(package_json: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(package_json) else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return false;
+    };
+    let Some(script) = val
+        .get("scripts")
+        .and_then(|s| s.get("test"))
+        .and_then(|t| t.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return false;
+    };
+    !script.to_ascii_lowercase().contains("no test specified")
+}
+
+fn has_node_tests(workspace_root: &Path, diff: &ParsedDiff) -> bool {
+    let diff_has_js_test = diff.files.iter().any(|f| {
+        f.old_path.as_deref().is_some_and(is_js_ts_test_file)
+            || f.new_path.as_deref().is_some_and(is_js_ts_test_file)
+    });
+    if diff_has_js_test {
+        return true;
+    }
+    let pkg = workspace_root.join("package.json");
+    if pkg.is_file() && package_json_has_test_script(&pkg) {
+        return true;
+    }
+    has_shallow_matching_test_file(workspace_root, is_js_ts_test_file)
+}
+
+fn has_go_tests(workspace_root: &Path, diff: &ParsedDiff) -> bool {
+    let diff_has_go_test = diff.files.iter().any(|f| {
+        f.old_path.as_deref().is_some_and(is_go_test_file)
+            || f.new_path.as_deref().is_some_and(is_go_test_file)
+    });
+    if diff_has_go_test {
+        return true;
+    }
+    workspace_root.join("go.mod").is_file()
+        && has_shallow_matching_test_file(workspace_root, is_go_test_file)
 }
 
 fn parse_runner_failures(
