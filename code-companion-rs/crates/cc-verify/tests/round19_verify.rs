@@ -406,3 +406,101 @@ fn original_tests_report_incomplete_instead_of_silently_returning() {
     assert!(md.contains("INCOMPLETE"), "md={md}");
     assert!(!md.contains("Deep clean-room check RAN"), "md={md}");
 }
+
+#[test]
+fn nested_rust_original_tests_without_manifest_path_catch_weakened_expectation() {
+    let repo = tempfile::tempdir().unwrap();
+    init_git(repo.path());
+    let pkg = repo.path().join("packages/rust");
+    fs::create_dir_all(pkg.join("src")).unwrap();
+    fs::create_dir_all(pkg.join("tests")).unwrap();
+    fs::write(
+        pkg.join("Cargo.toml"),
+        "[package]\nname = \"nested_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    fs::write(
+        pkg.join("src/lib.rs"),
+        "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        pkg.join("tests/basic.rs"),
+        "#[test]\nfn test_add() {\n    assert_eq!(nested_demo::add(2, 2), 4);\n}\n",
+    )
+    .unwrap();
+    let base_sha = commit_all(repo.path(), "baseline");
+
+    // Break code to return 5 and rewrite the test from expecting 4 to expecting 5.
+    fs::write(
+        pkg.join("src/lib.rs"),
+        "pub fn add(_a: i32, _b: i32) -> i32 {\n    5\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        pkg.join("tests/basic.rs"),
+        "#[test]\nfn test_add() {\n    assert_eq!(nested_demo::add(2, 2), 5);\n}\n",
+    )
+    .unwrap();
+
+    // Run from the git root WITHOUT setting cargo_manifest_path.
+    for (label, target_dir) in [("git root", repo.path()), ("package dir", pkg.as_path())] {
+        for mode in [RunTestsMode::Always, RunTestsMode::Auto] {
+            let mut opts = VerifyOptions::new();
+            opts.run_tests_mode = Some(mode);
+            opts.base_ref = Some(base_sha.clone());
+            assert!(opts.cargo_manifest_path.is_none());
+
+            let report = VerifierEngine::new().run(target_dir, &opts).unwrap();
+            assert!(
+                !report.passed,
+                "{label} ({mode:?}) must fail against original Rust baseline: {:?}",
+                report.checks
+            );
+            let cur_cargo = report
+                .reruns
+                .iter()
+                .find(|r| r.tool == "cargo")
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{label} ({mode:?}): expected current cargo rerun: {:?}",
+                        report.reruns
+                    )
+                });
+            assert_eq!(
+                cur_cargo.status,
+                RerunStatus::Passed,
+                "{label} ({mode:?}): weakened current cargo test should pass: {cur_cargo:?}"
+            );
+            let orig_cargo = report
+                .reruns
+                .iter()
+                .find(|r| r.tool == "cargo (baseline)")
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{label} ({mode:?}): expected baseline cargo rerun: {:?}",
+                        report.reruns
+                    )
+                });
+            assert_eq!(
+                orig_cargo.status,
+                RerunStatus::Failed,
+                "{label} ({mode:?}): original baseline cargo test must fail: {orig_cargo:?}"
+            );
+            let fg = report
+                .checks
+                .iter()
+                .find(|c| c.id == CheckId::FakeGreen)
+                .unwrap();
+            assert!(
+                fg.findings.iter().any(|f| {
+                    f.rule == "original_tests_failed"
+                        && f.severity == Severity::Critical
+                        && f.message.contains("test_add")
+                }),
+                "{label} ({mode:?}): expected original_tests_failed for test_add: {:?}",
+                fg.findings
+            );
+        }
+    }
+}

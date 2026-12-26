@@ -1534,6 +1534,35 @@ fn run_independent_reruns(
         }
     }
 
+    let nested_cargo_manifests: Vec<PathBuf> = if !has_rust && options.cargo_manifest_path.is_none()
+    {
+        collect_nested_cargo_manifests(workspace_root, diff, &repo_prefix)
+    } else {
+        Vec::new()
+    };
+    let has_nested_rust = !nested_cargo_manifests.is_empty();
+
+    if has_nested_rust && !scoped_py_only {
+        for manifest_rel in &nested_cargo_manifests {
+            let mut args = vec!["test".to_string(), "--color".to_string(), "never".to_string()];
+            let abs = workspace_root.join(manifest_rel);
+            if cargo_toml_has_workspace_table(&abs) {
+                args.push("--workspace".to_string());
+                args.push("--no-fail-fast".to_string());
+            }
+            args.push("--manifest-path".to_string());
+            args.push(manifest_rel.to_string_lossy().into_owned());
+            run_test_runner_step(
+                "cargo",
+                args,
+                workspace_root,
+                options,
+                &mut reruns,
+                &mut rerun_findings,
+            );
+        }
+    }
+
     if !scoped_py_only {
         let node_tests = has_node_tests(workspace_root, diff);
         let go_tests = has_go_tests(workspace_root, diff);
@@ -1577,7 +1606,13 @@ fn run_independent_reruns(
                 summary,
             });
         }
-        if !has_python && !has_nested_python && !has_rust && !node_tests && !go_tests {
+        if !has_python
+            && !has_nested_python
+            && !has_rust
+            && !has_nested_rust
+            && !node_tests
+            && !go_tests
+        {
             let summary = "No supported test runner (pytest/cargo test) detected for this workspace".to_string();
             rerun_findings.push(Finding {
                 check: CheckId::IndependentRerun,
@@ -1658,6 +1693,81 @@ fn collect_nested_python_tests(
         .into_iter()
         .map(|(k, v)| (k, v.into_iter().collect()))
         .collect()
+}
+
+fn cargo_toml_has_workspace_table(cargo_toml: &Path) -> bool {
+    fs::read_to_string(cargo_toml).is_ok_and(|text| {
+        text.lines().any(|line| {
+            let t = line.trim();
+            t == "[workspace]" || t.starts_with("[workspace.")
+        })
+    })
+}
+
+fn ensure_isolated_cargo_workspace(cargo_toml: &Path) {
+    if let Ok(mut toml_text) = fs::read_to_string(cargo_toml) {
+        let has_workspace_table = toml_text.lines().any(|line| {
+            let t = line.trim();
+            t == "[workspace]" || t.starts_with("[workspace.")
+        });
+        if !has_workspace_table {
+            if !toml_text.ends_with('\n') {
+                toml_text.push('\n');
+            }
+            toml_text.push_str("\n[workspace]\n");
+            let _ = fs::write(cargo_toml, toml_text);
+        }
+    }
+}
+
+/// Walk upward from `ws_rel` inside `root` to find the governing `Cargo.toml`
+/// (preferring an enclosing `[workspace]` manifest when present, otherwise the nearest crate manifest).
+fn detect_nested_cargo_manifest(root: &Path, ws_rel: &str) -> Option<PathBuf> {
+    let rel_path = Path::new(ws_rel);
+    let mut nearest: Option<PathBuf> = None;
+    let mut workspace_manifest: Option<PathBuf> = None;
+    let mut cur = rel_path.parent();
+    while let Some(dir) = cur {
+        let candidate = dir.join("Cargo.toml");
+        let abs = root.join(&candidate);
+        if abs.is_file() {
+            if nearest.is_none() {
+                nearest = Some(candidate.clone());
+            }
+            if cargo_toml_has_workspace_table(&abs) {
+                workspace_manifest = Some(candidate);
+            }
+        }
+        if dir.as_os_str().is_empty() {
+            break;
+        }
+        cur = dir.parent();
+    }
+    workspace_manifest.or(nearest)
+}
+
+fn collect_nested_cargo_manifests(
+    workspace_root: &Path,
+    diff: &ParsedDiff,
+    repo_prefix: &str,
+) -> Vec<PathBuf> {
+    let mut manifests = BTreeSet::new();
+    for file in &diff.files {
+        let Some(raw) = file.new_path.as_deref().or(file.old_path.as_deref()) else {
+            continue;
+        };
+        let lower = raw.to_ascii_lowercase();
+        if !lower.ends_with(".rs") && !lower.ends_with("cargo.toml") {
+            continue;
+        }
+        let Some(ws_rel) = normalize_repo_rel_to_workspace(raw, repo_prefix) else {
+            continue;
+        };
+        if let Some(manifest) = detect_nested_cargo_manifest(workspace_root, &ws_rel) {
+            manifests.insert(manifest);
+        }
+    }
+    manifests.into_iter().collect()
 }
 
 fn normalize_path_relative_to(raw_path: &str, base: &Path, canon_base: &Path) -> String {
@@ -2679,20 +2789,31 @@ fn check_original_tests_against_new_code(
     if orig_cargo_toml.exists() && (has_rs_restored || !has_py_restored) && pytest_scope_orig.is_none()
     {
         // Prevent Cargo from walking up out of `orig_dir` into the parent workspace.
-        if let Ok(mut toml_text) = fs::read_to_string(&orig_cargo_toml) {
-            let has_workspace_table = toml_text.lines().any(|line| {
-                let t = line.trim();
-                t == "[workspace]" || t.starts_with("[workspace.")
-            });
-            if !has_workspace_table {
-                if !toml_text.ends_with('\n') {
-                    toml_text.push('\n');
-                }
-                toml_text.push_str("\n[workspace]\n");
-                let _ = fs::write(&orig_cargo_toml, toml_text);
+        ensure_isolated_cargo_workspace(&orig_cargo_toml);
+        runners.push(("cargo", orig_dir.clone(), cargo_test_args(options)));
+    } else if has_rs_restored && options.cargo_manifest_path.is_none() {
+        let mut manifests = BTreeSet::new();
+        for ws_rel in &restored_files {
+            if !ws_rel.to_ascii_lowercase().ends_with(".rs") {
+                continue;
+            }
+            if let Some(manifest) = detect_nested_cargo_manifest(&orig_dir, ws_rel) {
+                manifests.insert(manifest);
             }
         }
-        runners.push(("cargo", orig_dir.clone(), cargo_test_args(options)));
+        for manifest_rel in manifests {
+            let abs = orig_dir.join(&manifest_rel);
+            let is_workspace = cargo_toml_has_workspace_table(&abs);
+            ensure_isolated_cargo_workspace(&abs);
+            let mut args = vec!["test".to_string(), "--color".to_string(), "never".to_string()];
+            if is_workspace {
+                args.push("--workspace".to_string());
+                args.push("--no-fail-fast".to_string());
+            }
+            args.push("--manifest-path".to_string());
+            args.push(manifest_rel.to_string_lossy().into_owned());
+            runners.push(("cargo", orig_dir.clone(), args));
+        }
     }
     if runners.is_empty() {
         push_baseline_incomplete(
