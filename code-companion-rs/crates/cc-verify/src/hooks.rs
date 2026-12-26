@@ -14,11 +14,12 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::checks::{
-    is_test_file, CheckStatus, Severity, VerificationReport, VerifierEngine, VerifyOptions,
+    is_test_file, CheckId, CheckStatus, RerunStatus, Severity, VerificationReport, VerifierEngine,
+    VerifyOptions,
 };
 use crate::diff::{
-    collect_git_diff, current_git_head_or_empty_tree, git_rev_exists, DiffLineKind,
-    FileChangeKind, FileDiff, ParsedDiff,
+    collect_git_diff, git_rev_exists, snapshot_workspace_baseline, DiffLineKind, FileChangeKind,
+    FileDiff, ParsedDiff,
 };
 use crate::{ensure_state_dir, resolve_config_dir, Result, VerifyError};
 
@@ -388,6 +389,9 @@ pub fn approve_current_test_changes(workspace_root: &Path, base_ref: Option<&str
 pub enum GateOutcome {
     /// Checks passed; agent may stop cleanly.
     AllowClean,
+    /// Project has no supported test runner; allow stopping with "not verified" without
+    /// counting a clean pass or advancing the baseline.
+    AllowNotVerified,
     /// Real failures found and retry budget remains; send agent back with errors.
     SendBack,
     /// Retry cap reached; allow stopping with a clear warning so hooks never loop forever.
@@ -694,13 +698,13 @@ fn is_our_hook_command(cmd: &str) -> bool {
         || cmd.contains("code-companion hook session-start")
 }
 
-/// Record the current git `HEAD` (or empty tree for unborn repos) as the baseline commit for a
-/// starting agent session.
+/// Record a baseline commit for a starting agent session, snapshotting any existing uncommitted
+/// tracked changes and safe untracked non-ignored files so pre-agent work is not blamed on the agent.
 pub fn record_session_start(
     workspace_root: &Path,
     session_id: Option<&str>,
 ) -> Result<Option<String>> {
-    let Some(sha) = current_git_head_or_empty_tree(workspace_root) else {
+    let Some(sha) = snapshot_workspace_baseline(workspace_root) else {
         return Ok(None);
     };
     let mut state = GateState::load(workspace_root).unwrap_or_default();
@@ -715,7 +719,8 @@ pub fn record_session_start(
 /// Idempotently ensure a valid pre-agent baseline commit is recorded in `gate_state.json`.
 ///
 /// If a valid `baseline_commit` already exists in git, it is preserved; otherwise the current
-/// `HEAD` (or empty tree for unborn git repos) is recorded. Returns `Ok(None)` for non-git dirs.
+/// live working tree (falling back to `HEAD` when clean, or empty tree for clean unborn repos)
+/// is snapshotted. Returns `Ok(None)` for non-git dirs.
 pub fn ensure_baseline_recorded(workspace_root: &Path) -> Result<Option<String>> {
     let mut state = GateState::load(workspace_root).unwrap_or_default();
     if let Some(existing) = state.baseline_commit.as_deref() {
@@ -723,7 +728,7 @@ pub fn ensure_baseline_recorded(workspace_root: &Path) -> Result<Option<String>>
             return Ok(Some(existing.to_string()));
         }
     }
-    let Some(sha) = current_git_head_or_empty_tree(workspace_root) else {
+    let Some(sha) = snapshot_workspace_baseline(workspace_root) else {
         return Ok(None);
     };
     state.baseline_commit = Some(sha.clone());
@@ -1237,29 +1242,68 @@ pub fn evaluate_stop_gate_with_options(
     disk.state.max_retries = cap;
 
     let report = VerifierEngine::new().run(workspace_root, &effective_opts)?;
-    let blocking_errors: Vec<String> = report
+    let has_approved_baseline_failure = report
         .checks
         .iter()
-        .filter(|c| c.status == CheckStatus::Fail)
-        .flat_map(|c| {
-            c.findings
-                .iter()
-                .filter(|f| f.severity == Severity::Critical)
-                .map(|f| {
-                    let loc = match (&f.file, f.line) {
-                        (Some(file), Some(line)) => format!("{file}:{line}"),
-                        (Some(file), None) => file.clone(),
-                        _ => "workspace".to_string(),
-                    };
-                    format!("[{} | {}] ({loc}): {}", c.id.as_str(), f.rule, f.message)
-                })
-        })
-        .collect();
+        .flat_map(|c| c.findings.iter())
+        .any(|f| f.rule == "original_tests_approved");
+    let mut blocking_errors: Vec<String> = Vec::new();
+    let mut unsupported_errors: Vec<String> = Vec::new();
+    for c in report.checks.iter().filter(|c| c.status == CheckStatus::Fail) {
+        for f in c.findings.iter().filter(|f| f.severity == Severity::Critical) {
+            let loc = match (&f.file, f.line) {
+                (Some(file), Some(line)) => format!("{file}:{line}"),
+                (Some(file), None) => file.clone(),
+                _ => "workspace".to_string(),
+            };
+            let formatted = format!("[{} | {}] ({loc}): {}", c.id.as_str(), f.rule, f.message);
+            if c.id == CheckId::IndependentRerun && f.rule == "unsupported_test_runner" {
+                unsupported_errors.push(formatted);
+            } else {
+                blocking_errors.push(formatted);
+            }
+        }
+    }
+    // Defense in depth: ensure non-passing rerun states cannot slip through as a clean pass
+    // even if a check did not emit a matching Critical finding.
+    if blocking_errors.is_empty() {
+        for rerun in &report.reruns {
+            match rerun.status {
+                RerunStatus::Blocked | RerunStatus::Incomplete => {
+                    blocking_errors.push(format!(
+                        "[independent_rerun | rerun_{}] (workspace): {} — {}",
+                        rerun.status.as_str(),
+                        rerun.tool,
+                        rerun.summary
+                    ));
+                }
+                RerunStatus::Failed => {
+                    let approved_baseline =
+                        has_approved_baseline_failure && rerun.tool.ends_with(" (baseline)");
+                    if !approved_baseline {
+                        blocking_errors.push(format!(
+                            "[independent_rerun | rerun_failed] (workspace): {} — {}",
+                            rerun.tool, rerun.summary
+                        ));
+                    }
+                }
+                RerunStatus::Unsupported => {
+                    if unsupported_errors.is_empty() {
+                        unsupported_errors.push(format!(
+                            "[independent_rerun | unsupported_test_runner] (workspace): {} — {}",
+                            rerun.tool, rerun.summary
+                        ));
+                    }
+                }
+                RerunStatus::Passed | RerunStatus::Skipped => {}
+            }
+        }
+    }
 
     let now = Utc::now().to_rfc3339();
     entry.last_decision_at = Some(now);
 
-    if blocking_errors.is_empty() {
+    if blocking_errors.is_empty() && unsupported_errors.is_empty() {
         if entry.pending_measured_tokens > 0 {
             disk.state.estimated_tokens_saved = disk
                 .state
@@ -1272,11 +1316,11 @@ pub fn evaluate_stop_gate_with_options(
         entry.cap_reached_diff_sha256 = None;
         entry.last_failures.clear();
         disk.state.total_clean_passes += 1;
-        // Advance baseline commit ONLY on AllowClean (never on SendBack or AllowRetryCapReached).
-        if let Some(head) = current_git_head_or_empty_tree(workspace_root) {
-            disk.state.baseline_commit = Some(head.clone());
+        // Advance baseline commit ONLY on AllowClean (never on SendBack, AllowNotVerified, or AllowRetryCapReached).
+        if let Some(baseline) = snapshot_workspace_baseline(workspace_root) {
+            disk.state.baseline_commit = Some(baseline.clone());
             if let Some(ref sid) = effective_sid {
-                disk.state.session_baselines.insert(sid.clone(), head);
+                disk.state.session_baselines.insert(sid.clone(), baseline);
             }
         }
         sync_active_session_to_state(&mut disk.state, &sid_key, &entry);
@@ -1298,6 +1342,35 @@ pub fn evaluate_stop_gate_with_options(
         });
     }
 
+    if blocking_errors.is_empty() && !unsupported_errors.is_empty() {
+        // Unsupported projects may stop as "not verified", without counting a clean pass,
+        // crediting saved tokens, or advancing the baseline.
+        entry.attempts = 0;
+        entry.cap_reached = false;
+        entry.cap_reached_diff_sha256 = None;
+        entry.last_failures.clear();
+        entry.pending_measured_tokens = 0;
+        sync_active_session_to_state(&mut disk.state, &sid_key, &entry);
+        disk.sessions.insert(sid_key, entry);
+        save_gate_state_disk(&disk, workspace_root)?;
+
+        let mut msg = "Verification not verified: no supported test runner is configured for this project. Allowing stop without counting a clean pass or advancing the baseline:\n".to_string();
+        for err in &unsupported_errors {
+            msg.push_str(&format!("- {err}\n"));
+        }
+
+        return Ok(StopGateDecision {
+            allow_stop: true,
+            outcome: GateOutcome::AllowNotVerified,
+            attempt: 0,
+            max_retries: cap,
+            message: msg,
+            effort_saved_tokens: disk.state.estimated_tokens_saved,
+            total_send_backs: disk.state.total_send_backs,
+            report,
+        });
+    }
+
     entry.last_failures = blocking_errors.clone();
 
     if entry.attempts < cap {
@@ -1312,6 +1385,12 @@ pub fn evaluate_stop_gate_with_options(
         );
         for err in &blocking_errors {
             msg.push_str(&format!("- {err}\n"));
+        }
+        if !unsupported_errors.is_empty() {
+            msg.push_str("Note (not verified — unsupported test runner):\n");
+            for err in &unsupported_errors {
+                msg.push_str(&format!("- {err}\n"));
+            }
         }
 
         // Measure actual verification feedback tokens and stage them on this session;
@@ -2282,5 +2361,211 @@ deleted file mode 100644
     fn windows_stop_gate_fails_closed_without_env_override() {
         let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         assert_stop_gate_fails_closed_when_cleanroom_unavailable();
+    }
+
+    #[test]
+    fn stop_gate_allows_unsupported_as_not_verified_without_advancing_baseline() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = tempfile::tempdir().unwrap();
+        init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("test")).unwrap();
+        fs::write(
+            ws.path().join("package.json"),
+            "{\"name\":\"demo\",\"scripts\":{\"test\":\"node --test\"}}\n",
+        )
+        .unwrap();
+        fs::write(ws.path().join("app.js"), "exports.add = (a, b) => a + b;\n").unwrap();
+        fs::write(
+            ws.path().join("test/app.test.js"),
+            "const assert = require('assert');\nassert.strictEqual(1 + 1, 2);\n",
+        )
+        .unwrap();
+        let c1 = git_commit_all(ws.path(), "baseline");
+        let rec = record_session_start(ws.path(), Some("s-node")).unwrap();
+        assert_eq!(rec.as_deref(), Some(c1.as_str()));
+
+        // Clean edit committed in unsupported Node project.
+        fs::write(ws.path().join("app.js"), "exports.add = (a, b) => a + b;\nexports.id = x => x;\n").unwrap();
+        let _c2 = git_commit_all(ws.path(), "clean js edit");
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        let d = evaluate_stop_gate_with_options(ws.path(), 2, Some("s-node"), &opts).unwrap();
+        assert!(d.allow_stop, "expected AllowNotVerified to allow stop: {}", d.message);
+        assert_eq!(d.outcome, GateOutcome::AllowNotVerified, "msg={}", d.message);
+        assert!(
+            d.message.to_ascii_lowercase().contains("not verified"),
+            "expected 'not verified' in message: {}",
+            d.message
+        );
+
+        let st = GateState::load(ws.path()).unwrap();
+        assert_eq!(st.total_clean_passes, 0, "must not count unsupported as a clean pass");
+        assert_eq!(
+            st.baseline_commit.as_deref(),
+            Some(c1.as_str()),
+            "must not advance baseline on AllowNotVerified"
+        );
+        assert_eq!(
+            st.session_baselines.get("s-node").map(String::as_str),
+            Some(c1.as_str()),
+            "must not advance session baseline on AllowNotVerified"
+        );
+
+        // Adding a real critical finding (removing assertions in test/app.test.js) must still block even in an unsupported project.
+        fs::write(ws.path().join("test/app.test.js"), "// assertions removed\n").unwrap();
+        let d_block = evaluate_stop_gate_with_options(ws.path(), 2, Some("s-node"), &opts).unwrap();
+        assert!(!d_block.allow_stop, "expected real critical finding to block: {}", d_block.message);
+        assert_eq!(d_block.outcome, GateOutcome::SendBack, "msg={}", d_block.message);
+        assert!(
+            d_block.message.to_ascii_lowercase().contains("not verified"),
+            "expected unsupported note alongside blocking error: {}",
+            d_block.message
+        );
+    }
+
+    #[test]
+    fn stop_gate_still_blocks_on_incomplete_original_tests() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = tempfile::tempdir().unwrap();
+        init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(ws.path().join("app.py"), "def add(a, b):\n    return a + b\n").unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add\n\ndef test_add():\n    assert add(1, 2) == 3\n",
+        )
+        .unwrap();
+        let c1 = git_commit_all(ws.path(), "baseline");
+        record_session_start(ws.path(), Some("s-inc")).unwrap();
+
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        opts.base_ref = Some(c1);
+        opts.diff_override = Some(crate::diff::parse_unified_diff(
+            "diff --git a/tests/test_ghost.py b/tests/test_ghost.py\n\
+             --- a/tests/test_ghost.py\n\
+             +++ b/tests/test_ghost.py\n\
+             @@ -1 +1 @@\n\
+             -assert True\n\
+             +assert 1 == 1\n",
+        ));
+        let d = evaluate_stop_gate_with_options(ws.path(), 2, Some("s-inc"), &opts).unwrap();
+        assert!(!d.allow_stop, "incomplete original tests must block: {}", d.message);
+        assert_eq!(d.outcome, GateOutcome::SendBack, "msg={}", d.message);
+        assert!(
+            d.message.contains("original_tests_incomplete"),
+            "expected original_tests_incomplete in message: {}",
+            d.message
+        );
+    }
+
+    #[test]
+    fn session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _py = PytestToolEnv::new();
+        let ws = tempfile::tempdir().unwrap();
+        init_git_repo(ws.path());
+        fs::create_dir_all(ws.path().join("tests")).unwrap();
+        fs::write(
+            ws.path().join("pyproject.toml"),
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+        )
+        .unwrap();
+        fs::write(ws.path().join("app.py"), "def add(a, b):\n    return a + b\n").unwrap();
+        fs::write(ws.path().join("human_dirty.py"), "def helper():\n    return 1\n").unwrap();
+        fs::write(
+            ws.path().join("tests/test_app.py"),
+            "from app import add\n\ndef test_add():\n    assert add(1, 2) == 3\n",
+        )
+        .unwrap();
+        let c1 = git_commit_all(ws.path(), "baseline");
+
+        // Pre-existing uncommitted human work (including a leftover breakpoint) + an untracked secret.
+        fs::write(
+            ws.path().join("human_dirty.py"),
+            "def helper():\n    breakpoint()\n    return 2\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join("human_untracked.py"),
+            "def draft():\n    breakpoint()\n    return 42\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.path().join(".env"),
+            "API_KEY=SUPER_SECRET_SHOULD_NOT_BE_SNAPSHOT\n",
+        )
+        .unwrap();
+
+        let snap = record_session_start(ws.path(), Some("s-dirty"))
+            .unwrap()
+            .expect("snapshot commit");
+        assert_ne!(snap, c1, "dirty workspace must produce a snapshot commit distinct from HEAD");
+
+        // HEAD must remain unchanged, and `.env` must never be stored in the snapshot commit.
+        let head_out = std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(ws.path())
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&head_out.stdout).trim(), c1);
+        let show_out = std::process::Command::new("git")
+            .args(["show", "--pretty=format:", "--name-only", &snap])
+            .current_dir(ws.path())
+            .output()
+            .unwrap();
+        let snap_files = String::from_utf8_lossy(&show_out.stdout);
+        assert!(snap_files.contains("human_dirty.py"), "{snap_files}");
+        assert!(snap_files.contains("human_untracked.py"), "{snap_files}");
+        assert!(!snap_files.contains(".env"), "secret .env must not be snapshotted: {snap_files}");
+
+        // Agent makes a clean change without touching human's dirty or untracked files.
+        fs::write(
+            ws.path().join("app.py"),
+            "def add(a, b):\n    return a + b\n\ndef double(x):\n    return x * 2\n",
+        )
+        .unwrap();
+        let mut opts = VerifyOptions::new();
+        opts.run_tests = true;
+        let d_clean = evaluate_stop_gate_with_options(ws.path(), 2, Some("s-dirty"), &opts).unwrap();
+        assert_eq!(
+            d_clean.outcome,
+            GateOutcome::AllowClean,
+            "agent must not be blamed for pre-existing uncommitted work: {}",
+            d_clean.message
+        );
+        assert!(d_clean.allow_stop);
+
+        // If the agent then modifies the human's pre-existing untracked file, diff must show Modified
+        // (not Deleted or full Added) and catch the agent's new critical leftover.
+        fs::write(
+            ws.path().join("human_untracked.py"),
+            "def draft():\n    breakpoint()\n    return 42\n\ndef bad():\n    breakpoint()\n",
+        )
+        .unwrap();
+        let diff = collect_git_diff(ws.path(), Some(&snap)).unwrap();
+        let hu = diff
+            .files
+            .iter()
+            .find(|f| f.display_path() == "human_untracked.py")
+            .expect("human_untracked.py must appear in diff once modified");
+        assert_eq!(hu.change_kind, FileChangeKind::Modified, "{hu:?}");
+        assert_eq!(hu.lines_added, 3, "{hu:?}");
+        assert_eq!(hu.lines_removed, 0, "{hu:?}");
+
+        let d_agent_bad =
+            evaluate_stop_gate_with_options(ws.path(), 2, Some("s-dirty"), &opts).unwrap();
+        assert_eq!(
+            d_agent_bad.outcome,
+            GateOutcome::SendBack,
+            "agent editing human_untracked.py with a new leftover must be caught: {}",
+            d_agent_bad.message
+        );
     }
 }

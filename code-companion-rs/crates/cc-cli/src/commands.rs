@@ -637,6 +637,10 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
                     }
                     Ok(0)
                 }
+                GateOutcome::AllowNotVerified => {
+                    eprintln!("{}", decision.message);
+                    Ok(0)
+                }
                 GateOutcome::SendBack => {
                     eprintln!("{}", decision.message);
                     Ok(2)
