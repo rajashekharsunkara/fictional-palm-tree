@@ -12,15 +12,29 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
 
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
-use crate::{ensure_state_dir, StorageError, STATE_DIR_NAME};
+use crate::{
+    ensure_state_dir, set_owner_only_permissions, FileLockGuard, StorageError, STATE_DIR_NAME,
+};
 
 /// Bare shadow-git repository directory name inside `.code-companion/`.
 pub const CHECKPOINTS_GIT_DIR: &str = "checkpoints.git";
 
 /// Isolated git index filename inside `.code-companion/`.
 pub const CHECKPOINTS_INDEX_FILE: &str = "checkpoints.index";
+
+/// Cross-process lock filename for shadow-git checkpoints inside `.code-companion/`.
+pub const CHECKPOINTS_LOCK_FILE: &str = "checkpoints.lock";
+
+/// Persistent undo journal filename inside `.code-companion/`.
+pub const UNDO_JOURNAL_FILE: &str = "undo_journal.json";
+
+/// Cross-process lock filename for the persistent undo journal inside `.code-companion/`.
+pub const UNDO_JOURNAL_LOCK_FILE: &str = "undo_journal.json.lock";
+
+const MAX_UNDO_JOURNAL_RECORDS: usize = 500;
 
 /// Patterns written to `checkpoints.git/info/exclude`.
 pub const CHECKPOINT_EXCLUDES: &[&str] = &[
@@ -97,6 +111,7 @@ pub struct CheckpointManager {
     state_dir: PathBuf,
     git_dir: PathBuf,
     index_file: PathBuf,
+    lock_path: PathBuf,
     lock: Arc<Mutex<()>>,
 }
 
@@ -118,12 +133,14 @@ impl CheckpointManager {
         let state_dir = ensure_state_dir(&workspace_root)?;
         let git_dir = state_dir.join(CHECKPOINTS_GIT_DIR);
         let index_file = state_dir.join(CHECKPOINTS_INDEX_FILE);
+        let lock_path = state_dir.join(CHECKPOINTS_LOCK_FILE);
 
         Ok(Self {
             workspace_root,
             state_dir,
             git_dir,
             index_file,
+            lock_path,
             lock: Arc::new(Mutex::new(())),
         })
     }
@@ -157,7 +174,70 @@ impl CheckpointManager {
             .lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
         self.create_checkpoint_locked(label, tool_name, force)
+    }
+
+    /// Ensures a shadow-git commit exists representing the exact pre-edit workspace tree.
+    ///
+    /// Under the checkpoint mutex and cross-process `.code-companion/checkpoints.lock`:
+    /// - If no `HEAD` exists yet, creates an initial commit with `--allow-empty` so even the
+    ///   first edit in an empty workspace has a real pre-edit checkpoint commit.
+    /// - Otherwise, if any files changed relative to `HEAD`, commits the current workspace tree.
+    /// - Otherwise, returns `HEAD`'s [`CheckpointInfo`].
+    pub fn ensure_pre_edit_checkpoint(
+        &self,
+        label: &str,
+        tool_name: Option<&str>,
+    ) -> Result<CheckpointInfo, StorageError> {
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+        self.ensure_repo()?;
+
+        self.run_git_checked(&self.index_file, ["add", "-A", "--", "."])?;
+
+        let has_head = self.has_head()?;
+        if !has_head {
+            let clean_label = sanitize_single_line(label, "checkpoint");
+            let mut args: Vec<String> = vec![
+                "commit".into(),
+                "--allow-empty".into(),
+                "-m".into(),
+                clean_label,
+            ];
+            if let Some(tool) = tool_name
+                .map(|t| sanitize_single_line(t, ""))
+                .filter(|t| !t.is_empty())
+            {
+                args.push("-m".into());
+                args.push(format!("{TOOL_TRAILER_KEY}: {tool}"));
+            }
+            self.run_git_checked(&self.index_file, args)?;
+            return self.read_commit_info("HEAD");
+        }
+
+        let diff_out = self.run_git_checked(
+            &self.index_file,
+            ["diff", "--cached", "--name-only", "-z"],
+        )?;
+        let changed_files = split_nul(&diff_out.stdout).len();
+        if changed_files > 0 {
+            let clean_label = sanitize_single_line(label, "checkpoint");
+            let mut args: Vec<String> = vec!["commit".into(), "-m".into(), clean_label];
+            if let Some(tool) = tool_name
+                .map(|t| sanitize_single_line(t, ""))
+                .filter(|t| !t.is_empty())
+            {
+                args.push("-m".into());
+                args.push(format!("{TOOL_TRAILER_KEY}: {tool}"));
+            }
+            self.run_git_checked(&self.index_file, args)?;
+        }
+
+        self.read_commit_info("HEAD")
     }
 
     fn create_checkpoint_locked(
@@ -208,6 +288,7 @@ impl CheckpointManager {
             .lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
         if limit == 0 || !self.repo_exists() || !self.has_head()? {
             return Ok(Vec::new());
         }
@@ -266,6 +347,7 @@ impl CheckpointManager {
             .lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
         let commit_id = self.resolve_commit_id(id)?;
 
         let tmp_index = self.temp_index_path("diff");
@@ -289,6 +371,7 @@ impl CheckpointManager {
             .lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
         let commit_id = self.resolve_commit_id(id)?;
         let info = self.read_commit_info(&commit_id)?;
 
@@ -379,6 +462,7 @@ impl CheckpointManager {
             .lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
         let commit_id = self.resolve_commit_id(id)?;
         let normalized = normalize_checkpoint_rel_path(rel_path)?;
         if normalized.starts_with('-') || !is_safe_workspace_rel_path(&normalized) {
@@ -855,6 +939,360 @@ fn is_safe_workspace_rel_path(rel: &str) -> bool {
     true
 }
 
+/// A single file mutation recorded inside [`PersistedEditRecord`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersistedFileMutation {
+    pub path: String,
+    pub before_sha256: Option<String>,
+    pub after_sha256: Option<String>,
+    #[serde(default)]
+    pub undone: bool,
+}
+
+/// A persisted AI edit linking mutated file digests to their exact pre-edit shadow-git checkpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersistedEditRecord {
+    pub id: u64,
+    pub timestamp: String,
+    pub client_id: String,
+    pub tool: String,
+    pub checkpoint_id: String,
+    pub files: Vec<PersistedFileMutation>,
+    #[serde(default)]
+    pub undone: bool,
+}
+
+fn default_undo_journal_version() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct UndoJournalDisk {
+    #[serde(default = "default_undo_journal_version")]
+    version: u32,
+    #[serde(default)]
+    next_id: u64,
+    #[serde(default)]
+    records: Vec<PersistedEditRecord>,
+}
+
+/// Persistent, cross-process file-locked edit journal at `<workspace>/.code-companion/undo_journal.json`.
+#[derive(Debug, Clone)]
+pub struct UndoJournal {
+    workspace_root: PathBuf,
+    journal_path: PathBuf,
+    lock_path: PathBuf,
+    lock: Arc<Mutex<()>>,
+}
+
+impl UndoJournal {
+    /// Opens or initializes the undo journal for `workspace_root`.
+    pub fn new(workspace_root: impl AsRef<Path>) -> std::io::Result<Self> {
+        let workspace_root = workspace_root.as_ref().to_path_buf();
+        let state_dir = ensure_state_dir(&workspace_root)?;
+        let journal_path = state_dir.join(UNDO_JOURNAL_FILE);
+        let lock_path = state_dir.join(UNDO_JOURNAL_LOCK_FILE);
+
+        Ok(Self {
+            workspace_root,
+            journal_path,
+            lock_path,
+            lock: Arc::new(Mutex::new(())),
+        })
+    }
+
+    /// Returns the workspace root associated with this undo journal.
+    pub fn workspace_root(&self) -> &Path {
+        &self.workspace_root
+    }
+
+    /// Returns the path to `undo_journal.json`.
+    pub fn path(&self) -> &Path {
+        &self.journal_path
+    }
+
+    /// Appends a new edit record linking mutated file(s) to their pre-edit `checkpoint_id`.
+    pub fn append(
+        &self,
+        client_id: &str,
+        tool: &str,
+        checkpoint_id: &str,
+        files: Vec<PersistedFileMutation>,
+    ) -> Result<PersistedEditRecord, StorageError> {
+        let normalized_files: Vec<PersistedFileMutation> = files
+            .into_iter()
+            .filter_map(|mut f| {
+                let norm = normalize_journal_rel_path(&f.path);
+                if norm.is_empty() {
+                    None
+                } else {
+                    f.path = norm;
+                    Some(f)
+                }
+            })
+            .collect();
+
+        if normalized_files.is_empty() {
+            return Err(StorageError::InvalidInput(
+                "undo journal record must contain at least one file mutation".to_string(),
+            ));
+        }
+
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+
+        let mut disk = self.load_unlocked()?;
+        if disk.version == 0 {
+            disk.version = default_undo_journal_version();
+        }
+        let max_existing = disk.records.iter().map(|r| r.id).max().unwrap_or(0);
+        let id = disk.next_id.max(max_existing + 1).max(1);
+        disk.next_id = id + 1;
+
+        let undone = normalized_files.iter().all(|f| f.undone);
+        let record = PersistedEditRecord {
+            id,
+            timestamp: Utc::now().to_rfc3339(),
+            client_id: client_id.to_string(),
+            tool: tool.to_string(),
+            checkpoint_id: checkpoint_id.to_string(),
+            files: normalized_files,
+            undone,
+        };
+        disk.records.push(record.clone());
+        if disk.records.len() > MAX_UNDO_JOURNAL_RECORDS {
+            let excess = disk.records.len() - MAX_UNDO_JOURNAL_RECORDS;
+            disk.records.drain(0..excess);
+        }
+        self.save_unlocked(&disk)?;
+        Ok(record)
+    }
+
+    /// Reads all persisted edit records (oldest first).
+    pub fn read_records(&self) -> Result<Vec<PersistedEditRecord>, StorageError> {
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
+        Ok(self.load_unlocked()?.records)
+    }
+
+    /// Finds the latest un-undone mutation for `rel_path` along with its owning edit record.
+    pub fn latest_pending_for_file(
+        &self,
+        rel_path: &str,
+    ) -> Result<Option<(PersistedEditRecord, PersistedFileMutation)>, StorageError> {
+        let target = normalize_journal_rel_path(rel_path);
+        if target.is_empty() {
+            return Ok(None);
+        }
+        let records = self.read_records()?;
+        for record in records.into_iter().rev() {
+            if record.undone {
+                continue;
+            }
+            if let Some(file) = record
+                .files
+                .iter()
+                .rev()
+                .find(|f| !f.undone && normalize_journal_rel_path(&f.path) == target)
+                .cloned()
+            {
+                return Ok(Some((record, file)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Returns `true` if any journal record (pending or already undone) mentions `rel_path`.
+    pub fn has_any_record_for_file(&self, rel_path: &str) -> Result<bool, StorageError> {
+        let target = normalize_journal_rel_path(rel_path);
+        if target.is_empty() {
+            return Ok(false);
+        }
+        let records = self.read_records()?;
+        Ok(records.iter().any(|record| {
+            record
+                .files
+                .iter()
+                .any(|f| normalize_journal_rel_path(&f.path) == target)
+        }))
+    }
+
+    /// Finds the latest edit record that still has at least one un-undone file mutation.
+    pub fn latest_pending_record(&self) -> Result<Option<PersistedEditRecord>, StorageError> {
+        let records = self.read_records()?;
+        Ok(records
+            .into_iter()
+            .rev()
+            .find(|r| !r.undone && r.files.iter().any(|f| !f.undone)))
+    }
+
+    /// Marks `rel_path` as undone inside record `record_id`, updating `record.undone` when all
+    /// files in that record have been undone.
+    pub fn mark_file_undone(
+        &self,
+        record_id: u64,
+        rel_path: &str,
+    ) -> Result<bool, StorageError> {
+        let target = normalize_journal_rel_path(rel_path);
+        if target.is_empty() {
+            return Ok(false);
+        }
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+        let mut disk = self.load_unlocked()?;
+        let mut changed = false;
+        if let Some(record) = disk.records.iter_mut().find(|r| r.id == record_id) {
+            for f in &mut record.files {
+                if !f.undone && normalize_journal_rel_path(&f.path) == target {
+                    f.undone = true;
+                    changed = true;
+                }
+            }
+            if changed {
+                record.undone = record.files.iter().all(|f| f.undone);
+            }
+        }
+        if changed {
+            self.save_unlocked(&disk)?;
+        }
+        Ok(changed)
+    }
+
+    /// Marks the latest un-undone mutation matching `rel_path` as undone (used to keep the
+    /// persistent journal synchronized with in-memory text/screenshot undo).
+    pub fn mark_latest_file_undone(&self, rel_path: &str) -> Result<bool, StorageError> {
+        let target = normalize_journal_rel_path(rel_path);
+        if target.is_empty() {
+            return Ok(false);
+        }
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+        let mut disk = self.load_unlocked()?;
+        let mut changed = false;
+        for record in disk.records.iter_mut().rev() {
+            if record.undone {
+                continue;
+            }
+            if let Some(file) = record
+                .files
+                .iter_mut()
+                .rev()
+                .find(|f| !f.undone && normalize_journal_rel_path(&f.path) == target)
+            {
+                file.undone = true;
+                record.undone = record.files.iter().all(|f| f.undone);
+                changed = true;
+                break;
+            }
+        }
+        if changed {
+            self.save_unlocked(&disk)?;
+        }
+        Ok(changed)
+    }
+
+    /// Marks every file mutation inside `record_id` as undone.
+    pub fn mark_record_undone(&self, record_id: u64) -> Result<bool, StorageError> {
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+        let mut disk = self.load_unlocked()?;
+        let mut changed = false;
+        if let Some(record) = disk.records.iter_mut().find(|r| r.id == record_id) {
+            for f in &mut record.files {
+                if !f.undone {
+                    f.undone = true;
+                    changed = true;
+                }
+            }
+            if !record.undone {
+                record.undone = true;
+                changed = true;
+            }
+        }
+        if changed {
+            self.save_unlocked(&disk)?;
+        }
+        Ok(changed)
+    }
+
+    fn load_unlocked(&self) -> Result<UndoJournalDisk, StorageError> {
+        let raw = match fs::read_to_string(&self.journal_path) {
+            Ok(raw) => raw,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(UndoJournalDisk {
+                    version: default_undo_journal_version(),
+                    next_id: 1,
+                    records: Vec::new(),
+                });
+            }
+            Err(err) => return Err(StorageError::Io(err)),
+        };
+        if raw.trim().is_empty() {
+            return Ok(UndoJournalDisk {
+                version: default_undo_journal_version(),
+                next_id: 1,
+                records: Vec::new(),
+            });
+        }
+        Ok(serde_json::from_str(&raw)?)
+    }
+
+    fn save_unlocked(&self, disk: &UndoJournalDisk) -> Result<(), StorageError> {
+        if let Some(parent) = self.journal_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_path = self.journal_path.with_file_name(format!(
+            ".{UNDO_JOURNAL_FILE}.tmp.{}.{nanos}",
+            std::process::id()
+        ));
+        let serialized = serde_json::to_string_pretty(disk)?;
+        {
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .open(&tmp_path)?;
+            file.write_all(serialized.as_bytes())?;
+            file.flush()?;
+            file.sync_data()?;
+        }
+        let _ = set_owner_only_permissions(&tmp_path);
+        if let Err(err) = fs::rename(&tmp_path, &self.journal_path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(StorageError::Io(err));
+        }
+        let _ = set_owner_only_permissions(&self.journal_path);
+        Ok(())
+    }
+}
+
+fn normalize_journal_rel_path(path: &str) -> String {
+    path.replace('\\', "/")
+        .split('/')
+        .filter(|seg| !seg.is_empty() && *seg != ".")
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1269,5 +1707,112 @@ mod tests {
         assert!(!root.join("new_pkg/gen.rs").exists());
         assert!(!root.join("new_pkg").exists());
         assert_eq!(fs::read_to_string(root.join("src/b.rs")).unwrap(), "b v2\n");
+    }
+
+    #[test]
+    fn ensure_pre_edit_checkpoint_handles_empty_workspace_and_reuses_unchanged_head() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let mgr = CheckpointManager::new(root).unwrap();
+
+        // Empty workspace still produces a real root commit via --allow-empty.
+        let cp_empty = mgr
+            .ensure_pre_edit_checkpoint("pre first write", Some("write_file"))
+            .unwrap();
+        assert!(!cp_empty.id.is_empty());
+
+        // Calling again with no workspace changes returns the same HEAD commit.
+        let cp_same = mgr
+            .ensure_pre_edit_checkpoint("pre second check", Some("write_file"))
+            .unwrap();
+        assert_eq!(cp_same.id, cp_empty.id);
+
+        // Create a file -> next ensure_pre_edit_checkpoint creates a new commit.
+        fs::write(root.join("first.txt"), "hello\n").unwrap();
+        let cp_after = mgr
+            .ensure_pre_edit_checkpoint("pre modify", Some("replace_content"))
+            .unwrap();
+        assert_ne!(cp_after.id, cp_empty.id);
+
+        // Restoring first.txt from cp_empty removes it cleanly!
+        let restored = mgr.restore_single_file(&cp_empty.id, "first.txt").unwrap();
+        assert!(!restored.existed_in_checkpoint);
+        assert!(restored.removed);
+        assert!(!root.join("first.txt").exists());
+    }
+
+    #[test]
+    fn undo_journal_tracks_per_file_undone_and_exact_checkpoints() {
+        let dir = tempdir().unwrap();
+        let journal = UndoJournal::new(dir.path()).unwrap();
+
+        let rec1 = journal
+            .append(
+                "client-1",
+                "replace_content",
+                "cp111",
+                vec![PersistedFileMutation {
+                    path: "./src\\a.py".into(),
+                    before_sha256: Some("aaa1".into()),
+                    after_sha256: Some("aaa2".into()),
+                    undone: false,
+                }],
+            )
+            .unwrap();
+        let rec2 = journal
+            .append(
+                "client-1",
+                "run_command",
+                "cp222",
+                vec![
+                    PersistedFileMutation {
+                        path: "src/b.py".into(),
+                        before_sha256: Some("bbb1".into()),
+                        after_sha256: Some("bbb2".into()),
+                        undone: false,
+                    },
+                    PersistedFileMutation {
+                        path: "src/c.py".into(),
+                        before_sha256: None,
+                        after_sha256: Some("ccc1".into()),
+                        undone: false,
+                    },
+                ],
+            )
+            .unwrap();
+
+        // Lookup for a.py returns rec1's checkpoint cp111 (not rec2's cp222).
+        let (found_rec, found_file) = journal
+            .latest_pending_for_file("src/a.py")
+            .unwrap()
+            .expect("pending a.py");
+        assert_eq!(found_rec.id, rec1.id);
+        assert_eq!(found_rec.checkpoint_id, "cp111");
+        assert_eq!(found_file.after_sha256.as_deref(), Some("aaa2"));
+
+        // Mark only src/b.py undone in multi-file rec2 -> rec2 stays pending for src/c.py!
+        assert!(journal.mark_file_undone(rec2.id, "src/b.py").unwrap());
+        assert!(journal.latest_pending_for_file("src/b.py").unwrap().is_none());
+        assert!(journal.has_any_record_for_file("src/b.py").unwrap());
+
+        let pending_rec = journal.latest_pending_record().unwrap().unwrap();
+        assert_eq!(pending_rec.id, rec2.id);
+        assert_eq!(
+            pending_rec
+                .files
+                .iter()
+                .filter(|f| !f.undone)
+                .map(|f| f.path.as_str())
+                .collect::<Vec<_>>(),
+            vec!["src/c.py"]
+        );
+
+        // Marking src/c.py undone completes rec2 so latest_pending_record advances to rec1.
+        assert!(journal.mark_latest_file_undone("src/c.py").unwrap());
+        let next_pending = journal.latest_pending_record().unwrap().unwrap();
+        assert_eq!(next_pending.id, rec1.id);
+
+        assert!(journal.mark_record_undone(rec1.id).unwrap());
+        assert!(journal.latest_pending_record().unwrap().is_none());
     }
 }

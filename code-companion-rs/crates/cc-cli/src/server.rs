@@ -15,6 +15,7 @@ use cc_core::{
 use cc_storage::{
     diff_workspace_digests, sha256_hex, snapshot_workspace_digests, ActivityLedger,
     CheckpointManager, EntryStatus, FileReadRecord, FileWriteRecord, LedgerEntryDraft,
+    PersistedFileMutation, UndoJournal,
 };
 use cc_tools::browser::{inspect_browser_page, BrowserOptions};
 use cc_tools::context::{
@@ -55,13 +56,17 @@ const MAX_SCREENSHOT_UNDO_ENTRIES: usize = 20;
 
 #[derive(Debug, Clone)]
 struct ScreenshotUndoEntry {
+    workspace_root: PathBuf,
     path: PathBuf,
     before_bytes: Option<Vec<u8>>,
+    expected_after_sha256: String,
 }
 
 #[derive(Debug, Clone)]
 struct ScreenshotUndoOutcome {
     restored: bool,
+    #[allow(dead_code)]
+    blocked_by_conflict: bool,
     path: PathBuf,
     before_sha256: Option<String>,
     after_sha256: Option<String>,
@@ -71,7 +76,7 @@ struct ScreenshotUndoOutcome {
 #[derive(Debug, Clone, Default)]
 pub struct ScreenshotUndoHistory {
     entries: Arc<RwLock<Vec<ScreenshotUndoEntry>>>,
-    last_was_screenshot: Arc<RwLock<bool>>,
+    last_was_screenshot: Arc<RwLock<BTreeMap<PathBuf, bool>>>,
 }
 
 impl ScreenshotUndoHistory {
@@ -79,122 +84,187 @@ impl ScreenshotUndoHistory {
         Self::default()
     }
 
-    fn record(&self, path: PathBuf, before_bytes: Option<Vec<u8>>) {
+    fn record(
+        &self,
+        root: &Path,
+        path: PathBuf,
+        before_bytes: Option<Vec<u8>>,
+        expected_after_sha256: String,
+    ) {
+        let norm_root = normalize_workspace_path(root);
         let mut entries = self.entries.write().expect("screenshot_undo lock poisoned");
-        entries.push(ScreenshotUndoEntry { path, before_bytes });
-        if entries.len() > MAX_SCREENSHOT_UNDO_ENTRIES {
-            let excess = entries.len() - MAX_SCREENSHOT_UNDO_ENTRIES;
-            entries.drain(0..excess);
+        entries.push(ScreenshotUndoEntry {
+            workspace_root: norm_root.clone(),
+            path,
+            before_bytes,
+            expected_after_sha256,
+        });
+        let ws_count = entries
+            .iter()
+            .filter(|e| paths_match(&e.workspace_root, &norm_root))
+            .count();
+        if ws_count > MAX_SCREENSHOT_UNDO_ENTRIES {
+            let mut to_drop = ws_count - MAX_SCREENSHOT_UNDO_ENTRIES;
+            entries.retain(|e| {
+                if to_drop > 0 && paths_match(&e.workspace_root, &norm_root) {
+                    to_drop -= 1;
+                    false
+                } else {
+                    true
+                }
+            });
         }
-        *self
-            .last_was_screenshot
+        self.last_was_screenshot
             .write()
-            .expect("last_was_screenshot lock poisoned") = true;
+            .expect("last_was_screenshot lock poisoned")
+            .insert(norm_root, true);
     }
 
-    fn mark_text_edit(&self) {
-        *self
-            .last_was_screenshot
+    fn mark_text_edit(&self, root: &Path) {
+        let norm_root = normalize_workspace_path(root);
+        self.last_was_screenshot
             .write()
-            .expect("last_was_screenshot lock poisoned") = false;
+            .expect("last_was_screenshot lock poisoned")
+            .insert(norm_root, false);
     }
 
-    fn last_was_screenshot(&self) -> bool {
-        *self
-            .last_was_screenshot
+    fn last_was_screenshot(&self, root: &Path) -> bool {
+        let norm_root = normalize_workspace_path(root);
+        self.last_was_screenshot
             .read()
             .expect("last_was_screenshot lock poisoned")
+            .get(&norm_root)
+            .copied()
+            .unwrap_or(false)
     }
 
-    fn contains_target(&self, target: &Path) -> bool {
+    fn contains_target(&self, root: &Path, target: &Path) -> bool {
         let entries = self.entries.read().expect("screenshot_undo lock poisoned");
-        entries.iter().rev().any(|e| paths_match(&e.path, target))
+        entries
+            .iter()
+            .rev()
+            .any(|e| paths_match(&e.workspace_root, root) && paths_match(&e.path, target))
     }
 
     fn undo(&self, root: &Path, target: Option<&Path>) -> Option<ScreenshotUndoOutcome> {
-        let entry = {
-            let mut entries = self.entries.write().expect("screenshot_undo lock poisoned");
-            let idx = match target {
-                Some(t) => entries.iter().rposition(|e| paths_match(&e.path, t))?,
-                None => entries.len().checked_sub(1)?,
-            };
-            entries.remove(idx)
+        let norm_root = normalize_workspace_path(root);
+        let mut entries = self.entries.write().expect("screenshot_undo lock poisoned");
+        let idx = match target {
+            Some(t) => entries
+                .iter()
+                .rposition(|e| paths_match(&e.workspace_root, root) && paths_match(&e.path, t))?,
+            None => entries
+                .iter()
+                .rposition(|e| paths_match(&e.workspace_root, root))?,
         };
-        *self
-            .last_was_screenshot
-            .write()
-            .expect("last_was_screenshot lock poisoned") = false;
 
+        let entry = &entries[idx];
         let rel = CodeCompanionServer::make_display_rel(root, &entry.path);
-        if !entry.path.starts_with(root) {
+        let norm_entry_path = normalize_workspace_path(&entry.path);
+        if !paths_match(&entry.workspace_root, root) || !norm_entry_path.starts_with(&norm_root) {
             return Some(ScreenshotUndoOutcome {
                 restored: false,
-                path: entry.path,
+                blocked_by_conflict: false,
+                path: entry.path.clone(),
                 before_sha256: None,
                 after_sha256: None,
-                message: format!("Security Block: refusing to undo screenshot outside workspace: '{rel}'."),
+                message: format!(
+                    "Security Block: refusing to undo screenshot outside workspace: '{rel}'."
+                ),
             });
         }
 
-        let current_sha = cc_storage::sha256_file(&entry.path).ok();
-        match entry.before_bytes {
+        let current_sha = match std::fs::symlink_metadata(&entry.path) {
+            Ok(meta) if meta.is_file() => cc_storage::sha256_file(&entry.path).ok(),
+            _ => None,
+        };
+        if current_sha.as_deref() != Some(entry.expected_after_sha256.as_str()) {
+            return Some(ScreenshotUndoOutcome {
+                restored: false,
+                blocked_by_conflict: true,
+                path: entry.path.clone(),
+                before_sha256: current_sha,
+                after_sha256: None,
+                message: format!(
+                    "Refusing to undo screenshot '{rel}': file was modified externally since the last AI capture."
+                ),
+            });
+        }
+
+        let outcome = match entry.before_bytes.as_ref() {
             None => {
-                if entry.path.exists() {
-                    if let Err(e) = std::fs::remove_file(&entry.path) {
-                        return Some(ScreenshotUndoOutcome {
-                            restored: false,
-                            path: entry.path,
-                            before_sha256: current_sha,
-                            after_sha256: None,
-                            message: format!("Error removing screenshot '{rel}': {e}"),
-                        });
-                    }
-                    Some(ScreenshotUndoOutcome {
-                        restored: true,
-                        path: entry.path,
+                if let Err(e) = std::fs::remove_file(&entry.path) {
+                    return Some(ScreenshotUndoOutcome {
+                        restored: false,
+                        blocked_by_conflict: false,
+                        path: entry.path.clone(),
                         before_sha256: current_sha,
                         after_sha256: None,
-                        message: format!("Undid screenshot creation: removed '{rel}'."),
-                    })
-                } else {
-                    Some(ScreenshotUndoOutcome {
-                        restored: true,
-                        path: entry.path,
-                        before_sha256: None,
-                        after_sha256: None,
-                        message: format!("Screenshot '{rel}' was already removed."),
-                    })
+                        message: format!("Error removing screenshot '{rel}': {e}"),
+                    });
+                }
+                ScreenshotUndoOutcome {
+                    restored: true,
+                    blocked_by_conflict: false,
+                    path: entry.path.clone(),
+                    before_sha256: current_sha,
+                    after_sha256: None,
+                    message: format!("Undid screenshot creation: removed '{rel}'."),
                 }
             }
             Some(bytes) => {
-                if let Err(e) = std::fs::write(&entry.path, &bytes) {
+                if let Err(e) = std::fs::write(&entry.path, bytes) {
                     return Some(ScreenshotUndoOutcome {
                         restored: false,
-                        path: entry.path,
+                        blocked_by_conflict: false,
+                        path: entry.path.clone(),
                         before_sha256: current_sha,
                         after_sha256: None,
                         message: format!("Error restoring screenshot '{rel}': {e}"),
                     });
                 }
-                Some(ScreenshotUndoOutcome {
+                ScreenshotUndoOutcome {
                     restored: true,
-                    path: entry.path,
+                    blocked_by_conflict: false,
+                    path: entry.path.clone(),
                     before_sha256: current_sha,
-                    after_sha256: Some(sha256_hex(&bytes)),
+                    after_sha256: Some(sha256_hex(bytes)),
                     message: format!("Restored previous screenshot '{rel}'."),
-                })
+                }
             }
-        }
+        };
+
+        entries.remove(idx);
+        self.last_was_screenshot
+            .write()
+            .expect("last_was_screenshot lock poisoned")
+            .insert(norm_root, false);
+
+        Some(outcome)
     }
+}
+
+fn normalize_workspace_path(path: &Path) -> PathBuf {
+    cc_core::canonicalize_with_existing_ancestor(path, 0)
+        .unwrap_or_else(|_| cc_core::normalize_lexical(path))
 }
 
 fn paths_match(a: &Path, b: &Path) -> bool {
     if a == b {
         return true;
     }
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(ca), Ok(cb)) => ca == cb,
-        _ => false,
+    normalize_workspace_path(a) == normalize_workspace_path(b)
+}
+
+fn disk_matches_expected_after(target_path: &Path, expected_after_sha256: Option<&str>) -> bool {
+    match expected_after_sha256 {
+        Some(expected) => match std::fs::symlink_metadata(target_path) {
+            Ok(meta) if meta.is_file() => {
+                cc_storage::sha256_file(target_path).ok().as_deref() == Some(expected)
+            }
+            _ => false,
+        },
+        None => std::fs::symlink_metadata(target_path).is_err(),
     }
 }
 
@@ -297,6 +367,7 @@ pub struct ServerRuntimeConfig {
 pub struct WorkspaceHandle {
     pub ledger: ActivityLedger,
     pub checkpoints: CheckpointManager,
+    pub undo_journal: UndoJournal,
 }
 
 impl WorkspaceHandle {
@@ -311,6 +382,7 @@ impl WorkspaceHandle {
         Ok(Self {
             ledger: ActivityLedger::new(root)?,
             checkpoints: CheckpointManager::new(root)?,
+            undo_journal: UndoJournal::new(root)?,
         })
     }
 }
@@ -551,34 +623,79 @@ impl CodeCompanionServer {
             .screenshot_undo_for(client_id, &self.screenshot_undo)
     }
 
-    fn current_handle_for(&self, client_id: &str) -> Option<Arc<WorkspaceHandle>> {
+    fn current_handle_result_for(&self, client_id: &str) -> Result<Arc<WorkspaceHandle>, String> {
         let root = self.current_root_for(client_id);
-        match self.state.workspace_handle(&root) {
-            Ok(h) => Some(h),
+        self.state.workspace_handle(&root).map_err(|e| {
+            tracing::warn!(root = %root.display(), error = %e, "Failed to open workspace handle");
+            format!("failed to open workspace handle: {e}")
+        })
+    }
+
+    fn current_handle_for(&self, client_id: &str) -> Option<Arc<WorkspaceHandle>> {
+        self.current_handle_result_for(client_id).ok()
+    }
+
+    fn record_checkpoint_for(&self, client_id: &str, label: &str, tool_name: &str) -> Option<String> {
+        let handle = self.current_handle_for(client_id)?;
+        match handle
+            .checkpoints
+            .ensure_pre_edit_checkpoint(label, Some(tool_name))
+        {
+            Ok(info) => Some(info.id),
             Err(e) => {
-                tracing::warn!(root = %root.display(), error = %e, "Failed to open workspace handle");
+                tracing::warn!(tool = tool_name, error = %e, "Failed to create pre-mutation checkpoint");
                 None
             }
         }
     }
 
-    fn record_checkpoint_for(&self, client_id: &str, label: &str, tool_name: &str) {
+    fn record_undo_journal_for(
+        &self,
+        client_id: &str,
+        tool_name: &str,
+        checkpoint_id: Option<&str>,
+        files_written: &[FileWriteRecord],
+    ) {
+        let Some(cp_id) = checkpoint_id else {
+            return;
+        };
+        if files_written.is_empty() {
+            return;
+        }
+        let Some(handle) = self.current_handle_for(client_id) else {
+            return;
+        };
+        let mutations: Vec<PersistedFileMutation> = files_written
+            .iter()
+            .map(|fw| PersistedFileMutation {
+                path: fw.path.replace('\\', "/"),
+                before_sha256: fw.before_sha256.clone(),
+                after_sha256: fw.after_sha256.clone(),
+                undone: false,
+            })
+            .collect();
+        if let Err(e) = handle
+            .undo_journal
+            .append(client_id, tool_name, cp_id, mutations)
+        {
+            tracing::warn!(tool = tool_name, error = %e, "Failed to append undo journal entry");
+        }
+    }
+
+    fn mark_undo_journal_file_undone_for(&self, client_id: &str, rel_path: &str) {
         if let Some(handle) = self.current_handle_for(client_id) {
-            if let Err(e) = handle
-                .checkpoints
-                .create_checkpoint(label, Some(tool_name), false)
-            {
-                tracing::warn!(tool = tool_name, error = %e, "Failed to create pre-mutation checkpoint");
+            if let Err(e) = handle.undo_journal.mark_latest_file_undone(rel_path) {
+                tracing::warn!(path = rel_path, error = %e, "Failed to synchronize undo journal state");
             }
         }
     }
 
-    fn log_entry_for(&self, client_id: &str, draft: LedgerEntryDraft) {
-        if let Some(handle) = self.current_handle_for(client_id) {
-            if let Err(e) = handle.ledger.append(draft) {
-                tracing::warn!(error = %e, "Failed to append activity ledger entry");
-            }
-        }
+    fn log_entry_for(&self, client_id: &str, draft: LedgerEntryDraft) -> Result<(), String> {
+        let handle = self.current_handle_result_for(client_id)?;
+        handle.ledger.append(draft).map(|_| ()).map_err(|e| {
+            tracing::warn!(error = %e, "Failed to append activity ledger entry");
+            e.to_string()
+        })
     }
 
     fn parse_args<T: DeserializeOwned>(args: Value) -> Result<T, String> {
@@ -919,7 +1036,11 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint_for(client_id, "pre replace_content", "replace_content");
+                let pre_cp = self.record_checkpoint_for(
+                    client_id,
+                    "pre replace_content",
+                    "replace_content",
+                );
                 let edit = replace_content(
                     &root,
                     &target,
@@ -930,9 +1051,16 @@ impl CodeCompanionServer {
                     Some(&undo),
                 );
                 if edit.changed {
-                    screenshot_undo.mark_text_edit();
+                    screenshot_undo.mark_text_edit(&root);
                 }
-                self.edit_to_output(&root, &target, edit)
+                let out = self.edit_to_output(&root, &target, edit);
+                self.record_undo_journal_for(
+                    client_id,
+                    "replace_content",
+                    pre_cp.as_deref(),
+                    &out.files_written,
+                );
+                out
             }
 
             "replace_lines" => {
@@ -952,7 +1080,11 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint_for(client_id, "pre replace_lines", "replace_lines");
+                let pre_cp = self.record_checkpoint_for(
+                    client_id,
+                    "pre replace_lines",
+                    "replace_lines",
+                );
                 let edit = replace_lines(
                     &root,
                     &target,
@@ -962,9 +1094,16 @@ impl CodeCompanionServer {
                     Some(&undo),
                 );
                 if edit.changed {
-                    screenshot_undo.mark_text_edit();
+                    screenshot_undo.mark_text_edit(&root);
                 }
-                self.edit_to_output(&root, &target, edit)
+                let out = self.edit_to_output(&root, &target, edit);
+                self.record_undo_journal_for(
+                    client_id,
+                    "replace_lines",
+                    pre_cp.as_deref(),
+                    &out.files_written,
+                );
+                out
             }
 
             "replace_symbol" => {
@@ -984,7 +1123,11 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint_for(client_id, "pre replace_symbol", "replace_symbol");
+                let pre_cp = self.record_checkpoint_for(
+                    client_id,
+                    "pre replace_symbol",
+                    "replace_symbol",
+                );
                 let edit = replace_symbol(
                     &root,
                     &target,
@@ -993,9 +1136,16 @@ impl CodeCompanionServer {
                     Some(&undo),
                 );
                 if edit.changed {
-                    screenshot_undo.mark_text_edit();
+                    screenshot_undo.mark_text_edit(&root);
                 }
-                self.edit_to_output(&root, &target, edit)
+                let out = self.edit_to_output(&root, &target, edit);
+                self.record_undo_journal_for(
+                    client_id,
+                    "replace_symbol",
+                    pre_cp.as_deref(),
+                    &out.files_written,
+                );
+                out
             }
 
             "write_file" => {
@@ -1015,12 +1165,19 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                self.record_checkpoint_for(client_id, "pre write_file", "write_file");
+                let pre_cp = self.record_checkpoint_for(client_id, "pre write_file", "write_file");
                 let edit = write_file(&root, &target, &params.content, Some(&undo));
                 if edit.changed {
-                    screenshot_undo.mark_text_edit();
+                    screenshot_undo.mark_text_edit(&root);
                 }
-                self.edit_to_output(&root, &target, edit)
+                let out = self.edit_to_output(&root, &target, edit);
+                self.record_undo_journal_for(
+                    client_id,
+                    "write_file",
+                    pre_cp.as_deref(),
+                    &out.files_written,
+                );
+                out
             }
 
             "undo_last_edit" => {
@@ -1047,19 +1204,21 @@ impl CodeCompanionServer {
                 };
 
                 // 1a. Handle in-memory screenshot undo when targeting a tracked screenshot
-                //     or when the most recent mutation was a screenshot capture.
+                //     in this workspace or when the most recent mutation in this workspace was a screenshot.
                 let prefer_screenshot_undo = match target.as_deref() {
-                    Some(t) => screenshot_undo.contains_target(t),
-                    None => screenshot_undo.last_was_screenshot(),
+                    Some(t) => screenshot_undo.contains_target(&root, t),
+                    None => screenshot_undo.last_was_screenshot(&root),
                 };
                 if prefer_screenshot_undo {
                     if let Some(shot) = screenshot_undo.undo(&root, target.as_deref()) {
                         if !shot.restored {
                             return ToolExecutionOutput::err_text(shot.message);
                         }
+                        let rel = Self::make_display_rel(&root, &shot.path);
+                        self.mark_undo_journal_file_undone_for(client_id, &rel);
                         let mut result = ToolExecutionOutput::ok_text(shot.message);
                         result.files_written.push(FileWriteRecord {
-                            path: Self::make_display_rel(&root, &shot.path),
+                            path: rel,
                             before_sha256: shot.before_sha256,
                             after_sha256: shot.after_sha256,
                             operation: "undo_screenshot".to_string(),
@@ -1068,13 +1227,15 @@ impl CodeCompanionServer {
                     }
                 }
 
-                // 1b. Try per-session in-memory undo (covers modified AND newly created text files).
+                // 1b. Try per-session in-memory undo scoped to `root`.
                 let mem = undo.undo_last_edit(&root, target.as_deref());
                 if mem.restored {
                     let mut result = ToolExecutionOutput::ok_text(mem.message);
                     if let Some(path) = mem.path {
+                        let rel = Self::make_display_rel(&root, &path);
+                        self.mark_undo_journal_file_undone_for(client_id, &rel);
                         result.files_written.push(FileWriteRecord {
-                            path: Self::make_display_rel(&root, &path),
+                            path: rel,
                             before_sha256: mem
                                 .before_content
                                 .as_deref()
@@ -1088,17 +1249,23 @@ impl CodeCompanionServer {
                     }
                     return result;
                 }
+                // NEVER fall through to checkpoint/journal restore on conflict or disk I/O error!
+                if mem.blocked_by_conflict || mem.message.starts_with("Error ") {
+                    return ToolExecutionOutput::err_text(mem.message);
+                }
 
                 // 1c. If text undo was empty and no specific file was requested, undo the latest
-                //     tracked screenshot before falling back to shadow-git checkpoint restore.
+                //     tracked screenshot for this workspace before falling back to persisted undo journal.
                 if target.is_none() {
                     if let Some(shot) = screenshot_undo.undo(&root, None) {
                         if !shot.restored {
                             return ToolExecutionOutput::err_text(shot.message);
                         }
+                        let rel = Self::make_display_rel(&root, &shot.path);
+                        self.mark_undo_journal_file_undone_for(client_id, &rel);
                         let mut result = ToolExecutionOutput::ok_text(shot.message);
                         result.files_written.push(FileWriteRecord {
-                            path: Self::make_display_rel(&root, &shot.path),
+                            path: rel,
                             before_sha256: shot.before_sha256,
                             after_sha256: shot.after_sha256,
                             operation: "undo_screenshot".to_string(),
@@ -1111,40 +1278,65 @@ impl CodeCompanionServer {
                     return ToolExecutionOutput::err_text(mem.message);
                 };
 
-                // 2. When a specific file was requested, NEVER restore the whole workspace!
-                //    Verify the AI actually wrote the file before single-file checkpoint fallback.
+                // 2. Targeted post-restart undo via persisted UndoJournal (exact edit checkpoint + conflict check).
                 if let Some(target_path) = target {
                     let rel = Self::make_display_rel(&root, &target_path);
-                    match handle.ledger.was_file_written_by_ai(&rel) {
-                        Ok(false) => {
-                            return ToolExecutionOutput::err_text(format!(
-                                "Refusing to revert '{rel}': no AI edit is recorded for this file."
-                            ));
-                        }
+                    let pending = match handle.undo_journal.latest_pending_for_file(&rel) {
+                        Ok(found) => found,
                         Err(e) => {
                             return ToolExecutionOutput::err_text(format!(
-                                "Refusing to revert '{rel}': failed to verify AI edit history ({e})."
-                            ));
-                        }
-                        Ok(true) => {}
-                    }
-
-                    let latest_id = match handle.checkpoints.list_checkpoints(1) {
-                        Ok(list) if !list.is_empty() => list[0].id.clone(),
-                        Ok(_) => return ToolExecutionOutput::err_text(mem.message),
-                        Err(e) => {
-                            return ToolExecutionOutput::err_text(format!(
-                                "{}\nCheckpoint lookup failed: {e}",
-                                mem.message
+                                "Refusing to undo '{rel}': failed to read undo journal ({e})."
                             ));
                         }
                     };
 
-                    return match handle.checkpoints.restore_single_file(&latest_id, &rel) {
+                    let Some((record, mutation)) = pending else {
+                        match handle.ledger.was_file_written_by_ai(&rel) {
+                            Ok(false) => {
+                                return ToolExecutionOutput::err_text(format!(
+                                    "Refusing to revert '{rel}': no AI edit is recorded for this file."
+                                ));
+                            }
+                            Err(e) => {
+                                return ToolExecutionOutput::err_text(format!(
+                                    "Refusing to revert '{rel}': failed to verify AI edit history ({e})."
+                                ));
+                            }
+                            Ok(true) => {
+                                return match handle.undo_journal.has_any_record_for_file(&rel) {
+                                    Ok(true) => ToolExecutionOutput::ok_text(format!(
+                                        "Nothing to undo for '{rel}': all recorded AI edits have already been undone."
+                                    )),
+                                    Ok(false) => ToolExecutionOutput::err_text(format!(
+                                        "Refusing to revert '{rel}': no pending checkpointed AI edit record is available in undo_journal.json."
+                                    )),
+                                    Err(e) => ToolExecutionOutput::err_text(format!(
+                                        "Refusing to revert '{rel}': failed to read undo journal ({e})."
+                                    )),
+                                };
+                            }
+                        }
+                    };
+
+                    if !disk_matches_expected_after(&target_path, mutation.after_sha256.as_deref())
+                    {
+                        return ToolExecutionOutput::err_text(format!(
+                            "Refusing to undo '{rel}': file was modified externally since the last AI edit."
+                        ));
+                    }
+
+                    let before_sha = cc_storage::sha256_file(&target_path).ok();
+                    return match handle
+                        .checkpoints
+                        .restore_single_file(&record.checkpoint_id, &rel)
+                    {
                         Ok(summary) => {
+                            if let Err(e) = handle.undo_journal.mark_file_undone(record.id, &rel) {
+                                tracing::warn!(path = %rel, error = %e, "Failed to mark undo journal entry undone");
+                            }
                             if !summary.restored && !summary.removed {
                                 return ToolExecutionOutput::ok_text(format!(
-                                    "Nothing to undo for '{rel}' (file already matches latest checkpoint {}).",
+                                    "Nothing to undo for '{rel}' (file already matches pre-edit checkpoint {}).",
                                     summary.checkpoint_id
                                 ));
                             }
@@ -1159,12 +1351,12 @@ impl CodeCompanionServer {
                                 .map(|id| format!(" (pre-restore backup: {id})"))
                                 .unwrap_or_default();
                             let mut result = ToolExecutionOutput::ok_text(format!(
-                                "In-memory undo empty; {action} single file '{rel}' from shadow-git checkpoint {}{backup_note}.",
+                                "In-memory undo empty; {action} single file '{rel}' from pre-edit shadow-git checkpoint {}{backup_note}.",
                                 summary.checkpoint_id
                             ));
                             result.files_written.push(FileWriteRecord {
                                 path: rel,
-                                before_sha256: None,
+                                before_sha256: before_sha,
                                 after_sha256: cc_storage::sha256_file(&target_path).ok(),
                                 operation: if summary.removed {
                                     "checkpoint_single_remove".to_string()
@@ -1180,64 +1372,108 @@ impl CodeCompanionServer {
                     };
                 }
 
-                // 3. No specific file requested: fall back to latest shadow-git checkpoint
-                //    (which auto-creates pre_restore_backup and preserves nested git repos).
-                let fallback = match handle.checkpoints.list_checkpoints(1) {
-                    Ok(list) if !list.is_empty() => {
-                        handle.checkpoints.restore_checkpoint(&list[0].id)
-                    }
-                    Ok(_) => return ToolExecutionOutput::err_text(mem.message),
+                // 3. Untargeted post-restart undo: restore ONLY the un-undone files from the latest
+                //    pending PersistedEditRecord (NEVER run full-workspace restore_checkpoint!).
+                let record = match handle.undo_journal.latest_pending_record() {
+                    Ok(Some(rec)) => rec,
+                    Ok(None) => return ToolExecutionOutput::err_text(mem.message),
                     Err(e) => {
                         return ToolExecutionOutput::err_text(format!(
-                            "{}\nCheckpoint fallback failed: {e}",
-                            mem.message
+                            "Refusing to undo: failed to read undo journal ({e})."
                         ));
                     }
                 };
 
-                match fallback {
-                    Ok(summary) => {
-                        if summary.restored_files.is_empty() && summary.removed_files.is_empty() {
-                            return ToolExecutionOutput::ok_text(format!(
-                                "Nothing to undo (workspace already matches latest checkpoint {} ('{}')).",
-                                summary.checkpoint_id, summary.label
+                let pending_files: Vec<&PersistedFileMutation> =
+                    record.files.iter().filter(|f| !f.undone).collect();
+                if pending_files.is_empty() {
+                    return ToolExecutionOutput::err_text(mem.message);
+                }
+
+                // Verify ALL pending files match their recorded post-edit digests BEFORE mutating anything.
+                let mut validated_files: Vec<(&PersistedFileMutation, PathBuf)> =
+                    Vec::with_capacity(pending_files.len());
+                for f in &pending_files {
+                    let abs = match policy.resolve_safe_path(&f.path, false) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            return ToolExecutionOutput::blocked_text(format!(
+                                "Security Block: {e}"
                             ));
                         }
-                        let backup_note = summary
-                            .backup_checkpoint_id
-                            .as_deref()
-                            .map(|id| format!(" (pre-restore backup: {id})"))
-                            .unwrap_or_default();
-                        let mut result = ToolExecutionOutput::ok_text(format!(
-                            "In-memory undo empty; restored latest shadow-git checkpoint {} ('{}'): {} restored, {} removed{backup_note}.",
-                            summary.checkpoint_id,
-                            summary.label,
-                            summary.restored_files.len(),
-                            summary.removed_files.len()
+                    };
+                    if !disk_matches_expected_after(&abs, f.after_sha256.as_deref()) {
+                        return ToolExecutionOutput::err_text(format!(
+                            "Refusing to undo '{}': file was modified externally since the last AI edit.",
+                            f.path
                         ));
-                        for path in summary.restored_files {
-                            result.files_written.push(FileWriteRecord {
-                                path,
-                                before_sha256: None,
-                                after_sha256: None,
-                                operation: "checkpoint_restore".to_string(),
-                            });
-                        }
-                        for path in summary.removed_files {
-                            result.files_written.push(FileWriteRecord {
-                                path,
-                                before_sha256: None,
-                                after_sha256: None,
-                                operation: "checkpoint_remove".to_string(),
-                            });
-                        }
-                        result
                     }
-                    Err(e) => ToolExecutionOutput::err_text(format!(
-                        "{}\nCheckpoint restore failed: {e}",
-                        mem.message
-                    )),
+                    validated_files.push((f, abs));
                 }
+
+                let mut restored_paths = Vec::new();
+                let mut removed_paths = Vec::new();
+                let mut files_written = Vec::new();
+                let mut backup_checkpoint_id: Option<String> = None;
+
+                for (f, abs) in validated_files {
+                    let before_sha = cc_storage::sha256_file(&abs).ok();
+                    let summary = match handle
+                        .checkpoints
+                        .restore_single_file(&record.checkpoint_id, &f.path)
+                    {
+                        Ok(s) => s,
+                        Err(e) => {
+                            return ToolExecutionOutput::err_text(format!(
+                                "Single-file checkpoint restore failed for '{}': {e}",
+                                f.path
+                            ));
+                        }
+                    };
+                    if backup_checkpoint_id.is_none() {
+                        backup_checkpoint_id = summary.backup_checkpoint_id.clone();
+                    }
+                    if let Err(e) = handle.undo_journal.mark_file_undone(record.id, &f.path) {
+                        tracing::warn!(path = %f.path, error = %e, "Failed to mark undo journal entry undone");
+                    }
+                    if summary.removed {
+                        removed_paths.push(f.path.clone());
+                        files_written.push(FileWriteRecord {
+                            path: f.path.clone(),
+                            before_sha256: before_sha,
+                            after_sha256: None,
+                            operation: "checkpoint_single_remove".to_string(),
+                        });
+                    } else if summary.restored {
+                        restored_paths.push(f.path.clone());
+                        files_written.push(FileWriteRecord {
+                            path: f.path.clone(),
+                            before_sha256: before_sha,
+                            after_sha256: cc_storage::sha256_file(&abs).ok(),
+                            operation: "checkpoint_single_restore".to_string(),
+                        });
+                    }
+                }
+
+                if restored_paths.is_empty() && removed_paths.is_empty() {
+                    return ToolExecutionOutput::ok_text(format!(
+                        "Nothing to undo (files already match pre-edit checkpoint {}).",
+                        record.checkpoint_id
+                    ));
+                }
+                let backup_note = backup_checkpoint_id
+                    .as_deref()
+                    .map(|id| format!(" (pre-restore backup: {id})"))
+                    .unwrap_or_default();
+                let mut result = ToolExecutionOutput::ok_text(format!(
+                    "In-memory undo empty; reverted {} edit from pre-edit shadow-git checkpoint {}: {} restored, {} removed{backup_note}.",
+                    record.tool,
+                    record.checkpoint_id,
+                    restored_paths.len(),
+                    removed_paths.len()
+                ));
+                result.files_written = files_written;
+                result
             }
 
             "get_diagnostics" => {
@@ -1515,7 +1751,7 @@ impl CodeCompanionServer {
                     (params.target.clone(), None)
                 };
 
-                let screenshot_out = match params.screenshot_path {
+                let (screenshot_out, pre_cp) = match params.screenshot_path {
                     Some(sp) => {
                         if !policy.permission_profile.can_write() {
                             return ToolExecutionOutput::blocked_text(format!(
@@ -1525,12 +1761,12 @@ impl CodeCompanionServer {
                         }
                         match policy.resolve_safe_path(&sp, false) {
                             Ok(p) => {
-                                self.record_checkpoint_for(
+                                let cp = self.record_checkpoint_for(
                                     client_id,
                                     "pre inspect_browser_page screenshot",
                                     "inspect_browser_page",
                                 );
-                                Some(p)
+                                (Some(p), cp)
                             }
                             Err(e) => {
                                 return ToolExecutionOutput::blocked_text(format!(
@@ -1539,7 +1775,7 @@ impl CodeCompanionServer {
                             }
                         }
                     }
-                    None => None,
+                    None => (None, None),
                 };
 
                 let screenshot_before = screenshot_out.as_deref().and_then(snapshot_screenshot_before);
@@ -1585,15 +1821,24 @@ impl CodeCompanionServer {
                         .as_ref()
                         .and_then(|opt| opt.as_deref())
                         .map(sha256_hex);
-                    if let Some(before_bytes) = screenshot_before {
-                        screenshot_undo.record(saved.clone(), before_bytes);
+                    let after_sha256 = cc_storage::sha256_file(&saved).ok();
+                    if let (Some(before_bytes), Some(expected_after)) =
+                        (screenshot_before, after_sha256.clone())
+                    {
+                        screenshot_undo.record(&root, saved.clone(), before_bytes, expected_after);
                     }
                     files_written.push(FileWriteRecord {
                         path: Self::make_display_rel(&root, &saved),
                         before_sha256,
-                        after_sha256: cc_storage::sha256_file(&saved).ok(),
+                        after_sha256,
                         operation: "screenshot".to_string(),
                     });
+                    self.record_undo_journal_for(
+                        client_id,
+                        "inspect_browser_page",
+                        pre_cp.as_deref(),
+                        &files_written,
+                    );
                 }
 
                 ToolExecutionOutput {
@@ -1711,7 +1956,11 @@ impl CodeCompanionServer {
         let hardened_argv = harden_git_argv(&argv);
         let exec_args: Vec<String> = hardened_argv.iter().skip(1).cloned().collect();
 
-        self.record_checkpoint_for(client_id, &format!("pre {tool_name}"), tool_name);
+        let pre_cp = if policy.permission_profile.can_write() {
+            self.record_checkpoint_for(client_id, &format!("pre {tool_name}"), tool_name)
+        } else {
+            None
+        };
 
         let before_digests: BTreeMap<String, String> =
             snapshot_workspace_digests(root).unwrap_or_default();
@@ -1942,6 +2191,9 @@ impl CodeCompanionServer {
         let after_digests: BTreeMap<String, String> =
             snapshot_workspace_digests(root).unwrap_or_default();
         let files_written = diff_workspace_digests(&before_digests, &after_digests);
+        if !files_written.is_empty() {
+            self.record_undo_journal_for(client_id, tool_name, pre_cp.as_deref(), &files_written);
+        }
 
         out.command_argv = Some(hardened_argv);
         out.files_written = files_written;
@@ -2192,10 +2444,11 @@ impl ServerHandler for CodeCompanionServer {
             self.dispatch_tool(&client_id, &name, args).await
         };
 
-        let (clean_content, secrets_scrubbed) = Self::scrub_output_content(outcome.content);
+        let (mut final_content, secrets_scrubbed) = Self::scrub_output_content(outcome.content);
         let duration_ms = started.elapsed().as_millis() as u64;
+        let mut is_error = outcome.is_error;
 
-        self.log_entry_for(
+        if let Err(ledger_err) = self.log_entry_for(
             &client_id,
             LedgerEntryDraft {
                 timestamp: None,
@@ -2212,13 +2465,70 @@ impl ServerHandler for CodeCompanionServer {
                 secrets_scrubbed,
                 duration_ms,
             },
-        );
+        ) {
+            let (scrubbed_err, _) =
+                scrub_secrets(&format!("Activity ledger write failed: {ledger_err}"));
+            if let Some(first_text) = final_content.first().and_then(|b| b.as_text()) {
+                let combined = format!("{scrubbed_err}\n\n{}", first_text.text);
+                final_content[0] = ContentBlock::text(combined);
+            } else {
+                final_content.insert(0, ContentBlock::text(scrubbed_err));
+            }
+            is_error = true;
+        }
 
-        let result = if outcome.is_error {
-            CallToolResult::error(clean_content)
+        let result = if is_error {
+            CallToolResult::error(final_content)
         } else {
-            CallToolResult::success(clean_content)
+            CallToolResult::success(final_content)
         };
         Ok(CallToolResponse::Complete(result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn screenshot_undo_isolates_workspaces_and_blocks_external_modifications() {
+        let ws_a = tempdir().unwrap();
+        let ws_b = tempdir().unwrap();
+        let hist = ScreenshotUndoHistory::new();
+
+        let shot_a = ws_a.path().join("shots/a.png");
+        std::fs::create_dir_all(shot_a.parent().unwrap()).unwrap();
+        std::fs::write(&shot_a, b"png-ai-v1").unwrap();
+        let ai_sha = sha256_hex(b"png-ai-v1");
+
+        hist.record(ws_a.path(), shot_a.clone(), None, ai_sha);
+        assert!(hist.last_was_screenshot(ws_a.path()));
+        assert!(!hist.last_was_screenshot(ws_b.path()));
+        assert!(hist.contains_target(ws_a.path(), &shot_a));
+        assert!(!hist.contains_target(ws_b.path(), &shot_a));
+
+        // Workspace B must NOT see, pop, or modify Workspace A's screenshot entry.
+        assert!(hist.undo(ws_b.path(), None).is_none());
+        assert!(hist.undo(ws_b.path(), Some(&shot_a)).is_none());
+        assert!(shot_a.is_file());
+        assert!(hist.contains_target(ws_a.path(), &shot_a));
+
+        // External modification in Workspace A -> conflict refusal, file & entry preserved!
+        std::fs::write(&shot_a, b"human-edited-png").unwrap();
+        let conflict = hist.undo(ws_a.path(), Some(&shot_a)).expect("entry exists");
+        assert!(!conflict.restored);
+        assert!(conflict.blocked_by_conflict);
+        assert!(conflict.message.contains("modified externally"));
+        assert_eq!(std::fs::read(&shot_a).unwrap(), b"human-edited-png");
+        assert!(hist.contains_target(ws_a.path(), &shot_a));
+
+        // Restore expected bytes -> undo succeeds and removes entry.
+        std::fs::write(&shot_a, b"png-ai-v1").unwrap();
+        let ok = hist.undo(ws_a.path(), None).expect("entry still present");
+        assert!(ok.restored);
+        assert!(!ok.blocked_by_conflict);
+        assert!(!shot_a.exists());
+        assert!(!hist.contains_target(ws_a.path(), &shot_a));
     }
 }

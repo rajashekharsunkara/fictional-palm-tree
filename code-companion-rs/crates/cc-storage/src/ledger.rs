@@ -13,8 +13,8 @@ use thiserror::Error;
 
 use crate::report::render_html_document;
 use crate::{
-    ensure_state_dir, set_owner_only_permissions, sha256_file, sha256_hex, StorageError,
-    DEFAULT_EXCLUDED_DIRS,
+    ensure_state_dir, set_owner_only_permissions, sha256_file, sha256_hex, FileLockGuard,
+    StorageError, DEFAULT_EXCLUDED_DIRS,
 };
 
 /// Subdirectory under `.code-companion/` storing activity logs and reports.
@@ -192,6 +192,7 @@ impl LedgerEntry {
 pub struct ActivityLedger {
     workspace_root: PathBuf,
     log_path: PathBuf,
+    lock_path: PathBuf,
     write_lock: Arc<Mutex<()>>,
 }
 
@@ -205,10 +206,12 @@ impl ActivityLedger {
         let logs_dir = state_dir.join(LOGS_DIR_NAME);
         fs::create_dir_all(&logs_dir)?;
         let log_path = logs_dir.join(ACTIVITY_LOG_FILE);
+        let lock_path = logs_dir.join(format!("{ACTIVITY_LOG_FILE}.lock"));
 
         Ok(Self {
             workspace_root,
             log_path,
+            lock_path,
             write_lock: Arc::new(Mutex::new(())),
         })
     }
@@ -242,7 +245,8 @@ impl ActivityLedger {
             fs::create_dir_all(parent)?;
         }
 
-        let (prev_seq, prev_hash) = self.read_chain_tail()?;
+        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+        let (_count, prev_seq, prev_hash) = self.verify_chain_unlocked()?;
         let timestamp = draft
             .timestamp
             .unwrap_or_else(|| Utc::now().to_rfc3339());
@@ -278,26 +282,96 @@ impl ActivityLedger {
         }
         writeln!(file, "{line}")?;
         file.flush()?;
+        file.sync_data()?;
 
         Ok(entry)
     }
 
-    /// Reads all entries from `activity.jsonl`. Returns an empty vector if the file does not exist.
+    /// Reads and hash-chain-verifies all entries from `activity.jsonl`.
+    /// Returns an empty vector if the file does not exist, or `Err(StorageError::Chain(_))`
+    /// if any entry is malformed, missing, out of sequence, or tampered.
     pub fn read_entries(&self) -> Result<Vec<LedgerEntry>, StorageError> {
-        let (entries, err) = self.read_entries_lenient();
-        if let Some(verify_err) = err {
-            return Err(StorageError::Chain(verify_err));
-        }
-        Ok(entries)
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
+        self.read_entries_verified_unlocked()
+            .map_err(StorageError::Chain)
     }
 
     /// Verifies sequence continuity, `prev_hash` links, and `entry_hash` digests across the entire log.
     ///
     /// Returns the number of verified entries (`Ok(0)` if the log does not exist or is empty).
     pub fn verify_chain(&self) -> Result<usize, ChainVerifyError> {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = FileLockGuard::lock_shared(&self.lock_path).map_err(|err| {
+            ChainVerifyError::Io {
+                message: err.to_string(),
+            }
+        })?;
+        self.verify_chain_unlocked().map(|(count, _, _)| count)
+    }
+
+    /// Generates a standalone, HTML-escaped report summarizing activity, exposure, mutations,
+    /// blocked actions, secret scrubs, and hash-chain integrity.
+    ///
+    /// If `output_path` is `None`, writes to `<workspace>/.code-companion/logs/report.html`.
+    pub fn render_html_report(&self, output_path: Option<&Path>) -> Result<PathBuf, StorageError> {
+        let out_path = output_path
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.default_report_path());
+
+        if let Some(parent) = out_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let (chain_status, entries) = {
+            let _guard = self
+                .write_lock
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
+            let status = self.verify_chain_unlocked().map(|(count, _, _)| count);
+            let (entries, _) = self.read_entries_lenient_unlocked();
+            (status, entries)
+        };
+        let html = render_html_document(
+            &self.workspace_root,
+            &entries,
+            &chain_status,
+            &Utc::now().to_rfc3339(),
+        );
+        fs::write(&out_path, html)?;
+        Ok(out_path)
+    }
+
+    /// Returns `true` iff any `Allowed` entry in `activity.jsonl` recorded `rel_path` in
+    /// `files_written`, normalizing `./` prefixes and `\` path separators.
+    pub fn was_file_written_by_ai(&self, rel_path: &str) -> Result<bool, StorageError> {
+        let target = normalize_rel_path(rel_path);
+        if target.is_empty() {
+            return Ok(false);
+        }
+        let entries = self.read_entries()?;
+        Ok(entries.iter().any(|entry| {
+            entry.status == EntryStatus::Allowed
+                && entry
+                    .files_written
+                    .iter()
+                    .any(|w| normalize_rel_path(&w.path) == target)
+        }))
+    }
+
+    fn verify_chain_unlocked(&self) -> Result<(usize, u64, String), ChainVerifyError> {
         let file = match fs::File::open(&self.log_path) {
             Ok(file) => file,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(0),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                return Ok((0, 0, GENESIS_HASH.to_string()));
+            }
             Err(err) => {
                 return Err(ChainVerifyError::Io {
                     message: err.to_string(),
@@ -355,83 +429,95 @@ impl ActivityLedger {
             count += 1;
         }
 
-        Ok(count)
+        let last_seq = expected_seq - 1;
+        Ok((count, last_seq, expected_prev))
     }
 
-    /// Generates a standalone, HTML-escaped report summarizing activity, exposure, mutations,
-    /// blocked actions, secret scrubs, and hash-chain integrity.
-    ///
-    /// If `output_path` is `None`, writes to `<workspace>/.code-companion/logs/report.html`.
-    pub fn render_html_report(&self, output_path: Option<&Path>) -> Result<PathBuf, StorageError> {
-        let out_path = output_path
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| self.default_report_path());
-
-        if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        let chain_status = self.verify_chain();
-        let (entries, _) = self.read_entries_lenient();
-        let html = render_html_document(
-            &self.workspace_root,
-            &entries,
-            &chain_status,
-            &Utc::now().to_rfc3339(),
-        );
-        fs::write(&out_path, html)?;
-        Ok(out_path)
-    }
-
-    /// Returns `true` iff any `Allowed` entry in `activity.jsonl` recorded `rel_path` in
-    /// `files_written`, normalizing `./` prefixes and `\` path separators.
-    pub fn was_file_written_by_ai(&self, rel_path: &str) -> Result<bool, StorageError> {
-        let target = normalize_rel_path(rel_path);
-        if target.is_empty() {
-            return Ok(false);
-        }
-        let entries = self.read_entries()?;
-        Ok(entries.iter().any(|entry| {
-            entry.status == EntryStatus::Allowed
-                && entry
-                    .files_written
-                    .iter()
-                    .any(|w| normalize_rel_path(&w.path) == target)
-        }))
-    }
-
-    fn read_chain_tail(&self) -> Result<(u64, String), StorageError> {
+    fn read_entries_verified_unlocked(&self) -> Result<Vec<LedgerEntry>, ChainVerifyError> {
         let file = match fs::File::open(&self.log_path) {
             Ok(file) => file,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                return Ok((0, GENESIS_HASH.to_string()));
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => {
+                return Err(ChainVerifyError::Io {
+                    message: err.to_string(),
+                });
             }
-            Err(err) => return Err(StorageError::Io(err)),
         };
 
         let reader = BufReader::new(file);
-        let mut last_line: Option<(usize, String)> = None;
-        for (idx, line) in reader.lines().enumerate() {
-            let line = line?;
-            if !line.trim().is_empty() {
-                last_line = Some((idx + 1, line));
+        let mut expected_seq = 1u64;
+        let mut expected_prev = GENESIS_HASH.to_string();
+        let mut entries = Vec::new();
+
+        for (idx, raw_line) in reader.lines().enumerate() {
+            let line_no = idx + 1;
+            let line = raw_line.map_err(|err| ChainVerifyError::Io {
+                message: err.to_string(),
+            })?;
+            if line.trim().is_empty() {
+                continue;
             }
+
+            let entry: LedgerEntry =
+                serde_json::from_str(&line).map_err(|err| ChainVerifyError::InvalidJson {
+                    line: line_no,
+                    message: err.to_string(),
+                })?;
+
+            if entry.seq != expected_seq {
+                return Err(ChainVerifyError::SequenceMismatch {
+                    line: line_no,
+                    expected: expected_seq,
+                    actual: entry.seq,
+                });
+            }
+            if entry.prev_hash != expected_prev {
+                return Err(ChainVerifyError::PrevHashMismatch {
+                    line: line_no,
+                    seq: entry.seq,
+                    expected: expected_prev,
+                    actual: entry.prev_hash,
+                });
+            }
+            let recomputed = entry.compute_hash();
+            if entry.entry_hash != recomputed {
+                return Err(ChainVerifyError::EntryHashMismatch {
+                    line: line_no,
+                    seq: entry.seq,
+                    expected: recomputed,
+                    actual: entry.entry_hash,
+                });
+            }
+
+            expected_seq += 1;
+            expected_prev = entry.entry_hash.clone();
+            entries.push(entry);
         }
 
-        match last_line {
-            None => Ok((0, GENESIS_HASH.to_string())),
-            Some((line_no, line)) => {
-                let entry: LedgerEntry =
-                    serde_json::from_str(&line).map_err(|err| ChainVerifyError::InvalidJson {
-                        line: line_no,
-                        message: err.to_string(),
-                    })?;
-                Ok((entry.seq, entry.entry_hash))
-            }
-        }
+        Ok(entries)
     }
 
-    fn read_entries_lenient(&self) -> (Vec<LedgerEntry>, Option<ChainVerifyError>) {
+    #[allow(dead_code)]
+    pub(crate) fn read_entries_lenient(&self) -> (Vec<LedgerEntry>, Option<ChainVerifyError>) {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _os_lock = match FileLockGuard::lock_shared(&self.lock_path) {
+            Ok(lock) => lock,
+            Err(err) => {
+                return (
+                    Vec::new(),
+                    Some(ChainVerifyError::Io {
+                        message: err.to_string(),
+                    }),
+                );
+            }
+        };
+        self.read_entries_lenient_unlocked()
+    }
+
+    fn read_entries_lenient_unlocked(&self) -> (Vec<LedgerEntry>, Option<ChainVerifyError>) {
         let file = match fs::File::open(&self.log_path) {
             Ok(file) => file,
             Err(err) if err.kind() == io::ErrorKind::NotFound => return (Vec::new(), None),
@@ -841,5 +927,77 @@ mod tests {
         assert!(!ledger.was_file_written_by_ai("secret.txt").unwrap());
         assert!(!ledger.was_file_written_by_ai("failed.txt").unwrap());
         assert!(!ledger.was_file_written_by_ai("human_file.txt").unwrap());
+    }
+
+    #[test]
+    fn read_entries_and_append_fail_closed_on_tampered_valid_json() {
+        let dir = tempdir().unwrap();
+        let ledger = ActivityLedger::new(dir.path()).unwrap();
+
+        let mut d1 = sample_draft("write_file", EntryStatus::Allowed);
+        d1.category = "write".into();
+        d1.files_written.push(FileWriteRecord {
+            path: "a.py".into(),
+            before_sha256: None,
+            after_sha256: Some(sha256_hex(b"hi")),
+            operation: "create".into(),
+        });
+        ledger.append(d1).unwrap();
+        ledger
+            .append(sample_draft("view_file", EntryStatus::Allowed))
+            .unwrap();
+
+        // Tamper payload while preserving valid JSON syntax.
+        let orig = fs::read_to_string(ledger.log_path()).unwrap();
+        let tampered = orig.replace("view_file", "tampered_tool");
+        fs::write(ledger.log_path(), tampered).unwrap();
+
+        assert!(matches!(
+            ledger.read_entries(),
+            Err(StorageError::Chain(ChainVerifyError::EntryHashMismatch {
+                line: 2,
+                seq: 2,
+                ..
+            }))
+        ));
+        assert!(matches!(
+            ledger.was_file_written_by_ai("a.py"),
+            Err(StorageError::Chain(ChainVerifyError::EntryHashMismatch { .. }))
+        ));
+        assert!(matches!(
+            ledger.append(sample_draft("after_tamper", EntryStatus::Allowed)),
+            Err(StorageError::Chain(ChainVerifyError::EntryHashMismatch { .. }))
+        ));
+    }
+
+    #[test]
+    fn independent_ledger_instances_serialize_concurrent_appends() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+
+        let mut handles = Vec::new();
+        for worker in 0..4 {
+            let root = root.clone();
+            handles.push(std::thread::spawn(move || {
+                // Separate ActivityLedger instance per thread exercises OS-level file locking.
+                let ledger = ActivityLedger::new(&root).unwrap();
+                for i in 0..20 {
+                    let mut draft = sample_draft(&format!("tool_{worker}_{i}"), EntryStatus::Allowed);
+                    draft.client_id = format!("worker-{worker}");
+                    ledger.append(draft).unwrap();
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+
+        let ledger = ActivityLedger::new(&root).unwrap();
+        assert_eq!(ledger.verify_chain().unwrap(), 80);
+        let entries = ledger.read_entries().unwrap();
+        assert_eq!(entries.len(), 80);
+        for (idx, entry) in entries.iter().enumerate() {
+            assert_eq!(entry.seq, (idx as u64) + 1);
+        }
     }
 }
