@@ -977,10 +977,11 @@ fn build_seatbelt_profile(
     }
     out.push('\n');
 
-    // Deny `.code-companion` internals broadly, then re-allow only primary sandbox subdirs
-    // (handling nested workspaces located inside a parent `.code-companion/sandbox_tmp/` tree).
+    // Deny `.code-companion` internals broadly (case-insensitive for APFS), then re-allow only
+    // primary sandbox subdirs (handling nested workspaces located inside a parent
+    // `.code-companion/sandbox_tmp/` tree).
     out.push_str(
-        "(deny file-read* file-write* file-map-executable (regex #\"/\\.code-companion(/|$)\"))\n",
+        "(deny file-read* file-write* file-map-executable (regex #\"/\\.[cC][oO][dD][eE]-[cC][oO][mM][pP][aA][nN][iI][oO][nN](/|$)\"))\n",
     );
     if path_has_component(&opts.workspace_root, ".code-companion") {
         out.push_str(&format!("(allow file-read* (subpath \"{ws}\"))\n"));
@@ -1004,28 +1005,64 @@ fn build_seatbelt_profile(
     ));
 
     // Protected workspace directories & files (applied after allow rules so denials always win).
+    // Character-class case-insensitivity matches macOS's default case-insensitive APFS volumes.
     out.push_str("(deny file-read* file-write*\n");
     for pat in [
-        r#"/\.git/config$"#,
-        r#"/\.git/hooks(/|$)"#,
         // Linked worktrees and submodules keep their config under the common .git tree.
         r#"/\.[gG][iI][tT](/([mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS])/[^/]+(/[^/]+)*)?/[cC][oO][nN][fF][iI][gG](\.[wW][oO][rR][kK][tT][rR][eE][eE])?(\.[lL][oO][cC][kK])?$"#,
         r#"/\.[gG][iI][tT](/([mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS])/[^/]+(/[^/]+)*)?/[hH][oO][oO][kK][sS](/|$)"#,
-        r#"/\.claude(/|$)"#,
-        r#"/\.codex(/|$)"#,
-        r#"/\.cursor(/|$)"#,
-        r#"/\.gemini(/|$)"#,
-        r#"/\.env(\.[^/]+)?$"#,
-        r#"/credentials\.json$"#,
-        r#"/creds\.json$"#,
-        r#"\.(key|pem|p12|pfx)$"#,
-        r#"/id_(rsa|ed25519|ecdsa)[^/]*$"#,
-        r#"/(\.npmrc|\.pypirc|\.netrc|\.git-credentials)$"#,
-        r#"/[^/]*(service-account|client_secret)[^/]*\.json$"#,
+        r#"/\.[cC][lL][aA][uU][dD][eE](/|$)"#,
+        r#"/\.[cC][oO][dD][eE][xX](/|$)"#,
+        r#"/\.[cC][uU][rR][sS][oO][rR](/|$)"#,
+        r#"/\.[gG][eE][mM][iI][nN][iI](/|$)"#,
+        r#"/\.[eE][nN][vV](\.[^/]+)?$"#,
+        r#"/[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]\.[jJ][sS][oO][nN]$"#,
+        r#"/[cC][rR][eE][dD][sS]\.[jJ][sS][oO][nN]$"#,
+        r#"\.([kK][eE][yY]|[pP][eE][mM]|[pP]12|[pP][fF][xX])$"#,
+        r#"/[iI][dD]_([rR][sS][aA]|[eE][dD]25519|[eE][cC][dD][sS][aA])[^/]*$"#,
+        r#"/(\.[nN][pP][mM][rR][cC]|\.[pP][yY][pP][iI][rR][cC]|\.[nN][eE][tT][rR][cC]|\.[gG][iI][tT]-[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS])$"#,
+        r#"/[^/]*([sS][eE][rR][vV][iI][cC][eE]-[aA][cC][cC][oO][uU][nN][tT]|[cC][lL][iI][eE][nN][tT]_[sS][eE][cC][rR][eE][tT])[^/]*\.[jJ][sS][oO][nN]$"#,
     ] {
         out.push_str(&format!("  (regex #\"{pat}\")\n"));
     }
     out.push_str(")\n\n");
+
+    // Re-allow benign `.env` templates (matching `policy::ALLOWED_ENV_TEMPLATES`) inside
+    // workspace and explicitly allowed roots. Seatbelt evaluates denies against canonical paths,
+    // so a symlink named `.env.example -> .env` remains denied via `/.env`.
+    let env_template_suffix = r#"\.[eE][nN][vV]\.([eE][xX][aA][mM][pP][lL][eE]|[sS][aA][mM][pP][lL][eE]|[tT][eE][mM][pP][lL][aA][tT][eE]|[dD][iI][sS][tT])$"#;
+    let ws_ere = escape_sbpl_literal(&escape_posix_ere(
+        opts.workspace_root.to_string_lossy().replace('\\', "/").trim_end_matches('/'),
+    )?)?;
+    out.push_str(&format!(
+        "(allow file-read* (regex #\"^{ws_ere}(/[^/]+)*/{env_template_suffix}\"))\n"
+    ));
+    if opts.allow_writes {
+        out.push_str(&format!(
+            "(allow file-write* (regex #\"^{ws_ere}(/[^/]+)*/{env_template_suffix}\"))\n"
+        ));
+    }
+    for rw in &opts.extra_rw_roots {
+        if !is_forbidden_host_secret_path_macos(rw, home.as_deref()) {
+            let rw_ere = escape_sbpl_literal(&escape_posix_ere(
+                rw.to_string_lossy().replace('\\', "/").trim_end_matches('/'),
+            )?)?;
+            out.push_str(&format!(
+                "(allow file-read* file-write* (regex #\"^{rw_ere}(/[^/]+)*/{env_template_suffix}\"))\n"
+            ));
+        }
+    }
+    for ro in &opts.extra_ro_roots {
+        if !is_forbidden_host_secret_path_macos(ro, home.as_deref()) {
+            let ro_ere = escape_sbpl_literal(&escape_posix_ere(
+                ro.to_string_lossy().replace('\\', "/").trim_end_matches('/'),
+            )?)?;
+            out.push_str(&format!(
+                "(allow file-read* (regex #\"^{ro_ere}(/[^/]+)*/{env_template_suffix}\"))\n"
+            ));
+        }
+    }
+    out.push('\n');
 
     // Explicit host secret path denials (both resolved HOME paths and /Users/* fallbacks).
     out.push_str("(deny file-read* file-write*\n");
@@ -2580,18 +2617,23 @@ mod tests {
             r#"\.gnupg"#,
             r#"\.cargo/credentials"#,
             r#"\.config/code-companion"#,
-            r#"\.git/config"#,
-            r#"\.git/hooks"#,
-            r#"\.code-companion"#,
-            r#"\.claude"#,
-            r#"\.codex"#,
-            r#"\.cursor"#,
-            r#"\.gemini"#,
-            r#"\.env"#,
-            r#"credentials\.json"#,
-            r#"creds\.json"#,
-            r#"key|pem"#,
-            r#"id_(rsa|ed25519|ecdsa)"#,
+            r#"[gG][iI][tT]"#,
+            r#"[cC][oO][nN][fF][iI][gG]"#,
+            r#"[hH][oO][oO][kK][sS]"#,
+            r#"[cC][oO][dD][eE]-[cC][oO][mM][pP][aA][nN][iI][oO][nN]"#,
+            r#"[cC][lL][aA][uU][dD][eE]"#,
+            r#"[cC][oO][dD][eE][xX]"#,
+            r#"[cC][uU][rR][sS][oO][rR]"#,
+            r#"[gG][eE][mM][iI][nN][iI]"#,
+            r#"[eE][nN][vV]"#,
+            r#"[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]\.[jJ][sS][oO][nN]"#,
+            r#"[cC][rR][eE][dD][sS]\.[jJ][sS][oO][nN]"#,
+            r#"[kK][eE][yY]|[pP][eE][mM]"#,
+            r#"[iI][dD]_([rR][sS][aA]|[eE][dD]25519|[eE][cC][dD][sS][aA])"#,
+            r#"[eE][xX][aA][mM][pP][lL][eE]"#,
+            r#"[sS][aA][mM][pP][lL][eE]"#,
+            r#"[tT][eE][mM][pP][lL][aA][tT][eE]"#,
+            r#"[dD][iI][sS][tT]"#,
         ] {
             assert!(
                 ro_profile.contains(needle),
@@ -2599,12 +2641,24 @@ mod tests {
             );
         }
 
-        // Deny rules for protected paths must appear AFTER workspace allow/re-allow rules.
+        // Deny rules for protected paths must appear AFTER workspace allow/re-allow rules,
+        // and the `.env.{example,sample,template,dist}` re-allow must appear AFTER the `.env` deny.
         let allow_ws_idx = ro_profile
             .find("(allow file-read* (subpath \"/Users/dev/my project\"))")
             .unwrap();
-        let deny_env_idx = ro_profile.find(r#"(regex #"/\.env(\.[^/]+)?$")"#).unwrap();
+        let deny_env_idx = ro_profile
+            .find(r#"(regex #"/\.[eE][nN][vV](\.[^/]+)?$")"#)
+            .unwrap();
         assert!(deny_env_idx > allow_ws_idx, "{ro_profile}");
+        let allow_template_idx = ro_profile
+            .find("(allow file-read* (regex #\"^/Users/dev/my project(")
+            .unwrap();
+        assert!(allow_template_idx > deny_env_idx, "{ro_profile}");
+        // Read-only mode must NOT re-allow file-write* on `.env.example`.
+        assert!(
+            !ro_profile.contains("(allow file-write* (regex #\"^/Users/dev/my project("),
+            "{ro_profile}"
+        );
 
         let rw_opts = CleanRoomOptions {
             workspace_root: PathBuf::from("/Users/dev/proj"),
@@ -2623,6 +2677,55 @@ mod tests {
             .find("(deny file-write* (subpath \"/Users/dev/proj/.venv\"))")
             .unwrap();
         assert!(deny_ro_idx > allow_write_idx, "{rw_profile}");
+        assert!(
+            rw_profile.contains("(allow file-write* (regex #\"^/Users/dev/proj("),
+            "{rw_profile}"
+        );
+
+        // Compile every protected-path deny regex and verify case-insensitive matching.
+        let sbpl_re = regex::Regex::new(r#"\(regex #"([^"]+)"\)"#).unwrap();
+        let mut deny_regexes = Vec::new();
+        for line in ro_profile.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("(allow ") {
+                continue;
+            }
+            for cap in sbpl_re.captures_iter(trimmed) {
+                let pat = &cap[1];
+                deny_regexes.push(regex::Regex::new(pat).expect(pat));
+            }
+        }
+        for secret_path in [
+            "/Users/dev/my project/.ENV",
+            "/Users/dev/my project/.env.LOCAL",
+            "/Users/dev/my project/.CLAUDE/settings.json",
+            "/Users/dev/my project/.Code-Companion/keys",
+            "/Users/dev/my project/CREDENTIALS.JSON",
+            "/Users/dev/my project/Creds.json",
+            "/Users/dev/my project/server.PEM",
+            "/Users/dev/my project/ID_RSA",
+            "/Users/dev/my project/.NPMRC",
+            "/Users/dev/my project/my-Service-Account.JSON",
+        ] {
+            assert!(
+                deny_regexes.iter().any(|re| re.is_match(secret_path)),
+                "expected case-insensitive SBPL deny regex to match {secret_path}"
+            );
+        }
+        // `.env.example` matches the re-allow regex inside the workspace root.
+        let reallow_pat = ro_profile
+            .lines()
+            .find_map(|l| {
+                l.trim()
+                    .strip_prefix("(allow file-read* (regex #\"")
+                    .and_then(|r| r.strip_suffix("\"))"))
+            })
+            .expect("expected env template re-allow rule");
+        let reallow_re = regex::Regex::new(reallow_pat).expect(reallow_pat);
+        assert!(reallow_re.is_match("/Users/dev/my project/.env.example"));
+        assert!(reallow_re.is_match("/Users/dev/my project/sub/.ENV.SAMPLE"));
+        assert!(!reallow_re.is_match("/Users/dev/my project/.env.local"));
+        assert!(!reallow_re.is_match("/Users/other/.env.example"));
     }
 
     #[cfg(target_os = "macos")]
