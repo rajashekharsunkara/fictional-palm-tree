@@ -775,3 +775,49 @@ diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
         );
     }
 }
+
+#[test]
+fn self_verification_synthetic_secrets_do_not_trigger_critical_findings() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let r18_path = manifest_dir.join("../cc-cli/tests/round18_cross_os_security.rs");
+    let smoke_path = manifest_dir.join("../../scripts/e2e_smoke.py");
+
+    let mut raw = String::new();
+    for (repo_rel, path) in [
+        (
+            "code-companion-rs/crates/cc-cli/tests/round18_cross_os_security.rs",
+            r18_path,
+        ),
+        ("code-companion-rs/scripts/e2e_smoke.py", smoke_path),
+    ] {
+        let contents = fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+        let lines: Vec<&str> = contents.lines().collect();
+        raw.push_str(&format!(
+            "diff --git a/{repo_rel} b/{repo_rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{repo_rel}\n@@ -0,0 +1,{} @@\n",
+            lines.len()
+        ));
+        for line in lines {
+            raw.push('+');
+            raw.push_str(line);
+            raw.push('\n');
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = VerifyOptions::new();
+    opts.diff_override = Some(parse_unified_diff(&raw));
+    opts.run_tests_mode = Some(RunTestsMode::Never);
+    let report = VerifierEngine::new().run(dir.path(), &opts).unwrap();
+
+    let critical: Vec<_> = report
+        .checks
+        .iter()
+        .flat_map(|c| c.findings.iter())
+        .filter(|f| f.severity == Severity::Critical)
+        .collect();
+    assert!(
+        critical.is_empty(),
+        "round18_cross_os_security.rs and e2e_smoke.py must produce zero Critical findings: {critical:?}"
+    );
+}
