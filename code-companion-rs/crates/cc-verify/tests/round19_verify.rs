@@ -504,3 +504,69 @@ fn nested_rust_original_tests_without_manifest_path_catch_weakened_expectation()
         }
     }
 }
+
+#[test]
+fn untracked_files_appear_in_scope_and_dependency_checks() {
+    let ws = tempfile::tempdir().unwrap();
+    init_git(ws.path());
+    fs::create_dir_all(ws.path().join("src")).unwrap();
+    fs::write(ws.path().join(".gitignore"), "*.ignored\n").unwrap();
+    fs::write(ws.path().join("src/main.py"), "print('hi')\n").unwrap();
+    let base_sha = commit_all(ws.path(), "baseline");
+
+    // Create untracked, non-ignored files (plus one gitignored file and one secret file).
+    fs::create_dir_all(ws.path().join("extra")).unwrap();
+    fs::write(ws.path().join("extra/sneaky.py"), "x = 1\n").unwrap();
+    fs::write(ws.path().join("requirements.txt"), "requests==2.32.0\n").unwrap();
+    fs::write(ws.path().join("skip_me.ignored"), "ignored\n").unwrap();
+    fs::write(ws.path().join(".env"), "API_KEY=should_not_be_in_diff\n").unwrap();
+
+    let mut opts = VerifyOptions::new();
+    opts.base_ref = Some(base_sha);
+    opts.scope_paths = vec!["src".to_string()];
+    opts.run_tests_mode = Some(RunTestsMode::Never);
+    let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+    let scope = report
+        .checks
+        .iter()
+        .find(|c| c.id == CheckId::ScopeCreep)
+        .unwrap();
+    assert!(
+        scope
+            .findings
+            .iter()
+            .any(|f| f.rule == "out_of_scope_edit" && f.file.as_deref() == Some("extra/sneaky.py")),
+        "untracked extra/sneaky.py must appear in scope_creep: {:?}",
+        scope.findings
+    );
+    assert!(
+        !scope
+            .findings
+            .iter()
+            .any(|f| f.file.as_deref() == Some("skip_me.ignored")),
+        "gitignored file must not appear in diff: {:?}",
+        scope.findings
+    );
+    assert!(
+        !scope
+            .findings
+            .iter()
+            .any(|f| f.file.as_deref() == Some(".env")),
+        "protected secret file must not be inlined in untracked diff: {:?}",
+        scope.findings
+    );
+
+    let deps = report
+        .checks
+        .iter()
+        .find(|c| c.id == CheckId::NewDependencies)
+        .unwrap();
+    assert!(
+        deps.findings
+            .iter()
+            .any(|f| f.rule == "new_dependency" && f.message.contains("requests")),
+        "untracked requirements.txt must appear in new_dependencies: {:?}",
+        deps.findings
+    );
+}

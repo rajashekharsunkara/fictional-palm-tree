@@ -187,7 +187,131 @@ pub fn collect_git_diff(workspace_root: &Path, base_ref: Option<&str>) -> Result
 
     let mut parsed = parse_unified_diff(&raw_diff);
     parsed.base_ref = base_ref.map(|s| s.to_string());
+
+    let is_commit_range = base_ref
+        .map(str::trim)
+        .is_some_and(|b| b.contains(".."));
+    if !is_commit_range {
+        append_untracked_files(workspace_root, &mut parsed);
+    }
+
     Ok(parsed)
+}
+
+const MAX_UNTRACKED_FILE_BYTES: u64 = 512 * 1024;
+
+fn append_untracked_files(workspace_root: &Path, parsed: &mut ParsedDiff) {
+    let Ok(out) = run_git(workspace_root, &["ls-files", "--others", "--exclude-standard", "-z"])
+    else {
+        return;
+    };
+    if !out.status.success() || out.stdout.is_empty() {
+        return;
+    }
+
+    let repo_prefix = git_workspace_prefix(workspace_root);
+    let mut seen: std::collections::BTreeSet<String> = parsed
+        .files
+        .iter()
+        .map(|f| f.display_path().replace('\\', "/"))
+        .collect();
+
+    for raw_entry in out.stdout.split(|&b| b == 0) {
+        if raw_entry.is_empty() {
+            continue;
+        }
+        let ws_rel = String::from_utf8_lossy(raw_entry).replace('\\', "/");
+        if ws_rel.starts_with('/') || ws_rel.contains("..") || ws_rel.contains('\0') {
+            continue;
+        }
+        if ws_rel
+            .split('/')
+            .any(|seg| matches!(seg, ".code-companion" | ".git"))
+        {
+            continue;
+        }
+        let repo_rel = if repo_prefix.is_empty() {
+            ws_rel.clone()
+        } else {
+            format!("{repo_prefix}/{ws_rel}")
+        };
+        if !seen.insert(repo_rel.clone()) {
+            continue;
+        }
+
+        let abs = workspace_root.join(&ws_rel);
+        let Ok(meta) = std::fs::symlink_metadata(&abs) else {
+            continue;
+        };
+        if !meta.file_type().is_file() || meta.len() > MAX_UNTRACKED_FILE_BYTES {
+            continue;
+        }
+        // Never inline protected secret file contents into diffs / reports.
+        if let Some(name) = abs.file_name().and_then(|n| n.to_str()) {
+            if cc_core::is_protected_secret_filename(name) {
+                continue;
+            }
+        }
+        let Ok(bytes) = std::fs::read(&abs) else {
+            continue;
+        };
+        let probe_len = bytes.len().min(8192);
+        if bytes[..probe_len].contains(&0) {
+            continue;
+        }
+        let content = String::from_utf8_lossy(&bytes);
+        let lines_vec: Vec<&str> = content.lines().collect();
+        let line_count = lines_vec.len();
+        let diff_lines: Vec<DiffLine> = lines_vec
+            .iter()
+            .enumerate()
+            .map(|(i, line)| DiffLine {
+                kind: DiffLineKind::Added,
+                content: (*line).to_string(),
+                old_lineno: None,
+                new_lineno: Some(i + 1),
+            })
+            .collect();
+
+        let hunks = if line_count == 0 {
+            Vec::new()
+        } else {
+            vec![DiffHunk {
+                old_start: 0,
+                old_count: 0,
+                new_start: 1,
+                new_count: line_count,
+                header: format!("@@ -0,0 +1,{line_count} @@"),
+                lines: diff_lines,
+            }]
+        };
+
+        if !parsed.raw_diff.is_empty() && !parsed.raw_diff.ends_with('\n') {
+            parsed.raw_diff.push('\n');
+        }
+        parsed.raw_diff.push_str(&format!(
+            "diff --git a/{repo_rel} b/{repo_rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{repo_rel}\n"
+        ));
+        if line_count > 0 {
+            parsed
+                .raw_diff
+                .push_str(&format!("@@ -0,0 +1,{line_count} @@\n"));
+            for line in &lines_vec {
+                parsed.raw_diff.push('+');
+                parsed.raw_diff.push_str(line);
+                parsed.raw_diff.push('\n');
+            }
+        }
+
+        parsed.files.push(FileDiff {
+            old_path: None,
+            new_path: Some(repo_rel),
+            change_kind: FileChangeKind::Added,
+            hunks,
+            lines_added: line_count,
+            lines_removed: 0,
+        });
+    }
 }
 
 /// Return the current `HEAD` commit SHA, or [`GIT_EMPTY_TREE_SHA`] if `workspace_root` is an
