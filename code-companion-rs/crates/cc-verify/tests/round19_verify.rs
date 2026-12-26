@@ -631,3 +631,68 @@ mod tests {
         .expect("expected cargo rerun for inline Rust test change");
     assert_eq!(cargo_run.status, RerunStatus::Failed);
 }
+
+#[test]
+fn approved_baseline_failure_stays_failed_with_separate_approval_record() {
+    let ws = tempfile::tempdir().unwrap();
+    init_git(ws.path());
+    fs::create_dir_all(ws.path().join("tests")).unwrap();
+    fs::write(
+        ws.path().join("pyproject.toml"),
+        "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+    )
+    .unwrap();
+    fs::write(ws.path().join("calc.py"), "def add(a, b):\n    return a + b\n").unwrap();
+    fs::write(
+        ws.path().join("tests/test_calc.py"),
+        "from calc import add\n\n\ndef test_add():\n    assert add(2, 2) == 4\n",
+    )
+    .unwrap();
+    let base_sha = commit_all(ws.path(), "baseline");
+
+    fs::write(ws.path().join("calc.py"), "def add(a, b):\n    return 5\n").unwrap();
+    fs::write(
+        ws.path().join("tests/test_calc.py"),
+        "from calc import add\n\n\ndef test_add():\n    assert add(2, 2) == 5\n",
+    )
+    .unwrap();
+
+    let approved_sha =
+        cc_verify::approve_current_test_changes(ws.path(), Some(&base_sha)).unwrap();
+
+    let mut opts = VerifyOptions::new();
+    opts.base_ref = Some(base_sha);
+    opts.run_tests_mode = Some(RunTestsMode::Always);
+    let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+
+    // Overall check passes because the change is human-approved,
+    // while the baseline rerun itself stays truthfully recorded as Failed.
+    assert!(report.passed, "approved test diff should not block overall: {:?}", report.checks);
+    let orig_run = report
+        .reruns
+        .iter()
+        .find(|r| r.tool == "pytest (baseline)")
+        .expect("expected baseline pytest rerun");
+    assert_eq!(orig_run.status, RerunStatus::Failed);
+    assert!(!orig_run.passed);
+    assert!(
+        orig_run.summary.contains("human-approved")
+            && orig_run.summary.contains(&approved_sha[..12]),
+        "summary should record human approval separately: {}",
+        orig_run.summary
+    );
+
+    let fg = report
+        .checks
+        .iter()
+        .find(|c| c.id == CheckId::FakeGreen)
+        .unwrap();
+    assert!(fg
+        .findings
+        .iter()
+        .any(|f| f.rule == "original_tests_approved" && f.severity == Severity::Info));
+
+    let md = format_report(&report, ReportFormat::Markdown);
+    assert!(md.contains("| FAIL |"), "approved failure must still show FAIL in rerun table: {md}");
+    assert!(md.contains("human-approved"));
+}

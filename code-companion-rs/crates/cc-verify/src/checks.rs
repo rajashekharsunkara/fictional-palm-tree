@@ -3186,17 +3186,12 @@ fn check_original_tests_against_new_code(
                         format!("original tests failed (exit {:?})", exit_code)
                     };
                     let summary = with_cargo_failure_totals(tool, &stdout, summary);
-                    let ok = is_approved && tripwire_count == 0;
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
                         exit_code,
-                        passed: ok,
-                        status: if ok {
-                            RerunStatus::Passed
-                        } else {
-                            RerunStatus::Failed
-                        },
+                        passed: false,
+                        status: RerunStatus::Failed,
                         summary: append_tripwire_note(summary, tripwire_count),
                     });
                 }
