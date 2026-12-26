@@ -138,6 +138,15 @@ struct RawFetchConfig {
     accept: &'static str,
 }
 
+fn url_origin(url: &Url) -> Option<(String, String, Option<u16>)> {
+    let host = url.host_str()?.to_ascii_lowercase();
+    Some((
+        url.scheme().to_ascii_lowercase(),
+        host,
+        url.port_or_known_default(),
+    ))
+}
+
 async fn fetch_url_checked_inner(
     client: &Client,
     initial_url: &str,
@@ -147,10 +156,13 @@ async fn fetch_url_checked_inner(
     validator: Option<UrlValidator<'_>>,
 ) -> Result<(String, String, String), String> {
     let mut current_url = initial_url.to_string();
+    let initial_origin = Url::parse(initial_url).ok().and_then(|u| url_origin(&u));
+    let mut same_origin = true;
 
     for hop in 0..=MAX_REDIRECTS {
+        let active_headers: &[(String, String)] = if same_origin { headers } else { &[] };
         let pinned_addrs = if let Some(check) = validator {
-            check(&current_url, headers, cfg.allow_localhost)?
+            check(&current_url, active_headers, cfg.allow_localhost)?
         } else {
             Vec::new()
         };
@@ -184,7 +196,7 @@ async fn fetch_url_checked_inner(
             reqwest::header::ACCEPT_LANGUAGE,
             HeaderValue::from_static("en-US,en;q=0.9"),
         );
-        for (k, v) in headers {
+        for (k, v) in active_headers {
             if let (Ok(hn), Ok(hv)) = (
                 HeaderName::from_bytes(k.as_bytes()),
                 HeaderValue::from_str(v),
@@ -215,6 +227,12 @@ async fn fetch_url_checked_inner(
             let next = base
                 .join(loc)
                 .map_err(|e| format!("Invalid redirect Location '{loc}': {e}"))?;
+            if same_origin {
+                let next_origin = url_origin(&next);
+                if initial_origin.is_none() || next_origin != initial_origin {
+                    same_origin = false;
+                }
+            }
             current_url = next.to_string();
             continue;
         }
@@ -1977,5 +1995,202 @@ mod tests {
 
         let _ = shutdown_tx.send(());
         let _ = server.await;
+    }
+
+    #[tokio::test]
+    async fn redirects_strip_caller_headers_cross_origin_and_preserve_same_origin() {
+        use std::sync::{Arc, Mutex};
+
+        let listener_a = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port_a = listener_a.local_addr().unwrap().port();
+        let listener_b = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port_b = listener_b.local_addr().unwrap().port();
+
+        let seen_a: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen_b: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+        let (tx_a, mut rx_a) = tokio::sync::oneshot::channel::<()>();
+        let (tx_b, mut rx_b) = tokio::sync::oneshot::channel::<()>();
+
+        let seen_a_srv = seen_a.clone();
+        let server_a = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut rx_a => break,
+                    accepted = listener_a.accept() => {
+                        let Ok((mut sock, _)) = accepted else { break };
+                        let log = seen_a_srv.clone();
+                        tokio::spawn(async move {
+                            let mut buf = [0u8; 4096];
+                            let Ok(n) = sock.read(&mut buf).await else { return };
+                            let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+                            let path = raw
+                                .lines()
+                                .next()
+                                .and_then(|l| l.split_whitespace().nth(1))
+                                .unwrap_or("/")
+                                .to_string();
+                            log.lock().unwrap().push((path.clone(), raw));
+                            let resp = match path.as_str() {
+                                "/to-b" => format!(
+                                    "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port_b}/dest\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                ),
+                                "/bounce" => format!(
+                                    "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port_b}/back-to-a\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                ),
+                                "/same" => format!(
+                                    "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port_a}/step2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                ),
+                                "/step2" => {
+                                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 14\r\nConnection: close\r\n\r\nSAME_ORIGIN_OK".to_string()
+                                }
+                                "/final" => {
+                                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nConnection: close\r\n\r\nFINAL_OK".to_string()
+                                }
+                                _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+                            };
+                            let _ = sock.write_all(resp.as_bytes()).await;
+                            let _ = sock.shutdown().await;
+                        });
+                    }
+                }
+            }
+        });
+
+        let seen_b_srv = seen_b.clone();
+        let server_b = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut rx_b => break,
+                    accepted = listener_b.accept() => {
+                        let Ok((mut sock, _)) = accepted else { break };
+                        let log = seen_b_srv.clone();
+                        tokio::spawn(async move {
+                            let mut buf = [0u8; 4096];
+                            let Ok(n) = sock.read(&mut buf).await else { return };
+                            let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+                            let path = raw
+                                .lines()
+                                .next()
+                                .and_then(|l| l.split_whitespace().nth(1))
+                                .unwrap_or("/")
+                                .to_string();
+                            log.lock().unwrap().push((path.clone(), raw));
+                            let resp = match path.as_str() {
+                                "/dest" => {
+                                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 15\r\nConnection: close\r\n\r\nCROSS_ORIGIN_OK".to_string()
+                                }
+                                "/back-to-a" => format!(
+                                    "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port_a}/final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                ),
+                                _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+                            };
+                            let _ = sock.write_all(resp.as_bytes()).await;
+                            let _ = sock.shutdown().await;
+                        });
+                    }
+                }
+            }
+        });
+
+        let client = build_client(5).unwrap();
+        let headers = vec![("X-Custom-Trace".to_string(), "secret-hop-0".to_string())];
+        type ValidatorLog = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
+        let validator_log: ValidatorLog = Arc::new(Mutex::new(Vec::new()));
+        let vlog = validator_log.clone();
+        let validator =
+            move |u: &str, h: &[(String, String)], _allow_local: bool| -> Result<Vec<SocketAddr>, String> {
+                vlog.lock().unwrap().push((u.to_string(), h.to_vec()));
+                Ok(Vec::new())
+            };
+
+        // 1. Cross-origin redirect: A receives header, B does not.
+        let (_, _, body_cross) = fetch_url_checked(
+            &client,
+            &format!("http://127.0.0.1:{port_a}/to-b"),
+            &headers,
+            DEFAULT_USER_AGENT,
+            5,
+            true,
+            Some(&validator),
+        )
+        .await
+        .unwrap();
+        assert_eq!(body_cross, "CROSS_ORIGIN_OK");
+
+        // 2. Sticky stripping on A -> B -> A bounce.
+        let (_, _, body_bounce) = fetch_url_checked(
+            &client,
+            &format!("http://127.0.0.1:{port_a}/bounce"),
+            &headers,
+            DEFAULT_USER_AGENT,
+            5,
+            true,
+            Some(&validator),
+        )
+        .await
+        .unwrap();
+        assert_eq!(body_bounce, "FINAL_OK");
+
+        // 3. Same-origin redirect: both hops receive header.
+        let (_, _, body_same) = fetch_url_checked(
+            &client,
+            &format!("http://127.0.0.1:{port_a}/same"),
+            &headers,
+            DEFAULT_USER_AGENT,
+            5,
+            true,
+            Some(&validator),
+        )
+        .await
+        .unwrap();
+        assert_eq!(body_same, "SAME_ORIGIN_OK");
+
+        let _ = tx_a.send(());
+        let _ = tx_b.send(());
+        let _ = server_a.await;
+        let _ = server_b.await;
+
+        let reqs_a = seen_a.lock().unwrap();
+        let reqs_b = seen_b.lock().unwrap();
+        let has_trace = |raw: &str| raw.to_ascii_lowercase().contains("x-custom-trace: secret-hop-0");
+        let raw_a = |p: &str| reqs_a.iter().find(|(path, _)| path == p).unwrap().1.as_str();
+        let raw_b = |p: &str| reqs_b.iter().find(|(path, _)| path == p).unwrap().1.as_str();
+
+        assert!(has_trace(raw_a("/to-b")), "hop 0 on server A should include header");
+        assert!(
+            !raw_b("/dest").to_ascii_lowercase().contains("x-custom-trace"),
+            "cross-origin hop on server B must strip X-Custom-Trace: {}",
+            raw_b("/dest")
+        );
+        assert!(has_trace(raw_a("/bounce")));
+        assert!(!raw_b("/back-to-a").to_ascii_lowercase().contains("x-custom-trace"));
+        assert!(
+            !raw_a("/final").to_ascii_lowercase().contains("x-custom-trace"),
+            "returning to origin A after a cross-origin hop must keep headers stripped: {}",
+            raw_a("/final")
+        );
+        assert!(has_trace(raw_a("/same")));
+        assert!(
+            has_trace(raw_a("/step2")),
+            "same-origin redirect must preserve X-Custom-Trace: {}",
+            raw_a("/step2")
+        );
+
+        let vcalls = validator_log.lock().unwrap();
+        let vhdrs = |suffix: &str| {
+            vcalls
+                .iter()
+                .find(|(u, _)| u.ends_with(suffix))
+                .unwrap()
+                .1
+                .as_slice()
+        };
+        assert_eq!(vhdrs("/to-b"), headers.as_slice());
+        assert!(vhdrs("/dest").is_empty());
+        assert_eq!(vhdrs("/bounce"), headers.as_slice());
+        assert!(vhdrs("/back-to-a").is_empty());
+        assert!(vhdrs("/final").is_empty());
+        assert_eq!(vhdrs("/same"), headers.as_slice());
+        assert_eq!(vhdrs("/step2"), headers.as_slice());
     }
 }

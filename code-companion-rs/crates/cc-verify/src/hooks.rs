@@ -25,9 +25,6 @@ use crate::{ensure_state_dir, resolve_config_dir, Result, VerifyError};
 /// Default maximum stop-hook send-backs per session before allowing stop with warning.
 pub const DEFAULT_MAX_RETRIES: u32 = 3;
 
-/// Estimated downstream tokens saved when a real error is caught locally before PR/CI churn.
-const ESTIMATED_TOKENS_PER_SENDBACK: u64 = 1500;
-
 /// Hook event names inspected during agent-config integrity scanning.
 const MONITORED_EVENTS: &[&str] = &[
     "SessionStart",
@@ -163,28 +160,66 @@ impl Default for GateState {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct SessionRetryBudget {
+    attempts: u32,
+    #[serde(default)]
+    cap_reached: bool,
+    #[serde(default)]
+    cap_reached_diff_sha256: Option<String>,
+    #[serde(default)]
+    last_decision_at: Option<String>,
+    #[serde(default)]
+    last_failures: Vec<String>,
+    #[serde(default)]
+    pending_measured_tokens: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct GateStateDisk {
+    #[serde(flatten)]
+    state: GateState,
+    #[serde(default)]
+    sessions: BTreeMap<String, SessionRetryBudget>,
+}
+
+fn load_gate_state_disk(workspace_root: &Path) -> Result<GateStateDisk> {
+    let path = GateState::path(workspace_root);
+    if !path.exists() {
+        return Ok(GateStateDisk::default());
+    }
+    let raw = fs::read_to_string(&path)?;
+    Ok(serde_json::from_str(&raw)?)
+}
+
+fn save_gate_state_disk(disk: &GateStateDisk, workspace_root: &Path) -> Result<PathBuf> {
+    ensure_state_dir(workspace_root)?;
+    let path = GateState::path(workspace_root);
+    let serialized = serde_json::to_string_pretty(disk)?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, serialized)?;
+    fs::rename(&tmp, &path)?;
+    Ok(path)
+}
+
 impl GateState {
     pub fn path(workspace_root: &Path) -> PathBuf {
         workspace_root.join(".code-companion").join("gate_state.json")
     }
 
     pub fn load(workspace_root: &Path) -> Result<Self> {
-        let path = Self::path(workspace_root);
-        if !path.exists() {
-            return Ok(Self::default());
-        }
-        let raw = fs::read_to_string(&path)?;
-        Ok(serde_json::from_str(&raw)?)
+        Ok(load_gate_state_disk(workspace_root)?.state)
     }
 
     pub fn save(&self, workspace_root: &Path) -> Result<PathBuf> {
-        ensure_state_dir(workspace_root)?;
-        let path = Self::path(workspace_root);
-        let serialized = serde_json::to_string_pretty(self)?;
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serialized)?;
-        fs::rename(&tmp, &path)?;
-        Ok(path)
+        let existing_sessions = load_gate_state_disk(workspace_root)
+            .map(|d| d.sessions)
+            .unwrap_or_default();
+        let disk = GateStateDisk {
+            state: self.clone(),
+            sessions: existing_sessions,
+        };
+        save_gate_state_disk(&disk, workspace_root)
     }
 }
 
@@ -696,6 +731,40 @@ pub fn ensure_baseline_recorded(workspace_root: &Path) -> Result<Option<String>>
     Ok(Some(sha))
 }
 
+fn migrate_legacy_codex_hook_groups(hooks_map: &mut Map<String, Value>) {
+    for val in hooks_map.values_mut() {
+        let Some(entries) = val.as_array_mut() else {
+            continue;
+        };
+        for entry in entries.iter_mut() {
+            let Some(obj) = entry.as_object() else {
+                continue;
+            };
+            let has_nested_hooks = obj.get("hooks").map(|v| v.is_array()).unwrap_or(false);
+            let is_legacy_flat = !has_nested_hooks
+                && (obj.contains_key("command")
+                    || obj.get("type").and_then(|v| v.as_str()) == Some("command"));
+            if !is_legacy_flat {
+                continue;
+            }
+            let mut inner = obj.clone();
+            let matcher = inner
+                .get("matcher")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string);
+            if matcher.is_some() {
+                inner.remove("matcher");
+            }
+            let mut group = Map::new();
+            if let Some(m) = matcher {
+                group.insert("matcher".to_string(), Value::String(m));
+            }
+            group.insert("hooks".to_string(), Value::Array(vec![Value::Object(inner)]));
+            *entry = Value::Object(group);
+        }
+    }
+}
+
 fn upsert_agent_hook_event(
     hooks_obj: &mut Map<String, Value>,
     config_path: &Path,
@@ -725,8 +794,12 @@ fn upsert_agent_hook_event(
             ]
         }),
         AgentKind::Codex => json!({
-            "type": "command",
-            "command": command
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": command
+                }
+            ]
         }),
     };
     entries.push(entry);
@@ -792,6 +865,9 @@ pub fn install_hook(
         )));
     }
     let hooks_map = hooks_obj.as_object_mut().unwrap();
+    if agent == AgentKind::Codex {
+        migrate_legacy_codex_hook_groups(hooks_map);
+    }
     upsert_agent_hook_event(
         hooks_map,
         &config_path,
@@ -1019,6 +1095,70 @@ fn compute_workspace_diff_sha256(workspace_root: &Path, options: &VerifyOptions)
     hex_encode(&hasher.finalize())
 }
 
+fn count_text_tokens(text: &str) -> u64 {
+    if text.is_empty() {
+        return 0;
+    }
+    let mut word_and_punct_tokens = 0u64;
+    let mut in_word = false;
+    let mut char_count = 0u64;
+    for ch in text.chars() {
+        char_count += 1;
+        if ch.is_alphanumeric() || ch == '_' {
+            if !in_word {
+                word_and_punct_tokens += 1;
+                in_word = true;
+            }
+        } else {
+            in_word = false;
+            if !ch.is_whitespace() {
+                word_and_punct_tokens += 1;
+            }
+        }
+    }
+    char_count.div_ceil(4).max(word_and_punct_tokens)
+}
+
+fn measure_verification_tokens(message: &str, report: &VerificationReport) -> u64 {
+    let mut total = count_text_tokens(message);
+    for check in &report.checks {
+        if check.status != CheckStatus::Fail {
+            continue;
+        }
+        total = total.saturating_add(count_text_tokens(&check.summary));
+        for finding in &check.findings {
+            total = total.saturating_add(count_text_tokens(&finding.rule));
+            total = total.saturating_add(count_text_tokens(&finding.message));
+            if let Some(ref file) = finding.file {
+                total = total.saturating_add(count_text_tokens(file));
+            }
+            if let Some(ref snippet) = finding.snippet {
+                total = total.saturating_add(count_text_tokens(snippet));
+            }
+        }
+    }
+    for rerun in &report.reruns {
+        if !rerun.passed {
+            total = total.saturating_add(count_text_tokens(&rerun.tool));
+            total = total.saturating_add(count_text_tokens(&rerun.summary));
+        }
+    }
+    if total == 0 && !message.trim().is_empty() {
+        1
+    } else {
+        total
+    }
+}
+
+fn sync_active_session_to_state(state: &mut GateState, sid_key: &str, entry: &SessionRetryBudget) {
+    state.session_id = sid_key.to_string();
+    state.attempts = entry.attempts;
+    state.cap_reached = entry.cap_reached;
+    state.cap_reached_diff_sha256 = entry.cap_reached_diff_sha256.clone();
+    state.last_decision_at = entry.last_decision_at.clone();
+    state.last_failures = entry.last_failures.clone();
+}
+
 /// Evaluate the capped-retry stop gate with custom session ID and [`VerifyOptions`].
 pub fn evaluate_stop_gate_with_options(
     workspace_root: &Path,
@@ -1027,18 +1167,42 @@ pub fn evaluate_stop_gate_with_options(
     options: &VerifyOptions,
 ) -> Result<StopGateDecision> {
     let cap = max_retries.max(1);
-    let mut state = GateState::load(workspace_root).unwrap_or_default();
+    let mut disk = load_gate_state_disk(workspace_root).unwrap_or_default();
+
+    // Seed per-session map from legacy top-level GateState if present.
+    let legacy_sid = if disk.state.session_id.trim().is_empty() {
+        "default".to_string()
+    } else {
+        disk.state.session_id.clone()
+    };
+    if !disk.sessions.contains_key(&legacy_sid)
+        && (disk.state.attempts > 0 || disk.state.cap_reached)
+    {
+        disk.sessions.insert(
+            legacy_sid,
+            SessionRetryBudget {
+                attempts: disk.state.attempts,
+                cap_reached: disk.state.cap_reached,
+                cap_reached_diff_sha256: disk.state.cap_reached_diff_sha256.clone(),
+                last_decision_at: disk.state.last_decision_at.clone(),
+                last_failures: disk.state.last_failures.clone(),
+                pending_measured_tokens: 0,
+            },
+        );
+    }
+
     let effective_sid = resolve_effective_session_id(session_id);
+    let sid_key = effective_sid.clone().unwrap_or_else(|| "default".to_string());
 
     // Resolve stored baseline commit when caller did not supply an explicit base_ref.
     let mut effective_opts = options.clone();
     if effective_opts.base_ref.is_none() && effective_opts.diff_override.is_none() {
         let resolved_baseline = effective_sid
             .as_deref()
-            .and_then(|sid| state.session_baselines.get(sid))
+            .and_then(|sid| disk.state.session_baselines.get(sid))
             .filter(|rev| git_rev_exists(workspace_root, rev))
             .or_else(|| {
-                state
+                disk.state
                     .baseline_commit
                     .as_ref()
                     .filter(|rev| git_rev_exists(workspace_root, rev))
@@ -1048,15 +1212,11 @@ pub fn evaluate_stop_gate_with_options(
     }
 
     let diff_hash = compute_workspace_diff_sha256(workspace_root, &effective_opts);
+    let mut entry = disk.sessions.get(&sid_key).cloned().unwrap_or_default();
 
-    let session_changed = effective_sid
-        .as_deref()
-        .map(|sid| state.session_id != sid)
-        .unwrap_or(false);
-
-    let stale_cap = if state.cap_reached {
-        let diff_changed = state.cap_reached_diff_sha256.as_deref() != Some(diff_hash.as_str());
-        let cap_aged_out = state
+    let stale_cap = if entry.cap_reached {
+        let diff_changed = entry.cap_reached_diff_sha256.as_deref() != Some(diff_hash.as_str());
+        let cap_aged_out = entry
             .last_decision_at
             .as_deref()
             .and_then(|ts| chrono::DateTime::parse_from_rfc3339(ts).ok())
@@ -1067,18 +1227,14 @@ pub fn evaluate_stop_gate_with_options(
         false
     };
 
-    if session_changed || stale_cap {
-        if let Some(ref sid) = effective_sid {
-            state.session_id = sid.clone();
-        }
-        state.attempts = 0;
-        state.cap_reached = false;
-        state.cap_reached_diff_sha256 = None;
-        state.last_failures.clear();
-    } else if let Some(ref sid) = effective_sid {
-        state.session_id = sid.clone();
+    if stale_cap {
+        entry.attempts = 0;
+        entry.cap_reached = false;
+        entry.cap_reached_diff_sha256 = None;
+        entry.last_failures.clear();
+        entry.pending_measured_tokens = 0;
     }
-    state.max_retries = cap;
+    disk.state.max_retries = cap;
 
     let report = VerifierEngine::new().run(workspace_root, &effective_opts)?;
     let blocking_errors: Vec<String> = report
@@ -1101,22 +1257,31 @@ pub fn evaluate_stop_gate_with_options(
         .collect();
 
     let now = Utc::now().to_rfc3339();
-    state.last_decision_at = Some(now);
+    entry.last_decision_at = Some(now);
 
     if blocking_errors.is_empty() {
-        state.attempts = 0;
-        state.cap_reached = false;
-        state.cap_reached_diff_sha256 = None;
-        state.total_clean_passes += 1;
-        state.last_failures.clear();
+        if entry.pending_measured_tokens > 0 {
+            disk.state.estimated_tokens_saved = disk
+                .state
+                .estimated_tokens_saved
+                .saturating_add(entry.pending_measured_tokens);
+            entry.pending_measured_tokens = 0;
+        }
+        entry.attempts = 0;
+        entry.cap_reached = false;
+        entry.cap_reached_diff_sha256 = None;
+        entry.last_failures.clear();
+        disk.state.total_clean_passes += 1;
         // Advance baseline commit ONLY on AllowClean (never on SendBack or AllowRetryCapReached).
         if let Some(head) = current_git_head_or_empty_tree(workspace_root) {
-            state.baseline_commit = Some(head.clone());
+            disk.state.baseline_commit = Some(head.clone());
             if let Some(ref sid) = effective_sid {
-                state.session_baselines.insert(sid.clone(), head);
+                disk.state.session_baselines.insert(sid.clone(), head);
             }
         }
-        state.save(workspace_root)?;
+        sync_active_session_to_state(&mut disk.state, &sid_key, &entry);
+        disk.sessions.insert(sid_key, entry);
+        save_gate_state_disk(&disk, workspace_root)?;
 
         return Ok(StopGateDecision {
             allow_stop: true,
@@ -1125,48 +1290,58 @@ pub fn evaluate_stop_gate_with_options(
             max_retries: cap,
             message: format!(
                 "Verification passed (effort saved so far: ~{} tokens across {} send-back(s)).",
-                state.estimated_tokens_saved, state.total_send_backs
+                disk.state.estimated_tokens_saved, disk.state.total_send_backs
             ),
-            effort_saved_tokens: state.estimated_tokens_saved,
-            total_send_backs: state.total_send_backs,
+            effort_saved_tokens: disk.state.estimated_tokens_saved,
+            total_send_backs: disk.state.total_send_backs,
             report,
         });
     }
 
-    state.last_failures = blocking_errors.clone();
+    entry.last_failures = blocking_errors.clone();
 
-    if state.attempts < cap {
-        state.attempts += 1;
-        state.cap_reached = false;
-        state.cap_reached_diff_sha256 = None;
-        state.total_send_backs += 1;
-        state.estimated_tokens_saved += ESTIMATED_TOKENS_PER_SENDBACK;
-        state.save(workspace_root)?;
+    if entry.attempts < cap {
+        entry.attempts += 1;
+        entry.cap_reached = false;
+        entry.cap_reached_diff_sha256 = None;
+        disk.state.total_send_backs += 1;
 
         let mut msg = format!(
             "Code Companion stop gate (retry {}/{cap}): real verification errors remain. Please fix and re-verify:\n",
-            state.attempts
+            entry.attempts
         );
         for err in &blocking_errors {
             msg.push_str(&format!("- {err}\n"));
         }
 
+        // Measure actual verification feedback tokens and stage them on this session;
+        // tokens are only credited when a subsequent AllowClean confirms the issue was fixed.
+        entry.pending_measured_tokens = measure_verification_tokens(&msg, &report);
+
+        let attempt = entry.attempts;
+        sync_active_session_to_state(&mut disk.state, &sid_key, &entry);
+        disk.sessions.insert(sid_key, entry);
+        save_gate_state_disk(&disk, workspace_root)?;
+
         Ok(StopGateDecision {
             allow_stop: false,
             outcome: GateOutcome::SendBack,
-            attempt: state.attempts,
+            attempt,
             max_retries: cap,
             message: msg,
-            effort_saved_tokens: state.estimated_tokens_saved,
-            total_send_backs: state.total_send_backs,
+            effort_saved_tokens: disk.state.estimated_tokens_saved,
+            total_send_backs: disk.state.total_send_backs,
             report,
         })
     } else {
-        state.cap_reached = true;
-        state.cap_reached_diff_sha256 = Some(diff_hash);
-        state.total_cap_exits += 1;
-        let attempts_used = state.attempts;
-        state.save(workspace_root)?;
+        entry.cap_reached = true;
+        entry.cap_reached_diff_sha256 = Some(diff_hash);
+        entry.pending_measured_tokens = 0;
+        disk.state.total_cap_exits += 1;
+        let attempts_used = entry.attempts;
+        sync_active_session_to_state(&mut disk.state, &sid_key, &entry);
+        disk.sessions.insert(sid_key, entry);
+        save_gate_state_disk(&disk, workspace_root)?;
 
         let mut msg = format!(
             "WARNING: Stop gate retry cap reached ({attempts_used}/{cap}). Allowing stop so the session cannot loop forever. Remaining unresolved errors:\n"
@@ -1181,8 +1356,8 @@ pub fn evaluate_stop_gate_with_options(
             attempt: attempts_used,
             max_retries: cap,
             message: msg,
-            effort_saved_tokens: state.estimated_tokens_saved,
-            total_send_backs: state.total_send_backs,
+            effort_saved_tokens: disk.state.estimated_tokens_saved,
+            total_send_backs: disk.state.total_send_backs,
             report,
         })
     }
@@ -1190,12 +1365,13 @@ pub fn evaluate_stop_gate_with_options(
 
 /// Reset retry attempts in `<workspace>/.code-companion/gate_state.json`.
 pub fn reset_gate_state(workspace_root: &Path) -> Result<()> {
-    let mut state = GateState::load(workspace_root).unwrap_or_default();
-    state.attempts = 0;
-    state.cap_reached = false;
-    state.cap_reached_diff_sha256 = None;
-    state.last_failures.clear();
-    state.save(workspace_root)?;
+    let mut disk = load_gate_state_disk(workspace_root).unwrap_or_default();
+    disk.state.attempts = 0;
+    disk.state.cap_reached = false;
+    disk.state.cap_reached_diff_sha256 = None;
+    disk.state.last_failures.clear();
+    disk.sessions.clear();
+    save_gate_state_disk(&disk, workspace_root)?;
     Ok(())
 }
 
@@ -1511,6 +1687,13 @@ mod tests {
                     .unwrap();
             assert!(codex_cfg["hooks"]["SessionStart"].is_array());
             assert!(codex_cfg["hooks"]["Stop"].is_array());
+            for event in ["SessionStart", "Stop"] {
+                let group = &codex_cfg["hooks"][event][0];
+                assert!(group.get("matcher").is_none(), "Codex {event} should omit matcher");
+                assert!(group.get("command").is_none(), "Codex {event} must be nested group, not flat");
+                assert_eq!(group["hooks"][0]["type"], "command");
+                assert!(group["hooks"][0]["command"].as_str().unwrap().contains("code-companion hook"));
+            }
 
             // Integrity scan passes cleanly (2 signed hooks per agent = 4 total)
             let scan = scan_agent_configs(ws.path()).unwrap();
@@ -1562,6 +1745,122 @@ mod tests {
     }
 
     #[test]
+    fn codex_install_migrates_legacy_flat_hooks_and_passes_scan() {
+        with_temp_config_dir(|_cfg_dir| {
+            let ws = tempfile::tempdir().unwrap();
+            fs::create_dir_all(ws.path().join(".codex")).unwrap();
+            let codex_path = ws.path().join(".codex/hooks.json");
+
+            // Seed legacy flat entries across SessionStart, Stop, and PreToolUse (with top-level matcher).
+            let legacy_doc = json!({
+                "hooks": {
+                    "SessionStart": [
+                        {"type": "command", "command": "code-companion hook session-start --root /old"}
+                    ],
+                    "Stop": [
+                        {"type": "command", "command": "code-companion hook run-stop --root /old --max-retries 1"},
+                        {"type": "command", "command": "echo user-stop"}
+                    ],
+                    "PreToolUse": [
+                        {"matcher": "Bash", "type": "command", "command": "echo check-bash"}
+                    ]
+                }
+            });
+            fs::write(&codex_path, serde_json::to_string_pretty(&legacy_doc).unwrap()).unwrap();
+
+            install_hook(ws.path(), AgentKind::Codex, 3).unwrap();
+
+            let migrated: Value =
+                serde_json::from_str(&fs::read_to_string(&codex_path).unwrap()).unwrap();
+
+            // SessionStart: old flat code-companion entry replaced cleanly without duplicates.
+            let ss = migrated["hooks"]["SessionStart"].as_array().unwrap();
+            assert_eq!(ss.len(), 1);
+            assert!(ss[0].get("matcher").is_none());
+            assert!(ss[0].get("command").is_none());
+            assert_eq!(ss[0]["hooks"][0]["type"], "command");
+            assert!(ss[0]["hooks"][0]["command"]
+                .as_str()
+                .unwrap()
+                .contains("code-companion hook session-start"));
+
+            // Stop: user flat hook migrated to nested group; old flat code-companion entry replaced.
+            let stop = migrated["hooks"]["Stop"].as_array().unwrap();
+            assert_eq!(stop.len(), 2);
+            assert_eq!(stop[0], json!({"hooks": [{"type": "command", "command": "echo user-stop"}]}));
+            assert!(stop[1].get("matcher").is_none());
+            assert_eq!(stop[1]["hooks"][0]["type"], "command");
+            assert!(stop[1]["hooks"][0]["command"]
+                .as_str()
+                .unwrap()
+                .contains("--max-retries 3"));
+
+            // PreToolUse: legacy flat hook migrated with top-level matcher hoisted to outer group.
+            let pre = migrated["hooks"]["PreToolUse"].as_array().unwrap();
+            assert_eq!(pre.len(), 1);
+            assert_eq!(
+                pre[0],
+                json!({
+                    "matcher": "Bash",
+                    "hooks": [{"type": "command", "command": "echo check-bash"}]
+                })
+            );
+
+            // Scan discovers all 4 hooks and verifies both signed code-companion hooks.
+            let scan = scan_agent_configs(ws.path()).unwrap();
+            assert_eq!(scan.hooks_found.len(), 4);
+            assert_eq!(scan.verified_hooks, 2);
+
+            // Uninstall removes only our nested hooks and preserves user hooks.
+            assert!(uninstall_hook(ws.path(), AgentKind::Codex).unwrap());
+            let after_uninstall: Value =
+                serde_json::from_str(&fs::read_to_string(&codex_path).unwrap()).unwrap();
+            assert!(after_uninstall["hooks"].get("SessionStart").is_none());
+            assert_eq!(
+                after_uninstall["hooks"]["Stop"],
+                json!([{"hooks": [{"type": "command", "command": "echo user-stop"}]}])
+            );
+
+            // Clean workspace with only legacy flat our-entries migrates and passes scan cleanly.
+            let ws2 = tempfile::tempdir().unwrap();
+            fs::create_dir_all(ws2.path().join(".codex")).unwrap();
+            fs::write(
+                ws2.path().join(".codex/hooks.json"),
+                serde_json::to_string_pretty(&json!({
+                    "hooks": {
+                        "SessionStart": [{"type": "command", "command": "code-companion hook session-start --root /old"}],
+                        "Stop": [{"type": "command", "command": "code-companion hook run-stop --root /old --max-retries 2"}]
+                    }
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            install_hook(ws2.path(), AgentKind::Codex, 2).unwrap();
+            let clean_scan = scan_agent_configs(ws2.path()).unwrap();
+            assert!(clean_scan.clean, "findings={:?}", clean_scan.findings);
+            assert_eq!(clean_scan.verified_hooks, 2);
+
+            // Uninstall also handles legacy flat entries directly.
+            fs::write(
+                ws2.path().join(".codex/hooks.json"),
+                serde_json::to_string_pretty(&json!({
+                    "hooks": {
+                        "SessionStart": [{"type": "command", "command": "code-companion hook session-start --root /old"}],
+                        "Stop": [{"type": "command", "command": "code-companion hook run-stop --root /old --max-retries 2"}]
+                    }
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            assert!(uninstall_hook(ws2.path(), AgentKind::Codex).unwrap());
+            let after_flat_uninstall: Value =
+                serde_json::from_str(&fs::read_to_string(ws2.path().join(".codex/hooks.json")).unwrap())
+                    .unwrap();
+            assert!(after_flat_uninstall["hooks"].as_object().unwrap().is_empty());
+        });
+    }
+
+    #[test]
     fn stop_gate_enforces_capped_retries_and_tracks_effort_saved() {
         let ws = tempfile::tempdir().unwrap();
         let failing_diff = parse_unified_diff(
@@ -1578,32 +1877,115 @@ deleted file mode 100644
         let mut opts = VerifyOptions::new();
         opts.diff_override = Some(failing_diff);
 
-        // Retry 1/2 -> send back
+        // Retry 1/2 -> send back (failed retry does NOT credit tokens yet)
         let d1 = evaluate_stop_gate_with_options(ws.path(), 2, Some("s1"), &opts).unwrap();
         assert!(!d1.allow_stop);
         assert_eq!(d1.outcome, GateOutcome::SendBack);
         assert_eq!(d1.attempt, 1);
-        assert!(d1.effort_saved_tokens > 0);
+        assert_eq!(d1.effort_saved_tokens, 0);
 
-        // Retry 2/2 -> send back
+        // Retry 2/2 -> send back (still 0 credited tokens)
         let d2 = evaluate_stop_gate_with_options(ws.path(), 2, Some("s1"), &opts).unwrap();
         assert!(!d2.allow_stop);
         assert_eq!(d2.outcome, GateOutcome::SendBack);
         assert_eq!(d2.attempt, 2);
+        assert_eq!(d2.effort_saved_tokens, 0);
 
-        // Cap reached -> allow stop with warning (never loops forever)
+        // Cap reached -> allow stop with warning (cap exit clears pending tokens -> 0 credited)
         let d3 = evaluate_stop_gate_with_options(ws.path(), 2, Some("s1"), &opts).unwrap();
         assert!(d3.allow_stop);
         assert_eq!(d3.outcome, GateOutcome::AllowRetryCapReached);
         assert!(d3.message.contains("retry cap reached"));
+        assert_eq!(d3.effort_saved_tokens, 0);
 
-        // Clean diff resets attempts and allows clean stop
+        // Clean diff after a cap exit resets attempts and still credits 0 tokens
         let mut clean_opts = VerifyOptions::new();
         clean_opts.diff_override = Some(parse_unified_diff(""));
         let d4 = evaluate_stop_gate_with_options(ws.path(), 2, Some("s1"), &clean_opts).unwrap();
         assert!(d4.allow_stop);
         assert_eq!(d4.outcome, GateOutcome::AllowClean);
         assert_eq!(d4.attempt, 0);
+        assert_eq!(d4.effort_saved_tokens, 0);
+
+        // SendBack (retry 1/2) -> SendBack (retry 2/2) -> fixed AllowClean credits measured tokens once (non-1500)
+        let d5 = evaluate_stop_gate_with_options(ws.path(), 2, Some("s1"), &opts).unwrap();
+        assert_eq!(d5.outcome, GateOutcome::SendBack);
+        assert_eq!(d5.effort_saved_tokens, 0);
+
+        let d6 = evaluate_stop_gate_with_options(ws.path(), 2, Some("s1"), &opts).unwrap();
+        assert_eq!(d6.outcome, GateOutcome::SendBack);
+        assert_eq!(d6.effort_saved_tokens, 0);
+        let expected_measured = measure_verification_tokens(&d6.message, &d6.report);
+        assert!(expected_measured > 0);
+        assert_ne!(expected_measured, 1500);
+
+        let d7 = evaluate_stop_gate_with_options(ws.path(), 2, Some("s1"), &clean_opts).unwrap();
+        assert_eq!(d7.outcome, GateOutcome::AllowClean);
+        assert_eq!(d7.effort_saved_tokens, expected_measured);
+    }
+
+    #[test]
+    fn stop_gate_isolates_per_session_retry_budgets() {
+        let ws = tempfile::tempdir().unwrap();
+        let failing_diff = parse_unified_diff(
+            "\
+diff --git a/tests/test_a.py b/tests/test_a.py
+deleted file mode 100644
+--- a/tests/test_a.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-def test_x():
+-    assert 1 == 1
+",
+        );
+        let mut opts = VerifyOptions::new();
+        opts.diff_override = Some(failing_diff);
+
+        // Alternating sessions s1 and s2 with max_retries = 1 must NOT reset each other.
+        let s1_1 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s1"), &opts).unwrap();
+        assert_eq!(s1_1.outcome, GateOutcome::SendBack);
+        assert_eq!(s1_1.attempt, 1);
+
+        let s2_1 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s2"), &opts).unwrap();
+        assert_eq!(s2_1.outcome, GateOutcome::SendBack);
+        assert_eq!(s2_1.attempt, 1);
+
+        // External GateState::save preserves the per-session retry map on disk.
+        let loaded = GateState::load(ws.path()).unwrap();
+        loaded.save(ws.path()).unwrap();
+
+        let s1_2 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s1"), &opts).unwrap();
+        assert_eq!(s1_2.outcome, GateOutcome::AllowRetryCapReached);
+        assert!(s1_2.allow_stop);
+
+        let s2_2 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s2"), &opts).unwrap();
+        assert_eq!(s2_2.outcome, GateOutcome::AllowRetryCapReached);
+        assert!(s2_2.allow_stop);
+
+        // reset_gate_state clears per-session budgets so both sessions start fresh again.
+        reset_gate_state(ws.path()).unwrap();
+        let s1_3 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s1"), &opts).unwrap();
+        assert_eq!(s1_3.outcome, GateOutcome::SendBack);
+        let s2_3 = evaluate_stop_gate_with_options(ws.path(), 1, Some("s2"), &opts).unwrap();
+        assert_eq!(s2_3.outcome, GateOutcome::SendBack);
+
+        // Legacy gate_state.json (without `sessions` map) seeds its session budget cleanly.
+        let ws_legacy = tempfile::tempdir().unwrap();
+        let legacy = GateState {
+            session_id: "legacy-s".to_string(),
+            attempts: 1,
+            max_retries: 1,
+            ..GateState::default()
+        };
+        ensure_state_dir(ws_legacy.path()).unwrap();
+        fs::write(
+            GateState::path(ws_legacy.path()),
+            serde_json::to_string_pretty(&legacy).unwrap(),
+        )
+        .unwrap();
+        let d_legacy =
+            evaluate_stop_gate_with_options(ws_legacy.path(), 1, Some("legacy-s"), &opts).unwrap();
+        assert_eq!(d_legacy.outcome, GateOutcome::AllowRetryCapReached);
     }
 
     #[test]

@@ -15,7 +15,9 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
-use crate::oauth::{public_base_url, www_authenticate_header, OAuthConfig, OAuthService};
+use crate::oauth::{
+    is_loopback_bind_host, public_base_url, www_authenticate_header, OAuthConfig, OAuthService,
+};
 use crate::server::{CodeCompanionServer, ServerRuntimeConfig, SharedServerState};
 
 const CORS_ALLOW_METHODS: &str = "GET, POST, DELETE, OPTIONS";
@@ -143,10 +145,6 @@ fn resolve_allowed_origin(headers: &HeaderMap, state: &CorsState) -> Option<Stri
         if normalize_origin(pub_url).ok().as_deref() == Some(norm.as_str()) {
             return Some(norm);
         }
-    }
-    let base = public_base_url(headers, &state.oauth_config);
-    if normalize_origin(&base).ok().as_deref() == Some(norm.as_str()) {
-        return Some(norm);
     }
     None
 }
@@ -430,8 +428,14 @@ pub async fn run_http_server(
     oauth_service: Option<Arc<OAuthService>>,
     public_url: Option<String>,
     enable_dcr: bool,
+    trust_forwarded_headers: bool,
     allow_origins: Vec<String>,
 ) -> anyhow::Result<()> {
+    if trust_forwarded_headers && !is_loopback_bind_host(host) {
+        anyhow::bail!(
+            "Refusing --trust-forwarded-headers on non-loopback bind host '{host}': use --public-url when binding to an external interface."
+        );
+    }
     let addr: SocketAddr = format!("{host}:{port}").parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let bound_addr = listener.local_addr()?;
@@ -442,6 +446,7 @@ pub async fn run_http_server(
         local_host: host.to_string(),
         local_port: bound_addr.port(),
         enable_dcr,
+        trust_forwarded_headers,
     };
     let shared_state = Arc::new(SharedServerState::new(server_config)?);
     let ct = CancellationToken::new();
@@ -460,6 +465,7 @@ pub async fn run_http_server(
         bind = %bound_addr,
         auth_enabled = !unsafe_no_auth,
         dcr_enabled = enable_dcr,
+        trust_forwarded_headers,
         "Code Companion Streamable HTTP MCP server listening"
     );
 
@@ -471,4 +477,47 @@ pub async fn run_http_server(
         })
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_allowed_origin_never_trusts_forwarded_host() {
+        let state = CorsState {
+            oauth_config: OAuthConfig {
+                public_url: None,
+                local_host: "127.0.0.1".to_string(),
+                local_port: 8080,
+                enable_dcr: true,
+                trust_forwarded_headers: true,
+            },
+            allowed_origins: Arc::new(vec!["https://allowed.example".to_string()]),
+        };
+
+        let mut hdrs = HeaderMap::new();
+        hdrs.insert(header::ORIGIN, HeaderValue::from_static("https://evil.example"));
+        hdrs.insert("x-forwarded-host", HeaderValue::from_static("evil.example"));
+        hdrs.insert("x-forwarded-proto", HeaderValue::from_static("https"));
+        assert!(resolve_allowed_origin(&hdrs, &state).is_none());
+
+        hdrs.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://localhost:6274"),
+        );
+        assert_eq!(
+            resolve_allowed_origin(&hdrs, &state).as_deref(),
+            Some("http://localhost:6274")
+        );
+
+        hdrs.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://allowed.example"),
+        );
+        assert_eq!(
+            resolve_allowed_origin(&hdrs, &state).as_deref(),
+            Some("https://allowed.example")
+        );
+    }
 }

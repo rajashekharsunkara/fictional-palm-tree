@@ -33,23 +33,34 @@ pub fn resolve_workspace_root(opt: Option<PathBuf>) -> anyhow::Result<PathBuf> {
     Ok(std::fs::canonicalize(&raw).unwrap_or(raw))
 }
 
-fn resolve_hook_session_id(session_id: Option<String>) -> Option<String> {
-    match session_id {
-        Some(s) if !s.trim().is_empty() => Some(s),
-        _ => {
-            let stdin = std::io::stdin();
-            if !stdin.is_terminal() {
-                let mut buf = String::new();
-                if stdin.lock().read_to_string(&mut buf).is_ok() && !buf.trim().is_empty() {
-                    extract_session_id_from_hook_json(&buf)
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        }
+fn parse_hook_stdin_payload(raw: &str) -> (Option<String>, bool) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (None, false);
     }
+    let is_json_obj = serde_json::from_str::<serde_json::Value>(trimmed)
+        .map(|v| v.is_object())
+        .unwrap_or(false);
+    let sid = extract_session_id_from_hook_json(trimmed);
+    (sid, is_json_obj)
+}
+
+/// Resolves the effective hook session ID and reports whether a JSON hook payload was piped on stdin
+/// (as agent hosts such as Codex CLI and Claude Code always supply when running hooks).
+fn resolve_hook_input(session_id: Option<String>) -> (Option<String>, bool) {
+    let explicit = session_id.filter(|s| !s.trim().is_empty());
+    let stdin = std::io::stdin();
+    let (stdin_sid, has_json_hook_stdin) = if !stdin.is_terminal() {
+        let mut buf = String::new();
+        if stdin.lock().take(64 * 1024).read_to_string(&mut buf).is_ok() {
+            parse_hook_stdin_payload(&buf)
+        } else {
+            (None, false)
+        }
+    } else {
+        (None, false)
+    };
+    (explicit.or(stdin_sid), has_json_hook_stdin)
 }
 
 #[cfg(target_os = "linux")]
@@ -93,8 +104,9 @@ fn print_linux_bwrap_hints() {
     }
 }
 
-pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
+pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<i32> {
     let workspace = resolve_workspace_root(root)?;
+    let mut has_failure = false;
     println!("Code Companion Doctor v{}", env!("CARGO_PKG_VERSION"));
     println!("Workspace: {}", workspace.display());
     println!();
@@ -137,7 +149,10 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
     println!("\nSecurity & State:");
     match ensure_state_dir(&workspace) {
         Ok(dir) => println!("  [OK]   state dir  {}", dir.display()),
-        Err(e) => println!("  [FAIL] state dir  {e}"),
+        Err(e) => {
+            println!("  [FAIL] state dir  {e}");
+            has_failure = true;
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -193,49 +208,73 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
     }
 
     match TokenManager::new() {
-        Ok(mgr) => {
-            let active = mgr
-                .list_tokens()
-                .map(|ts| ts.iter().filter(|t| t.active && !t.is_expired()).count())
-                .unwrap_or(0);
-            println!(
-                "  [OK]   tokens     {} active (store: {})",
-                active,
-                mgr.store_path().display()
-            );
+        Ok(mgr) => match mgr.list_tokens() {
+            Ok(ts) => {
+                let active = ts.iter().filter(|t| t.active && !t.is_expired()).count();
+                println!(
+                    "  [OK]   tokens     {} active (store: {})",
+                    active,
+                    mgr.store_path().display()
+                );
+            }
+            Err(e) => {
+                println!("  [FAIL] tokens     {e}");
+                has_failure = true;
+            }
+        },
+        Err(e) => {
+            println!("  [FAIL] tokens     {e}");
+            has_failure = true;
         }
-        Err(e) => println!("  [WARN] tokens     {e}"),
     }
 
     match OAuthClientManager::new() {
-        Ok(mgr) => {
-            let active = mgr
-                .list_clients()
-                .map(|cs| cs.iter().filter(|c| c.active).count())
-                .unwrap_or(0);
-            println!(
-                "  [OK]   oauth      {} active client(s) (store: {})",
-                active,
-                mgr.store_path().display()
-            );
+        Ok(mgr) => match mgr.list_clients() {
+            Ok(cs) => {
+                let active = cs.iter().filter(|c| c.active).count();
+                println!(
+                    "  [OK]   oauth      {} active client(s) (store: {})",
+                    active,
+                    mgr.store_path().display()
+                );
+            }
+            Err(e) => {
+                println!("  [FAIL] oauth      {e}");
+                has_failure = true;
+            }
+        },
+        Err(e) => {
+            println!("  [FAIL] oauth      {e}");
+            has_failure = true;
         }
-        Err(e) => println!("  [WARN] oauth      {e}"),
     }
 
     match ActivityLedger::new(&workspace) {
         Ok(ledger) => match ledger.verify_chain() {
             Ok(count) => println!("  [OK]   ledger     hash chain verified ({count} entries)"),
-            Err(e) => println!("  [FAIL] ledger     chain integrity error: {e}"),
+            Err(e) => {
+                println!("  [FAIL] ledger     chain integrity error: {e}");
+                has_failure = true;
+            }
         },
-        Err(e) => println!("  [WARN] ledger     {e}"),
+        Err(e) => {
+            println!("  [FAIL] ledger     {e}");
+            has_failure = true;
+        }
     }
 
     match CheckpointManager::new(&workspace) {
         Ok(cp) => match cp.list_checkpoints(1000) {
             Ok(items) => println!("  [OK]   checkpoints {} stored (shadow-git)", items.len()),
-            Err(e) => println!("  [WARN] checkpoints {e}"),
+            Err(e) => {
+                println!("  [FAIL] checkpoints {e}");
+                has_failure = true;
+            }
         },
-        Err(e) => println!("  [WARN] checkpoints {e}"),
+        Err(e) => {
+            println!("  [FAIL] checkpoints {e}");
+            has_failure = true;
+        }
     }
 
     println!("\nAgent Hooks:");
@@ -259,10 +298,13 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<()> {
                 );
             }
         }
-        Err(e) => println!("  [WARN] hooks scan {e}"),
+        Err(e) => {
+            println!("  [FAIL] hooks scan {e}");
+            has_failure = true;
+        }
     }
 
-    Ok(())
+    Ok(if has_failure { 1 } else { 0 })
 }
 
 pub fn run_token(action: TokenAction) -> anyhow::Result<()> {
@@ -544,13 +586,13 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             Ok(0)
         }
         HookAction::SessionStart { session_id } => {
-            let effective_session_id = resolve_hook_session_id(session_id);
+            let (effective_session_id, _has_json_hook_stdin) = resolve_hook_input(session_id);
             match record_session_start(&workspace, effective_session_id.as_deref())? {
                 Some(sha) => {
-                    println!("Recorded session-start baseline commit {sha}.");
+                    eprintln!("Recorded session-start baseline commit {sha}.");
                 }
                 None => {
-                    println!("No git repository detected; session-start baseline not recorded.");
+                    eprintln!("No git repository detected; session-start baseline not recorded.");
                 }
             }
             Ok(0)
@@ -562,7 +604,7 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             allow_network,
             unsafe_no_sandbox,
         } => {
-            let effective_session_id = resolve_hook_session_id(session_id);
+            let (effective_session_id, has_json_hook_stdin) = resolve_hook_input(session_id);
 
             let mut opts = VerifyOptions::new();
             opts.base_ref = base;
@@ -588,7 +630,11 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) -> 
             )?;
             match decision.outcome {
                 GateOutcome::AllowClean => {
-                    println!("{}", decision.message);
+                    if has_json_hook_stdin {
+                        eprintln!("{}", decision.message);
+                    } else {
+                        println!("{}", decision.message);
+                    }
                     Ok(0)
                 }
                 GateOutcome::SendBack => {
@@ -1533,6 +1579,8 @@ fn render_linux_service(
     if let Some(url) = public_url {
         let url_arg = escape_systemd_arg(url)?;
         exec_start.push_str(&format!(" --public-url {url_arg}"));
+    } else if tunnel != TunnelArg::None {
+        exec_start.push_str(" --trust-forwarded-headers");
     }
 
     let mut out = String::new();
@@ -1640,6 +1688,8 @@ fn render_macos_service(
     if let Some(url) = public_url {
         server_args.push("--public-url".to_string());
         server_args.push(url.to_string());
+    } else if tunnel != TunnelArg::None {
+        server_args.push("--trust-forwarded-headers".to_string());
     }
 
     let mut out = String::new();
@@ -1765,6 +1815,8 @@ fn render_windows_service(
         let url_win = escape_ps_single_quoted(&escape_win_cmd_arg(url)?)?;
         out.push_str(&format!("$PublicUrlArg = {url_win}\n"));
         arg_parts.push_str(" --public-url $PublicUrlArg");
+    } else if tunnel != TunnelArg::None {
+        arg_parts.push_str(" --trust-forwarded-headers");
     }
     arg_parts.push('"');
     out.push_str(&format!("$ServerArgs = {arg_parts}\n"));
@@ -1877,5 +1929,52 @@ mod tests {
             assert!(escape_ps_single_quoted(bad).is_err());
             assert!(escape_win_cmd_arg(bad).is_err());
         }
+    }
+
+    #[test]
+    fn service_renderers_include_trust_forwarded_headers_for_rotating_tunnels_only() {
+        for tunnel in [TunnelArg::Cloudflared, TunnelArg::Ngrok] {
+            let lin = render_linux_service("/tmp/ws", 8080, None, tunnel).unwrap();
+            let mac = render_macos_service("/tmp/ws", 8080, None, tunnel).unwrap();
+            let win = render_windows_service("C:\\ws", 8080, None, tunnel).unwrap();
+            assert!(lin.contains("--trust-forwarded-headers"), "{lin}");
+            assert!(mac.contains("<string>--trust-forwarded-headers</string>"), "{mac}");
+            assert!(win.contains("--trust-forwarded-headers"), "{win}");
+
+            let lin_pub =
+                render_linux_service("/tmp/ws", 8080, Some("https://demo.example"), tunnel)
+                    .unwrap();
+            let mac_pub =
+                render_macos_service("/tmp/ws", 8080, Some("https://demo.example"), tunnel)
+                    .unwrap();
+            let win_pub =
+                render_windows_service("C:\\ws", 8080, Some("https://demo.example"), tunnel)
+                    .unwrap();
+            assert!(!lin_pub.contains("--trust-forwarded-headers"), "{lin_pub}");
+            assert!(!mac_pub.contains("--trust-forwarded-headers"), "{mac_pub}");
+            assert!(!win_pub.contains("--trust-forwarded-headers"), "{win_pub}");
+        }
+
+        let lin_none = render_linux_service("/tmp/ws", 8080, None, TunnelArg::None).unwrap();
+        let mac_none = render_macos_service("/tmp/ws", 8080, None, TunnelArg::None).unwrap();
+        let win_none = render_windows_service("C:\\ws", 8080, None, TunnelArg::None).unwrap();
+        assert!(!lin_none.contains("--trust-forwarded-headers"));
+        assert!(!mac_none.contains("--trust-forwarded-headers"));
+        assert!(!win_none.contains("--trust-forwarded-headers"));
+    }
+
+    #[test]
+    fn parse_hook_stdin_payload_detects_agent_json_vs_empty_stdin() {
+        assert_eq!(parse_hook_stdin_payload(""), (None, false));
+        assert_eq!(parse_hook_stdin_payload("   \n"), (None, false));
+        assert_eq!(parse_hook_stdin_payload("plain text"), (None, false));
+        assert_eq!(
+            parse_hook_stdin_payload(r#"{"hook_event_name":"Stop"}"#),
+            (None, true)
+        );
+        assert_eq!(
+            parse_hook_stdin_payload(r#"{"session_id":"codex-123","hook_event_name":"Stop"}"#),
+            (Some("codex-123".to_string()), true)
+        );
     }
 }

@@ -308,8 +308,16 @@ async fn oauth_discovery_pkce_flow_refresh_persistence_and_revocation() {
         .create_client("legacy-client", &[GEMINI_REDIRECT.to_string()], false)
         .unwrap();
 
-    // Auto-detect forwarded host/proto (mirrors ngrok --host-header=rewrite).
-    let srv = spawn_http_server(ws_a.path(), Some(ws_b.path()), cfg.path(), None).await;
+    // Auto-detect forwarded host/proto when --trust-forwarded-headers is enabled
+    // (mirrors cloudflared / ngrok --host-header=rewrite).
+    let srv = spawn_http_server_with_args(
+        ws_a.path(),
+        Some(ws_b.path()),
+        cfg.path(),
+        None,
+        &["--trust-forwarded-headers"],
+    )
+    .await;
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -910,7 +918,11 @@ async fn dcr_loopback_rfc8707_cors_origin_accept_and_no_dcr() {
         None,
         cfg.path(),
         None,
-        &["--allow-origin", "https://allowed.example"],
+        &[
+            "--allow-origin",
+            "https://allowed.example",
+            "--trust-forwarded-headers",
+        ],
     )
     .await;
     let client = reqwest::Client::builder()
@@ -1401,4 +1413,132 @@ async fn dcr_loopback_rfc8707_cors_origin_accept_and_no_dcr() {
         .await
         .unwrap();
     assert_eq!(reg_nodcr.status(), reqwest::StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn forwarded_headers_require_opt_in_loopback_bind_and_never_authorize_origin() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let tok_mgr = TokenManager::with_config_dir(cfg.path()).unwrap();
+    let owner = tok_mgr.create_token("owner").unwrap();
+    let client = reqwest::Client::new();
+
+    // 1. Default server (no --public-url, no --trust-forwarded-headers) ignores X-Forwarded-Host
+    //    and rejects spoofed Origin even when matching X-Forwarded-Host.
+    let default_srv = spawn_http_server(ws.path(), None, cfg.path(), None).await;
+    let asm_default: Value = client
+        .get(format!(
+            "{}/.well-known/oauth-authorization-server",
+            default_srv.base_url
+        ))
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "evil.example")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(asm_default["issuer"], default_srv.base_url);
+
+    let unauth_default = client
+        .post(format!("{}/mcp", default_srv.base_url))
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "evil.example")
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauth_default.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let www_default = unauth_default
+        .headers()
+        .get(reqwest::header::WWW_AUTHENTICATE)
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(
+        www_default.contains(&format!(
+            "resource_metadata=\"{}/.well-known/oauth-protected-resource\"",
+            default_srv.base_url
+        )),
+        "default server must ignore X-Forwarded-Host in WWW-Authenticate: {www_default}"
+    );
+
+    let forged_origin_default = client
+        .post(format!("{}/mcp", default_srv.base_url))
+        .header("Origin", "https://evil.example")
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-host", "evil.example")
+        .header("Authorization", format!("Bearer {}", owner.raw_token))
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forged_origin_default.status(), reqwest::StatusCode::FORBIDDEN);
+
+    // 2. --trust-forwarded-headers on loopback reflects rotating tunnel hosts in metadata,
+    //    while STILL rejecting unrecognized browser Origin headers with 403.
+    let trusted_srv = spawn_http_server_with_args(
+        ws.path(),
+        None,
+        cfg.path(),
+        None,
+        &["--trust-forwarded-headers"],
+    )
+    .await;
+    for rotating_host in ["rot-one.trycloudflare.com", "rot-two.trycloudflare.com"] {
+        let asm_rot: Value = client
+            .get(format!(
+                "{}/.well-known/oauth-authorization-server",
+                trusted_srv.base_url
+            ))
+            .header("x-forwarded-proto", "https")
+            .header("x-forwarded-host", rotating_host)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(asm_rot["issuer"], format!("https://{rotating_host}"));
+
+        let forged_origin_trusted = client
+            .post(format!("{}/mcp", trusted_srv.base_url))
+            .header("Origin", format!("https://{rotating_host}"))
+            .header("x-forwarded-proto", "https")
+            .header("x-forwarded-host", rotating_host)
+            .header("Authorization", format!("Bearer {}", owner.raw_token))
+            .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(forged_origin_trusted.status(), reqwest::StatusCode::FORBIDDEN);
+    }
+
+    // 3. --trust-forwarded-headers MUST be refused on non-loopback bind addresses.
+    let refused = Command::new(BIN)
+        .args([
+            "serve",
+            "--transport",
+            "http",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            &free_port().to_string(),
+            "--root",
+            ws.path().to_str().unwrap(),
+            "--trust-forwarded-headers",
+        ])
+        .env(CONFIG_DIR_ENV, cfg.path())
+        .output()
+        .unwrap();
+    assert!(
+        !refused.status.success(),
+        "expected non-zero exit for --trust-forwarded-headers on 0.0.0.0"
+    );
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        stderr.contains("--trust-forwarded-headers") && stderr.contains("--public-url"),
+        "unexpected stderr: {stderr}"
+    );
 }
