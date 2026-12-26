@@ -570,3 +570,64 @@ fn untracked_files_appear_in_scope_and_dependency_checks() {
         deps.findings
     );
 }
+
+#[test]
+fn inline_rust_tests_in_src_lib_rs_trigger_cargo_test_under_auto_mode() {
+    let ws = tempfile::tempdir().unwrap();
+    init_git(ws.path());
+    fs::create_dir_all(ws.path().join("src")).unwrap();
+    fs::write(
+        ws.path().join("Cargo.toml"),
+        "[package]\nname = \"inline_demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    let base_lib = "\
+pub fn greet() -> &'static str {
+    \"hello\"
+}
+
+pub fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_add() {
+        assert_eq!(add(2, 2), 4);
+    }
+}
+";
+    fs::write(ws.path().join("src/lib.rs"), base_lib).unwrap();
+    let base_sha = commit_all(ws.path(), "baseline");
+
+    // 1. Editing only production code outside #[cfg(test)] stays auto_skipped.
+    fs::write(
+        ws.path().join("src/lib.rs"),
+        base_lib.replace("\"hello\"", "\"hi\""),
+    )
+    .unwrap();
+    let mut opts = VerifyOptions::new();
+    opts.base_ref = Some(base_sha.clone());
+    opts.run_tests_mode = Some(RunTestsMode::Auto);
+    let skipped = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+    assert_eq!(skipped.deep_check_mode, "auto_skipped");
+
+    // 2. Editing an assertion line inside #[cfg(test)] mod tests runs `cargo test`!
+    fs::write(
+        ws.path().join("src/lib.rs"),
+        base_lib.replace("assert_eq!(add(2, 2), 4);", "assert_eq!(add(2, 2), 5);"),
+    )
+    .unwrap();
+    let ran = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+    assert_eq!(ran.deep_check_mode, "auto_ran");
+    assert!(!ran.passed, "failing inline Rust test must fail verify");
+    let cargo_run = ran
+        .reruns
+        .iter()
+        .find(|r| r.tool == "cargo")
+        .expect("expected cargo rerun for inline Rust test change");
+    assert_eq!(cargo_run.status, RerunStatus::Failed);
+}

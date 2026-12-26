@@ -1256,6 +1256,131 @@ fn detect_nested_python_project_root(root: &Path, ws_rel_py: &str) -> PathBuf {
     PathBuf::new()
 }
 
+fn inline_rust_test_spans(source: &str) -> Vec<(usize, usize)> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut spans = Vec::new();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let t = lines[i].trim();
+        let is_cfg_test = t.starts_with("#[cfg(")
+            && t.contains("test")
+            && !t.starts_with("#[cfg(not(");
+        let is_test_attr = t == "#[test]"
+            || (t.starts_with("#[") && t.contains("::test"))
+            || t.starts_with("#[rstest");
+        if is_cfg_test || is_test_attr {
+            let start_line = i + 1;
+            let mut depth = 0isize;
+            let mut saw_brace = false;
+            let mut end_line = start_line;
+            for (j, line) in lines.iter().enumerate().skip(i) {
+                // Track braces outside simple line comments.
+                let code = line.split("//").next().unwrap_or("");
+                for ch in code.chars() {
+                    if ch == '{' {
+                        depth += 1;
+                        saw_brace = true;
+                    } else if ch == '}' {
+                        depth -= 1;
+                    }
+                }
+                end_line = j + 1;
+                if saw_brace && depth <= 0 {
+                    break;
+                }
+                if !saw_brace && code.trim().ends_with(';') {
+                    break;
+                }
+            }
+            spans.push((start_line, end_line));
+            i = end_line;
+            continue;
+        }
+        i += 1;
+    }
+    spans
+}
+
+fn line_looks_like_rust_test_marker(line: &str) -> bool {
+    let t = line.trim();
+    if t.starts_with("//") {
+        return false;
+    }
+    t.contains("#[test]")
+        || (t.contains("#[") && t.contains("::test"))
+        || t.contains("#[rstest")
+        || (t.contains("#[cfg(") && t.contains("test") && !t.contains("#[cfg(not("))
+        || t.starts_with("mod tests")
+        || t.starts_with("pub mod tests")
+        || t.contains("fn test_")
+}
+
+fn file_diff_touches_inline_rust_tests(
+    workspace_root: &Path,
+    repo_prefix: &str,
+    file: &FileDiff,
+) -> bool {
+    let old_p = file.old_path.as_deref().unwrap_or("");
+    let new_p = file.new_path.as_deref().unwrap_or("");
+    if !old_p.to_ascii_lowercase().ends_with(".rs") && !new_p.to_ascii_lowercase().ends_with(".rs")
+    {
+        return false;
+    }
+    for hunk in &file.hunks {
+        if hunk.header.contains("mod tests") || hunk.header.contains("fn test_") {
+            return true;
+        }
+        for line in &hunk.lines {
+            if matches!(line.kind, DiffLineKind::Added | DiffLineKind::Removed)
+                && line_looks_like_rust_test_marker(&line.content)
+            {
+                return true;
+            }
+        }
+    }
+    if let Some(np) = file.new_path.as_deref() {
+        if let Some(ws_rel) = normalize_repo_rel_to_workspace(np, repo_prefix) {
+            if let Ok(source) = fs::read_to_string(workspace_root.join(&ws_rel)) {
+                let spans = inline_rust_test_spans(&source);
+                if !spans.is_empty() {
+                    for hunk in &file.hunks {
+                        let touched_changed = hunk.lines.iter().any(|l| {
+                            if l.kind != DiffLineKind::Added {
+                                return false;
+                            }
+                            l.new_lineno.is_some_and(|ln| {
+                                spans.iter().any(|(s, e)| ln >= *s && ln <= *e)
+                            })
+                        });
+                        if touched_changed {
+                            return true;
+                        }
+                        // Also catch pure-deletion hunks anchored inside a test block.
+                        if hunk.new_count == 0 && hunk.new_start > 0 {
+                            let ln = hunk.new_start;
+                            if spans.iter().any(|(s, e)| ln >= *s && ln <= *e) {
+                                return true;
+                            }
+                        } else if hunk
+                            .lines
+                            .iter()
+                            .all(|l| l.kind != DiffLineKind::Added)
+                            && hunk.lines.iter().any(|l| l.kind == DiffLineKind::Removed)
+                        {
+                            let h_start = hunk.new_start;
+                            let h_end = hunk.new_start.saturating_add(hunk.new_count.saturating_sub(1));
+                            if spans.iter().any(|(s, e)| h_start <= *e && h_end >= *s) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTestScope {
     let repo_prefix = git_workspace_prefix(workspace_root);
     let mut any_relevant_change = false;
@@ -1275,6 +1400,13 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
 
         let old_is_test = old_p.is_some_and(is_test_file);
         let new_is_test = new_p.is_some_and(is_test_file);
+        let touches_inline_rs_test = !old_is_test
+            && !new_is_test
+            && file_diff_touches_inline_rust_tests(workspace_root, &repo_prefix, file);
+        if touches_inline_rs_test {
+            any_relevant_change = true;
+            has_non_py_test_change = true;
+        }
         if old_is_test || new_is_test {
             any_relevant_change = true;
             let old_is_py = old_is_test
