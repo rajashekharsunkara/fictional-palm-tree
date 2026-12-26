@@ -251,8 +251,9 @@ fn first_line_signature(node: Node<'_>, source: &[u8]) -> String {
     let text = node_text(node, source);
     let line = text.lines().next().unwrap_or("").trim();
     let cleaned = line.trim_end_matches('{').trim();
-    if cleaned.len() > 100 {
-        format!("{}...", &cleaned[..97])
+    if cleaned.chars().count() > 100 {
+        let prefix: String = cleaned.chars().take(97).collect();
+        format!("{prefix}...")
     } else {
         cleaned.to_string()
     }
@@ -673,5 +674,59 @@ mod tests {
         let out = format_outline(md, Path::new("README.md"), "README.md");
         assert!(out.contains("[L001] # Title"));
         assert!(out.contains("[L005] ## Section"));
+    }
+
+    #[test]
+    fn multibyte_utf8_signature_straddling_byte_97_does_not_panic() {
+        // Construct signatures where multi-byte UTF-8 characters (`日本語`, `🚀`, `→`)
+        // straddle byte index 97 and total byte length exceeds 100.
+        let prefix_len = 95;
+        let rs_prefix = format!("pub fn f({}) /* ", "a".repeat(prefix_len - "pub fn f() /* ".len()));
+        assert_eq!(rs_prefix.len(), 95);
+        let rs_cjk = format!("{rs_prefix}日本語 */ {{}}\n");
+        let rs_cjk_line = rs_cjk.lines().next().unwrap().trim_end_matches('{').trim();
+        assert!(rs_cjk_line.len() > 100 && !rs_cjk_line.is_char_boundary(97));
+        let rs_syms = extract_symbols(&rs_cjk, Path::new("utf8.rs")).unwrap();
+        assert_eq!(rs_syms.len(), 1);
+        assert!(rs_syms[0].signature.contains("日本"));
+        assert!(rs_syms[0].signature.ends_with("..."));
+        assert_eq!(rs_syms[0].signature.chars().count(), 100);
+        let rs_outline = format_outline(&rs_cjk, Path::new("utf8.rs"), "utf8.rs");
+        assert!(rs_outline.contains("pub fn f("));
+
+        let ts_prefix = format!(
+            "export function g({}) /* ",
+            "b".repeat(prefix_len - "export function g() /* ".len())
+        );
+        assert_eq!(ts_prefix.len(), 95);
+        let ts_emoji = format!("{ts_prefix}🚀→ */ {{ return 1; }}\n");
+        let ts_line = ts_emoji.lines().next().unwrap();
+        assert!(ts_line.len() > 100 && !ts_line.is_char_boundary(97));
+        let ts_syms = extract_symbols(&ts_emoji, Path::new("utf8.ts")).unwrap();
+        assert_eq!(ts_syms.len(), 1);
+        assert!(ts_syms[0].signature.contains("🚀→"));
+        assert!(ts_syms[0].signature.ends_with("..."));
+        assert_eq!(ts_syms[0].signature.chars().count(), 100);
+        let ts_outline = format_outline(&ts_emoji, Path::new("utf8.ts"), "utf8.ts");
+        assert!(ts_outline.contains("export function g("));
+
+        let py_prefix = format!(
+            "def h(x=\"{}",
+            "c".repeat(prefix_len - "def h(x=\"".len())
+        );
+        assert_eq!(py_prefix.len(), 95);
+        let py_src = format!("{py_prefix}日本語🚀→\"):\n    return x\n");
+        let py_syms = extract_symbols(&py_src, Path::new("utf8.py")).unwrap();
+        assert_eq!(py_syms.len(), 1);
+        assert!(py_syms[0].signature.contains("日本語🚀→"));
+        let py_outline = format_outline(&py_src, Path::new("utf8.py"), "utf8.py");
+        assert!(py_outline.contains("def h("));
+
+        // Verify character-count truncation triggers cleanly when > 100 chars.
+        let long_rs = format!("pub fn long_sig(x: &str) /* {}日本語→ */ {{}}\n", "z".repeat(85));
+        let long_syms = extract_symbols(&long_rs, Path::new("long.rs")).unwrap();
+        assert_eq!(long_syms.len(), 1);
+        assert!(long_syms[0].signature.ends_with("..."));
+        assert_eq!(long_syms[0].signature.chars().count(), 100);
     }
 }

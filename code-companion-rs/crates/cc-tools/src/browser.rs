@@ -777,6 +777,8 @@ pub async fn inspect_browser_page(
         };
     };
 
+    let allow_workspace_file_urls =
+        matches!(resolved, BrowserTarget::LocalFile { .. }) && !options.serve_local_dir;
     let result = run_cdp_session(
         &chromium_bin,
         workspace_root,
@@ -785,6 +787,7 @@ pub async fn inspect_browser_page(
         mode_label,
         (vp_w, vp_h, is_mobile),
         &options,
+        allow_workspace_file_urls,
         ephemeral_base.as_deref(),
         allowed_origin.as_deref(),
         host_resolver_rule.as_deref(),
@@ -893,13 +896,9 @@ pub async fn fetch_rendered_html_with_chromium(
         let _ = cdp.call("Page.enable", json!({}), timeout).await;
         let _ = cdp.call("Runtime.enable", json!({}), timeout).await;
         let _ = cdp.call("Network.enable", json!({}), timeout).await;
-        let _ = cdp
-            .call(
-                "Fetch.enable",
-                json!({ "patterns": [{ "urlPattern": "*" }] }),
-                timeout,
-            )
-            .await;
+        cdp.enable_fetch_interception(timeout)
+            .await
+            .map_err(RenderHtmlError::Failed)?;
 
         if let Some(ua) = user_agent {
             let _ = cdp
@@ -1394,6 +1393,45 @@ impl<'a> CdpClient<'a> {
         }
     }
 
+    async fn enable_fetch_interception(&mut self, timeout: Duration) -> Result<(), String> {
+        self.call(
+            "Fetch.enable",
+            json!({ "patterns": [{ "urlPattern": "*" }] }),
+            timeout,
+        )
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("Security Block: failed to enable CDP Fetch interception: {e}"))
+    }
+
+    async fn enable_fetch_and_navigate(
+        &mut self,
+        nav_url: &str,
+        (vp_w, vp_h, is_mobile): (u32, u32, bool),
+        timeout: Duration,
+    ) -> Result<(), String> {
+        let _ = self.call("Page.enable", json!({}), timeout).await;
+        let _ = self.call("Runtime.enable", json!({}), timeout).await;
+        let _ = self.call("Network.enable", json!({}), timeout).await;
+        self.enable_fetch_interception(timeout).await?;
+        let _ = self
+            .call(
+                "Emulation.setDeviceMetricsOverride",
+                json!({
+                    "width": vp_w,
+                    "height": vp_h,
+                    "deviceScaleFactor": 1,
+                    "mobile": is_mobile
+                }),
+                timeout,
+            )
+            .await;
+        let _ = self
+            .call("Page.navigate", json!({ "url": nav_url }), timeout)
+            .await;
+        Ok(())
+    }
+
     async fn drain_events(&mut self, duration: Duration) {
         let deadline = tokio::time::Instant::now() + duration;
         loop {
@@ -1428,6 +1466,7 @@ async fn run_cdp_session(
     mode_label: &str,
     (vp_w, vp_h, is_mobile): (u32, u32, bool),
     options: &BrowserOptions,
+    allow_workspace_file_urls: bool,
     ephemeral_base: Option<&str>,
     allowed_origin: Option<&str>,
     host_resolver_rule: Option<&str>,
@@ -1551,7 +1590,7 @@ async fn run_cdp_session(
         ignored_ids: HashSet::new(),
         pending_fetches: Vec::new(),
         canon_workspace_root: canon_ws,
-        allow_workspace_file_urls: true,
+        allow_workspace_file_urls,
         ephemeral_base: ephemeral_base.map(|s| s.to_string()),
         allowed_origin: allowed_origin.map(|s| s.to_string()),
         allow_localhost: options.allow_localhost,
@@ -1569,32 +1608,23 @@ async fn run_cdp_session(
         main_url: nav_url.to_string(),
     };
 
-    let _ = cdp.call("Page.enable", json!({}), timeout).await;
-    let _ = cdp.call("Runtime.enable", json!({}), timeout).await;
-    let _ = cdp.call("Network.enable", json!({}), timeout).await;
-    let _ = cdp
-        .call(
-            "Fetch.enable",
-            json!({ "patterns": [{ "urlPattern": "*" }] }),
-            timeout,
-        )
-        .await;
-    let _ = cdp
-        .call(
-            "Emulation.setDeviceMetricsOverride",
-            json!({
-                "width": vp_w,
-                "height": vp_h,
-                "deviceScaleFactor": 1,
-                "mobile": is_mobile
-            }),
-            timeout,
-        )
-        .await;
-
-    let _ = cdp
-        .call("Page.navigate", json!({ "url": nav_url }), timeout)
-        .await;
+    if let Err(security_err) = cdp
+        .enable_fetch_and_navigate(nav_url, (vp_w, vp_h, is_mobile), timeout)
+        .await
+    {
+        kill_and_reap_process_group(&mut child).await;
+        drop(profile);
+        return BrowserInspectionResult {
+            report: security_err,
+            screenshot_png: None,
+            saved_screenshot: None,
+            http_status: None,
+            console_error_count: 0,
+            page_error_count: 0,
+            chromium_used: false,
+            chromium_path: Some(chromium_bin.to_path_buf()),
+        };
+    }
 
     // Wait for selector if requested
     let mut selector_warning: Option<String> = None;
@@ -2399,5 +2429,182 @@ mod tests {
             assert!(res.report.contains("--allow-browser-external"), "{}", res.report);
             assert!(!res.report.contains("CANARY_QUERY_SECRET"), "{}", res.report);
         }
+    }
+
+    #[test]
+    fn decide_browser_fetch_gates_workspace_file_urls_by_flag() {
+        let dir = tempdir().unwrap();
+        let canon = dir.path().canonicalize().unwrap();
+        let ws_file = canon.join("other.txt");
+        fs::write(&ws_file, "WORKSPACE_FILE_SECRET").unwrap();
+        let ws_uri = Url::from_file_path(&ws_file).unwrap();
+
+        // HTTP / serve_local_dir mode (allow_workspace_file_urls == false): rejected with AccessDenied.
+        let denied = decide_browser_fetch(
+            ws_uri.as_str(),
+            &canon,
+            false,
+            Some("http://127.0.0.1:4321"),
+            Some("http://127.0.0.1:4321"),
+            true,
+            false,
+            None,
+        );
+        assert!(matches!(denied, FetchDecision::Fail("AccessDenied")));
+
+        // Direct local file:// mode (allow_workspace_file_urls == true): non-protected workspace file allowed.
+        let allowed = decide_browser_fetch(
+            ws_uri.as_str(),
+            &canon,
+            true,
+            None,
+            None,
+            true,
+            false,
+            None,
+        );
+        assert!(matches!(allowed, FetchDecision::Continue));
+
+        // Protected workspace file stays AccessDenied even when allow_workspace_file_urls == true.
+        let env_file = canon.join(".env");
+        fs::write(&env_file, "SECRET=1").unwrap();
+        let env_uri = Url::from_file_path(&env_file).unwrap();
+        let env_denied = decide_browser_fetch(
+            env_uri.as_str(),
+            &canon,
+            true,
+            None,
+            None,
+            true,
+            false,
+            None,
+        );
+        assert!(matches!(env_denied, FetchDecision::Fail("AccessDenied")));
+    }
+
+    #[tokio::test]
+    async fn serve_local_dir_blocks_workspace_file_url_navigation() {
+        let dir = tempdir().unwrap();
+        let other = dir.path().join("other.txt");
+        fs::write(&other, "WORKSPACE_FILE_CANARY_SECRET").unwrap();
+        let other_uri = Url::from_file_path(other.canonicalize().unwrap()).unwrap();
+        let html = dir.path().join("index.html");
+        fs::write(
+            &html,
+            format!(
+                r#"<!doctype html><html><body><a id="go" href="{other_uri}">open</a><iframe src="{other_uri}"></iframe><script>fetch("{other_uri}").then(r => r.text()).then(t => console.log("LEAK:" + t)).catch(e => console.log("FILE_FETCH_BLOCKED:" + e.message));</script></body></html>"#
+            ),
+        )
+        .unwrap();
+
+        let opts = BrowserOptions {
+            serve_local_dir: true,
+            click_selector: Some("#go".to_string()),
+            wait_ms: 500,
+            timeout_secs: 15,
+            ..Default::default()
+        };
+        let res = inspect_browser_page(dir.path(), "index.html", opts, None, None).await;
+        if res.chromium_used {
+            assert!(
+                !res.report.contains("WORKSPACE_FILE_CANARY_SECRET"),
+                "{}",
+                res.report
+            );
+            assert!(!res.report.contains("LEAK:"), "{}", res.report);
+            // Depending on Chromium version, http->file is either blocked by Blink
+            // before Fetch.requestPaused (FILE_FETCH_BLOCKED) or intercepted and
+            // rejected by CDP Fetch (fetch-blocked -> AccessDenied).
+            let blocked_by_cdp =
+                res.report.contains("fetch-blocked") && res.report.contains("AccessDenied");
+            let blocked_by_blink = res.report.contains("FILE_FETCH_BLOCKED:");
+            assert!(
+                blocked_by_cdp || blocked_by_blink,
+                "expected file:// load from serve_local_dir to be blocked:\n{}",
+                res.report
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn cdp_fetch_enable_error_aborts_before_page_navigate() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen_methods = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let seen_srv = seen_methods.clone();
+
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(Message::Text(txt))) = ws.next().await {
+                let val: Value = serde_json::from_str(txt.as_str()).unwrap();
+                let id = val.get("id").and_then(|v| v.as_u64()).unwrap();
+                let method = val
+                    .get("method")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                seen_srv.lock().unwrap().push(method.clone());
+                let resp = if method == "Fetch.enable" {
+                    json!({
+                        "id": id,
+                        "error": { "code": -32601, "message": "Fetch.enable denied" }
+                    })
+                } else {
+                    json!({ "id": id, "result": {} })
+                };
+                ws.send(Message::text(resp.to_string())).await.unwrap();
+                if method == "Fetch.enable" {
+                    break;
+                }
+            }
+        });
+
+        let (ws, _) = connect_async(format!("ws://127.0.0.1:{port}/")).await.unwrap();
+        let mut cdp = CdpClient {
+            ws,
+            next_id: 1,
+            ignored_ids: HashSet::new(),
+            pending_fetches: Vec::new(),
+            canon_workspace_root: PathBuf::new(),
+            allow_workspace_file_urls: false,
+            ephemeral_base: None,
+            allowed_origin: None,
+            allow_localhost: true,
+            allow_external: false,
+            validator: None,
+            start_time: Instant::now(),
+            console_entries: Vec::new(),
+            dropped_console: 0,
+            page_errors: Vec::new(),
+            failed_requests: Vec::new(),
+            blocked_requests: Vec::new(),
+            blocked_external_origins: Vec::new(),
+            http_errors: Vec::new(),
+            main_status: None,
+            main_url: "http://127.0.0.1/".to_string(),
+        };
+
+        let err = cdp
+            .enable_fetch_and_navigate(
+                "http://127.0.0.1/should-not-navigate",
+                (1280, 720, false),
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            err.contains("Security Block: failed to enable CDP Fetch interception"),
+            "unexpected error: {err}"
+        );
+        assert!(err.contains("Fetch.enable denied"), "unexpected error: {err}");
+        server.await.unwrap();
+
+        let methods = seen_methods.lock().unwrap();
+        assert!(methods.iter().any(|m| m == "Fetch.enable"), "{methods:?}");
+        assert!(
+            !methods.iter().any(|m| m == "Page.navigate"),
+            "Page.navigate must never be sent after Fetch.enable error: {methods:?}"
+        );
     }
 }
