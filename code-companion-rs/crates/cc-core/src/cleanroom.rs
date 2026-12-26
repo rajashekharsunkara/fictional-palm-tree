@@ -24,6 +24,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
+#[cfg(target_os = "linux")]
+use std::io::BufRead;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -44,7 +46,7 @@ use crate::binary::is_executable_file;
 use crate::policy::canonicalize_with_existing_ancestor;
 use crate::policy::is_protected_secret_filename;
 
-/// Directories skipped while walking workspaces for secret masking and file digest snapshots.
+/// Directories skipped while walking workspaces for file digest snapshots and changed-file canary scans.
 const WALK_SKIP_DIRS: &[&str] = &[
     "target",
     "node_modules",
@@ -67,6 +69,10 @@ const MAX_ENV_KEY_SCAN_BYTES: u64 = 256 * 1024;
 /// Maximum number of `.env*` key names mirrored into a decoy file.
 #[cfg(target_os = "linux")]
 const MAX_ENV_KEYS: usize = 512;
+/// Maximum bytes scanned when checking whether a `*.pem` file contains only public certificates.
+/// Larger `.pem` files fail closed and remain decoy-masked.
+#[cfg(target_os = "linux")]
+const MAX_PUBLIC_CERT_PEM_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum bytes scanned in a single file for digest snapshotting (larger files are skipped).
 const MAX_SNAPSHOT_FILE_BYTES: u64 = 16 * 1024 * 1024;
 /// Chunk size used when streaming file bytes for canary scanning on large modified files.
@@ -271,6 +277,91 @@ fn extract_env_keys_only(path: &Path) -> Vec<String> {
         }
     }
     keys
+}
+
+/// Returns `true` only when `path` is a UTF-8 `.pem` bundle containing at least one complete,
+/// non-empty public certificate block (`CERTIFICATE`, `TRUSTED CERTIFICATE`, or
+/// `X509 CERTIFICATE`) and nothing else besides blank lines and `#` comments.
+///
+/// Fails closed (`false`) on I/O errors, empty or oversized files, invalid UTF-8, unclosed or
+/// empty blocks, non-base64 content inside a block (e.g. `Proc-Type`/`DEK-Info`), unexpected
+/// text outside blocks, or any private-key/unknown PEM block header.
+#[cfg(target_os = "linux")]
+fn is_public_cert_pem(path: &Path) -> bool {
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    let Ok(meta) = file.metadata() else {
+        return false;
+    };
+    if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > MAX_PUBLIC_CERT_PEM_BYTES {
+        return false;
+    }
+
+    let mut reader = io::BufReader::new(file.take(MAX_PUBLIC_CERT_PEM_BYTES + 1));
+    let mut line_buf = String::new();
+    let mut total_read: u64 = 0;
+    let mut active_label: Option<&'static str> = None;
+    let mut block_b64_lines: usize = 0;
+    let mut cert_blocks: usize = 0;
+
+    loop {
+        line_buf.clear();
+        let Ok(n) = reader.read_line(&mut line_buf) else {
+            return false;
+        };
+        if n == 0 {
+            break;
+        }
+        total_read = total_read.saturating_add(n as u64);
+        if total_read > MAX_PUBLIC_CERT_PEM_BYTES {
+            return false;
+        }
+
+        let line = line_buf.trim();
+        match active_label {
+            None => {
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let Some(label) = line
+                    .strip_prefix("-----BEGIN ")
+                    .and_then(|rest| rest.strip_suffix("-----"))
+                else {
+                    return false;
+                };
+                active_label = match label {
+                    "CERTIFICATE" => Some("CERTIFICATE"),
+                    "TRUSTED CERTIFICATE" => Some("TRUSTED CERTIFICATE"),
+                    "X509 CERTIFICATE" => Some("X509 CERTIFICATE"),
+                    _ => return false,
+                };
+                block_b64_lines = 0;
+            }
+            Some(expected) => {
+                if let Some(end_label) = line
+                    .strip_prefix("-----END ")
+                    .and_then(|rest| rest.strip_suffix("-----"))
+                {
+                    if end_label != expected || block_b64_lines == 0 {
+                        return false;
+                    }
+                    active_label = None;
+                    cert_blocks += 1;
+                } else if !line.is_empty()
+                    && line
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+                {
+                    block_b64_lines += 1;
+                } else {
+                    return false;
+                }
+            }
+        }
+    }
+
+    active_label.is_none() && cert_blocks > 0
 }
 
 #[cfg(target_os = "linux")]
@@ -1431,6 +1522,12 @@ mod linux {
                     canaries,
                 )?;
             } else if meta.file_type().is_file() && is_protected_secret_filename(name) {
+                // Keep pure public X.509 certificate bundles (e.g. `.venv/.../certifi/cacert.pem`)
+                // readable so TLS clients work inside the sandbox; private keys, mixed
+                // cert+key files, and non-`.pem` extensions stay decoy-masked.
+                if lower.ends_with(".pem") && is_public_cert_pem(&path) {
+                    continue;
+                }
                 let token = generate_canary_token()?;
                 let content = build_decoy_content(&path, false, &token);
                 let decoy_path = staging.write_decoy_file(*decoy_counter, &content)?;
@@ -2626,6 +2723,193 @@ mod tests {
             stdout.matches("CC_CANARY_").count() >= 3,
             "expected 3 canary decoys: {stdout}"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn is_public_cert_pem_accepts_only_pure_public_certificate_bundles() {
+        let dir = tempfile::tempdir().unwrap();
+        let write_and_check = |name: &str, bytes: &[u8]| {
+            let p = dir.path().join(name);
+            fs::write(&p, bytes).unwrap();
+            is_public_cert_pem(&p)
+        };
+
+        let valid_bundle = b"# Public root CA\r\n\
+            -----BEGIN CERTIFICATE-----\r\n\
+            MIIBszCCARugAwIBAgIJ\r\n\
+            -----END CERTIFICATE-----\r\n\
+            \r\n\
+            # Trusted variant\n\
+            -----BEGIN TRUSTED CERTIFICATE-----\n\
+            MIIBtjCCAR6gAwIBAgIJ\n\
+            -----END TRUSTED CERTIFICATE-----\n\
+            -----BEGIN X509 CERTIFICATE-----\n\
+            MIIBtzCCAR+gAwIBAgIJ\n\
+            -----END X509 CERTIFICATE-----\n";
+        assert!(write_and_check("valid.pem", valid_bundle));
+
+        assert!(!write_and_check("empty.pem", b""));
+        assert!(!write_and_check("comments_only.pem", b"# just a comment\n"));
+        assert!(!write_and_check(
+            "private_key.pem",
+            b"-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0B\n-----END PRIVATE KEY-----\n"
+        ));
+        assert!(!write_and_check(
+            "rsa_key.pem",
+            b"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\n"
+        ));
+        assert!(!write_and_check(
+            "encrypted_key.pem",
+            b"-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIF\n-----END ENCRYPTED PRIVATE KEY-----\n"
+        ));
+        assert!(!write_and_check(
+            "mixed_chain_and_key.pem",
+            b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n\
+              -----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n"
+        ));
+        assert!(!write_and_check(
+            "trailing_secret.pem",
+            b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\nAPI_KEY=secret\n"
+        ));
+        assert!(!write_and_check(
+            "header_inside_block.pem",
+            b"-----BEGIN CERTIFICATE-----\nProc-Type: 4,ENCRYPTED\nMIIB\n-----END CERTIFICATE-----\n"
+        ));
+        assert!(!write_and_check(
+            "unclosed.pem",
+            b"-----BEGIN CERTIFICATE-----\nMIIB\n"
+        ));
+        assert!(!write_and_check(
+            "empty_block.pem",
+            b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"
+        ));
+        assert!(!write_and_check(
+            "mismatched_end.pem",
+            b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END TRUSTED CERTIFICATE-----\n"
+        ));
+        assert!(!write_and_check(
+            "invalid_utf8.pem",
+            b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n\xff\xfe"
+        ));
+        assert!(!is_public_cert_pem(&dir.path().join("missing.pem")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn preserves_public_cert_bundle_in_venv_and_node_modules_while_masking_private_keys() {
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ca_source = [
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/cert.pem",
+        ]
+        .into_iter()
+        .find_map(|p| fs::read_to_string(p).ok())
+        .expect("expected a system CA bundle on Linux");
+
+        let ws = tempfile::tempdir().unwrap();
+        let certifi_dir = ws
+            .path()
+            .join(".venv/lib/python3.12/site-packages/certifi");
+        let nm_certs = ws.path().join("node_modules/pkg/certs");
+        let ws_certs = ws.path().join("certs");
+        fs::create_dir_all(&certifi_dir).unwrap();
+        fs::create_dir_all(&nm_certs).unwrap();
+        fs::create_dir_all(&ws_certs).unwrap();
+
+        let cacert_path = certifi_dir.join("cacert.pem");
+        let nm_ca_path = nm_certs.join("ca.pem");
+        fs::write(&cacert_path, &ca_source).unwrap();
+        fs::write(&nm_ca_path, &ca_source).unwrap();
+
+        let key_secret = "VENV_PRIV_KEY_SECRET_999";
+        let mixed_secret = "NM_MIXED_KEY_SECRET_999";
+        let extra_secret = "CERT_TRAILING_SECRET_999";
+        fs::write(
+            certifi_dir.join("evil_key.pem"),
+            format!("-----BEGIN PRIVATE KEY-----\n{key_secret}\n-----END PRIVATE KEY-----\n"),
+        )
+        .unwrap();
+        fs::write(
+            nm_certs.join("fullchain_with_key.pem"),
+            format!(
+                "{ca_source}\n-----BEGIN PRIVATE KEY-----\n{mixed_secret}\n-----END PRIVATE KEY-----\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            certifi_dir.join("cacert_with_extra.pem"),
+            format!("{ca_source}\nAPI_KEY={extra_secret}\n"),
+        )
+        .unwrap();
+        fs::write(certifi_dir.join("empty.pem"), "").unwrap();
+        // Public cert bytes under a `.key` extension must still stay masked.
+        fs::write(ws_certs.join("public_cert.key"), &ca_source).unwrap();
+
+        let session = CleanRoomSession::prepare(CleanRoomOptions {
+            workspace_root: ws.path().to_path_buf(),
+            extra_rw_roots: Vec::new(),
+            extra_ro_roots: Vec::new(),
+            allow_writes: false,
+            allow_network: false,
+        })
+        .expect("prepare bwrap clean room");
+
+        assert_eq!(
+            session.canaries().len(),
+            5,
+            "expected only the 5 unsafe files masked, got: {:?}",
+            session.canaries()
+        );
+
+        let script = r#"
+import pathlib, ssl
+for rel in [
+    ".venv/lib/python3.12/site-packages/certifi/cacert.pem",
+    "node_modules/pkg/certs/ca.pem",
+]:
+    ctx = ssl.create_default_context(cafile=rel)
+    stats = ctx.cert_store_stats()
+    assert stats["x509_ca"] >= 1, f"{rel}: {stats}"
+    text = pathlib.Path(rel).read_text(encoding="utf-8")
+    assert "CC_CANARY_" not in text, f"{rel} was replaced with decoy"
+    print(f"OK_CA={rel}:{stats['x509_ca']}")
+
+for rel in [
+    ".venv/lib/python3.12/site-packages/certifi/evil_key.pem",
+    "node_modules/pkg/certs/fullchain_with_key.pem",
+    ".venv/lib/python3.12/site-packages/certifi/cacert_with_extra.pem",
+    ".venv/lib/python3.12/site-packages/certifi/empty.pem",
+    "certs/public_cert.key",
+]:
+    text = pathlib.Path(rel).read_text(encoding="utf-8")
+    assert "CC_CANARY_" in text, f"{rel} was NOT masked: {text[:120]}"
+    print(f"OK_MASKED={rel}")
+"#;
+
+        let env = build_scrubbed_env(ws.path());
+        let out = session
+            .build_command(
+                Path::new("/usr/bin/python3"),
+                &["-c".to_string(), script.to_string()],
+                ws.path(),
+                &env,
+            )
+            .output()
+            .expect("run python3 inside bwrap");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success(),
+            "python ssl test failed: status={:?}\nstdout={stdout}\nstderr={stderr}",
+            out.status
+        );
+        for leaked in [key_secret, mixed_secret, extra_secret] {
+            assert!(!stdout.contains(leaked), "leaked {leaked}: {stdout}");
+        }
+        assert_eq!(stdout.matches("OK_CA=").count(), 2, "{stdout}");
+        assert_eq!(stdout.matches("OK_MASKED=").count(), 5, "{stdout}");
     }
 
     #[test]
