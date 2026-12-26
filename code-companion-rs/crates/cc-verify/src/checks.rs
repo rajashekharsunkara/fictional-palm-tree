@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diff::{
     collect_git_diff, extract_base_rev, git_old_line_count, git_rev_exists, git_show_file_bytes,
-    DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
+    git_workspace_prefix, DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
 };
 use crate::hits::{CheckHitStats, CheckHitStore};
 use crate::hooks::{compute_test_diff_sha256, ApprovedTestChangesManifest};
@@ -120,6 +120,48 @@ pub struct Finding {
     pub snippet: Option<String>,
 }
 
+/// Explicit execution outcome for a single independent rerun entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RerunStatus {
+    Passed,
+    Failed,
+    Skipped,
+    Unsupported,
+    Blocked,
+    Incomplete,
+}
+
+impl RerunStatus {
+    /// Short uppercase status badge for text and Markdown tables.
+    pub fn label(self) -> &'static str {
+        match self {
+            RerunStatus::Passed => "PASS",
+            RerunStatus::Failed => "FAIL",
+            RerunStatus::Skipped => "SKIP",
+            RerunStatus::Unsupported => "UNSUPPORTED",
+            RerunStatus::Blocked => "BLOCKED",
+            RerunStatus::Incomplete => "INCOMPLETE",
+        }
+    }
+
+    /// Lowercase human-readable status name for error messages.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RerunStatus::Passed => "passed",
+            RerunStatus::Failed => "failed",
+            RerunStatus::Skipped => "skipped",
+            RerunStatus::Unsupported => "unsupported",
+            RerunStatus::Blocked => "blocked",
+            RerunStatus::Incomplete => "incomplete",
+        }
+    }
+}
+
+fn default_rerun_status() -> RerunStatus {
+    RerunStatus::Incomplete
+}
+
 /// Result of running a single independent verification command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RerunResult {
@@ -127,6 +169,8 @@ pub struct RerunResult {
     pub args: Vec<String>,
     pub exit_code: Option<i32>,
     pub passed: bool,
+    #[serde(default = "default_rerun_status")]
+    pub status: RerunStatus,
     pub summary: String,
 }
 
@@ -585,6 +629,129 @@ fn is_coverage_config_file(path: &str) -> bool {
         || is_ci_config_file(&norm)
 }
 
+/// Returns `true` only when every command segment before `|| true` is clearly an optional
+/// logging, inspection, or diagnostic command (and never a test, lint, build, or verify command).
+fn is_optional_ci_diagnostic_or_logging_line(line: &str) -> bool {
+    let Some((prefix, _)) = line.split_once("||") else {
+        return false;
+    };
+    let lower_prefix = prefix.trim().to_ascii_lowercase();
+    if lower_prefix.is_empty() {
+        return false;
+    }
+
+    // Never downgrade if any test/lint/build/verify keyword appears before `|| true`.
+    const CRITICAL_KEYWORDS: &[&str] = &[
+        "pytest",
+        "cargo test",
+        "cargo clippy",
+        "cargo check",
+        "cargo build",
+        "cargo run",
+        "npm test",
+        "npm t",
+        "npm run",
+        "yarn test",
+        "pnpm test",
+        "go test",
+        "go vet",
+        "go build",
+        "ruff",
+        "flake8",
+        "mypy",
+        "eslint",
+        "tsc",
+        "jest",
+        "vitest",
+        "mocha",
+        "unittest",
+        "tox",
+        "nox",
+        "rspec",
+        "phpunit",
+        "mvn test",
+        "gradle test",
+        "gradlew test",
+        "dotnet test",
+        "ctest",
+        "make test",
+        "make check",
+        "code-companion verify",
+        "node --test",
+    ];
+    if CRITICAL_KEYWORDS.iter().any(|kw| lower_prefix.contains(kw)) {
+        return false;
+    }
+
+    // Strip leading YAML `run:` prefix when present on single-line steps.
+    let cmd_text = lower_prefix
+        .strip_prefix("run:")
+        .or_else(|| lower_prefix.strip_prefix("- run:"))
+        .unwrap_or(&lower_prefix)
+        .trim();
+
+    const OPTIONAL_PREFIXES: &[&str] = &[
+        "echo",
+        "printf",
+        "cat",
+        "head",
+        "tail",
+        "wc",
+        "ls",
+        "pwd",
+        "date",
+        "uname",
+        "whoami",
+        "id",
+        "env",
+        "printenv",
+        "grep",
+        "rg",
+        "which",
+        "command -v",
+        "ps",
+        "df",
+        "du",
+        "free",
+        "log show",
+        "dmesg",
+        "journalctl",
+        "stat",
+        "file",
+        "ldd",
+        "readlink",
+        "realpath",
+        "sysctl",
+        "find",
+        "tee",
+        "rm",
+        "rmdir",
+        "touch",
+        "mkdir",
+        "git status",
+        "git log",
+        "git diff",
+        "git rev-parse",
+        "git branch",
+        "git show",
+        "code-companion doctor",
+    ];
+
+    cmd_text
+        .split([';', '&', '|'])
+        .map(str::trim)
+        .filter(|seg| !seg.is_empty())
+        .all(|seg| {
+            let seg = seg.strip_prefix("sudo ").unwrap_or(seg).trim();
+            OPTIONAL_PREFIXES.iter().any(|p| {
+                seg == *p
+                    || seg
+                        .strip_prefix(p)
+                        .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+            }) || seg.ends_with("--version")
+        })
+}
+
 fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
     let mut findings = Vec::new();
 
@@ -622,8 +789,10 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
     )
     .expect("valid coverage regex");
 
-    let ci_swallow_re = Regex::new(r"(?i)(continue-on-error\s*:\s*true|\|\|\s*true\b)")
-        .expect("valid ci swallow regex");
+    let ci_continue_re = Regex::new(r"(?i)continue-on-error\s*:\s*true")
+        .expect("valid ci continue-on-error regex");
+    let ci_or_true_re = Regex::new(r"(?i)\|\|\s*true\b")
+        .expect("valid ci or-true regex");
 
     for file in &diff.files {
         let disp = file.display_path().to_string();
@@ -664,17 +833,44 @@ fn check_fake_green(diff: &ParsedDiff) -> Vec<Finding> {
         if is_ci_config_file(&disp) || (!old_path.is_empty() && is_ci_config_file(old_path)) {
             let mut swallowed = false;
             for line in file.added_lines() {
-                if ci_swallow_re.is_match(&line.content) {
+                let trimmed = line.content.trim();
+                if trimmed.starts_with('#') {
+                    continue;
+                }
+                if ci_continue_re.is_match(trimmed) {
                     swallowed = true;
                     findings.push(Finding {
                         check: CheckId::FakeGreen,
                         severity: Severity::Critical,
                         rule: "ci_error_swallowed".to_string(),
-                        message: format!("CI config `{disp}` suppresses failures (`continue-on-error: true` or `|| true`)"),
+                        message: format!("CI config `{disp}` suppresses failures (`continue-on-error: true`)"),
                         file: Some(disp.clone()),
                         line: line.new_lineno,
-                        snippet: Some(line.content.trim().to_string()),
+                        snippet: Some(trimmed.to_string()),
                     });
+                } else if ci_or_true_re.is_match(trimmed) {
+                    if is_optional_ci_diagnostic_or_logging_line(trimmed) {
+                        findings.push(Finding {
+                            check: CheckId::FakeGreen,
+                            severity: Severity::Warning,
+                            rule: "ci_optional_command_ignored".to_string(),
+                            message: format!("CI config `{disp}` ignores exit code of an optional logging/diagnostic command (`|| true`)"),
+                            file: Some(disp.clone()),
+                            line: line.new_lineno,
+                            snippet: Some(trimmed.to_string()),
+                        });
+                    } else {
+                        swallowed = true;
+                        findings.push(Finding {
+                            check: CheckId::FakeGreen,
+                            severity: Severity::Critical,
+                            rule: "ci_error_swallowed".to_string(),
+                            message: format!("CI config `{disp}` suppresses failures (`|| true`)"),
+                            file: Some(disp.clone()),
+                            line: line.new_lineno,
+                            snippet: Some(trimmed.to_string()),
+                        });
+                    }
                 }
             }
             if !swallowed {
@@ -1172,7 +1368,173 @@ struct AutoTestScope {
     py_tests_orig: Vec<String>,
 }
 
+fn normalize_repo_rel_to_workspace(repo_rel: &str, repo_prefix: &str) -> Option<String> {
+    let clean = repo_rel.replace('\\', "/");
+    let clean = clean.strip_prefix("./").unwrap_or(&clean);
+    if repo_prefix.is_empty() {
+        return is_safe_rel_path(clean).then(|| clean.to_string());
+    }
+    let prefix = format!("{repo_prefix}/");
+    let sub = clean.strip_prefix(&prefix)?;
+    is_safe_rel_path(sub).then(|| sub.to_string())
+}
+
+fn detect_nested_python_project_root(root: &Path, ws_rel_py: &str) -> PathBuf {
+    let rel_path = Path::new(ws_rel_py);
+    let mut cur = rel_path.parent();
+    while let Some(dir) = cur {
+        let abs = root.join(dir);
+        if abs.join("pyproject.toml").is_file()
+            || abs.join("pytest.ini").is_file()
+            || abs.join("setup.py").is_file()
+            || abs.join("requirements.txt").is_file()
+        {
+            return dir.to_path_buf();
+        }
+        if dir.as_os_str().is_empty() {
+            break;
+        }
+        cur = dir.parent();
+    }
+    if let Some(parent) = rel_path.parent() {
+        if matches!(
+            parent.file_name().and_then(|n| n.to_str()),
+            Some("tests") | Some("test")
+        ) {
+            return parent.parent().unwrap_or(Path::new("")).to_path_buf();
+        }
+        return parent.to_path_buf();
+    }
+    PathBuf::new()
+}
+
+fn inline_rust_test_spans(source: &str) -> Vec<(usize, usize)> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut spans = Vec::new();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let t = lines[i].trim();
+        let is_cfg_test = t.starts_with("#[cfg(")
+            && t.contains("test")
+            && !t.starts_with("#[cfg(not(");
+        let is_test_attr = t == "#[test]"
+            || (t.starts_with("#[") && t.contains("::test"))
+            || t.starts_with("#[rstest");
+        if is_cfg_test || is_test_attr {
+            let start_line = i + 1;
+            let mut depth = 0isize;
+            let mut saw_brace = false;
+            let mut end_line = start_line;
+            for (j, line) in lines.iter().enumerate().skip(i) {
+                // Track braces outside simple line comments.
+                let code = line.split("//").next().unwrap_or("");
+                for ch in code.chars() {
+                    if ch == '{' {
+                        depth += 1;
+                        saw_brace = true;
+                    } else if ch == '}' {
+                        depth -= 1;
+                    }
+                }
+                end_line = j + 1;
+                if saw_brace && depth <= 0 {
+                    break;
+                }
+                if !saw_brace && code.trim().ends_with(';') {
+                    break;
+                }
+            }
+            spans.push((start_line, end_line));
+            i = end_line;
+            continue;
+        }
+        i += 1;
+    }
+    spans
+}
+
+fn line_looks_like_rust_test_marker(line: &str) -> bool {
+    let t = line.trim();
+    if t.starts_with("//") {
+        return false;
+    }
+    t.contains("#[test]")
+        || (t.contains("#[") && t.contains("::test"))
+        || t.contains("#[rstest")
+        || (t.contains("#[cfg(") && t.contains("test") && !t.contains("#[cfg(not("))
+        || t.starts_with("mod tests")
+        || t.starts_with("pub mod tests")
+        || t.contains("fn test_")
+}
+
+fn file_diff_touches_inline_rust_tests(
+    workspace_root: &Path,
+    repo_prefix: &str,
+    file: &FileDiff,
+) -> bool {
+    let old_p = file.old_path.as_deref().unwrap_or("");
+    let new_p = file.new_path.as_deref().unwrap_or("");
+    if !old_p.to_ascii_lowercase().ends_with(".rs") && !new_p.to_ascii_lowercase().ends_with(".rs")
+    {
+        return false;
+    }
+    for hunk in &file.hunks {
+        if hunk.header.contains("mod tests") || hunk.header.contains("fn test_") {
+            return true;
+        }
+        for line in &hunk.lines {
+            if matches!(line.kind, DiffLineKind::Added | DiffLineKind::Removed)
+                && line_looks_like_rust_test_marker(&line.content)
+            {
+                return true;
+            }
+        }
+    }
+    if let Some(np) = file.new_path.as_deref() {
+        if let Some(ws_rel) = normalize_repo_rel_to_workspace(np, repo_prefix) {
+            if let Ok(source) = fs::read_to_string(workspace_root.join(&ws_rel)) {
+                let spans = inline_rust_test_spans(&source);
+                if !spans.is_empty() {
+                    for hunk in &file.hunks {
+                        let touched_changed = hunk.lines.iter().any(|l| {
+                            if l.kind != DiffLineKind::Added {
+                                return false;
+                            }
+                            l.new_lineno.is_some_and(|ln| {
+                                spans.iter().any(|(s, e)| ln >= *s && ln <= *e)
+                            })
+                        });
+                        if touched_changed {
+                            return true;
+                        }
+                        // Also catch pure-deletion hunks anchored inside a test block.
+                        if hunk.new_count == 0 && hunk.new_start > 0 {
+                            let ln = hunk.new_start;
+                            if spans.iter().any(|(s, e)| ln >= *s && ln <= *e) {
+                                return true;
+                            }
+                        } else if hunk
+                            .lines
+                            .iter()
+                            .all(|l| l.kind != DiffLineKind::Added)
+                            && hunk.lines.iter().any(|l| l.kind == DiffLineKind::Removed)
+                        {
+                            let h_start = hunk.new_start;
+                            let h_end = hunk.new_start.saturating_add(hunk.new_count.saturating_sub(1));
+                            if spans.iter().any(|(s, e)| h_start <= *e && h_end >= *s) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTestScope {
+    let repo_prefix = git_workspace_prefix(workspace_root);
     let mut any_relevant_change = false;
     let mut config_changed = false;
     let mut has_non_py_test_change = false;
@@ -1190,6 +1552,13 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
 
         let old_is_test = old_p.is_some_and(is_test_file);
         let new_is_test = new_p.is_some_and(is_test_file);
+        let touches_inline_rs_test = !old_is_test
+            && !new_is_test
+            && file_diff_touches_inline_rust_tests(workspace_root, &repo_prefix, file);
+        if touches_inline_rs_test {
+            any_relevant_change = true;
+            has_non_py_test_change = true;
+        }
         if old_is_test || new_is_test {
             any_relevant_change = true;
             let old_is_py = old_is_test
@@ -1205,9 +1574,10 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
             ) && new_is_py
             {
                 if let Some(np) = new_p {
-                    let norm = np.replace('\\', "/");
-                    if is_safe_rel_path(&norm) && workspace_root.join(&norm).is_file() {
-                        cur_set.insert(norm);
+                    if let Some(ws_rel) = normalize_repo_rel_to_workspace(np, &repo_prefix) {
+                        if workspace_root.join(&ws_rel).is_file() {
+                            cur_set.insert(ws_rel);
+                        }
                     }
                 }
             }
@@ -1217,9 +1587,8 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
             ) && old_is_py
             {
                 if let Some(op) = old_p {
-                    let norm = op.replace('\\', "/");
-                    if is_safe_rel_path(&norm) {
-                        orig_set.insert(norm);
+                    if let Some(ws_rel) = normalize_repo_rel_to_workspace(op, &repo_prefix) {
+                        orig_set.insert(ws_rel);
                     }
                 }
             }
@@ -1358,8 +1727,9 @@ fn run_independent_reruns(
                 reruns.push(RerunResult {
                     tool: "pytest".to_string(),
                     args: vec!["-q".to_string()],
-                    exit_code: Some(0),
-                    passed: true,
+                    exit_code: None,
+                    passed: false,
+                    status: RerunStatus::Skipped,
                     summary: "skipped (auto: changed test file(s) were deleted; baseline check runs them)"
                         .to_string(),
                 });
@@ -1411,6 +1781,143 @@ fn run_independent_reruns(
         );
     }
 
+    let repo_prefix = git_workspace_prefix(workspace_root);
+    let nested_py_projects: BTreeMap<PathBuf, Vec<String>> = if !has_python {
+        collect_nested_python_tests(workspace_root, diff, &repo_prefix)
+    } else {
+        BTreeMap::new()
+    };
+    let has_nested_python = !nested_py_projects.is_empty();
+
+    // Flag unsupported test ecosystems (or projects with no supported runner) so verification
+    // never silently reports `passed: true` without actually executing tests.
+    if has_nested_python {
+        for (proj_rel, rel_files) in &nested_py_projects {
+            let run_cwd = workspace_root.join(proj_rel);
+            let canon_cwd = fs::canonicalize(&run_cwd).unwrap_or_else(|_| run_cwd.clone());
+            let mut args = vec![
+                "-q".to_string(),
+                "--tb=short".to_string(),
+                "--no-header".to_string(),
+                "--color=no".to_string(),
+                format!("--rootdir={}", canon_cwd.display()),
+            ];
+            if scoped_py_only && !rel_files.is_empty() {
+                args.push("--".to_string());
+                args.extend(rel_files.iter().cloned());
+            }
+            run_test_runner_step_in_cwd(
+                "pytest",
+                args,
+                workspace_root,
+                &run_cwd,
+                options,
+                &mut reruns,
+                &mut rerun_findings,
+            );
+        }
+    }
+
+    let nested_cargo_manifests: Vec<PathBuf> = if !has_rust && options.cargo_manifest_path.is_none()
+    {
+        collect_nested_cargo_manifests(workspace_root, diff, &repo_prefix)
+    } else {
+        Vec::new()
+    };
+    let has_nested_rust = !nested_cargo_manifests.is_empty();
+
+    if has_nested_rust && !scoped_py_only {
+        for manifest_rel in &nested_cargo_manifests {
+            let mut args = vec!["test".to_string(), "--color".to_string(), "never".to_string()];
+            let abs = workspace_root.join(manifest_rel);
+            if cargo_toml_has_workspace_table(&abs) {
+                args.push("--workspace".to_string());
+                args.push("--no-fail-fast".to_string());
+            }
+            args.push("--manifest-path".to_string());
+            args.push(manifest_rel.to_string_lossy().into_owned());
+            run_test_runner_step(
+                "cargo",
+                args,
+                workspace_root,
+                options,
+                &mut reruns,
+                &mut rerun_findings,
+            );
+        }
+    }
+
+    if !scoped_py_only {
+        let node_tests = has_node_tests(workspace_root, diff);
+        let go_tests = has_go_tests(workspace_root, diff);
+        if node_tests {
+            let summary = "Node/JS/TS tests detected, but no supported Node test runner is configured in Code Companion Verify".to_string();
+            rerun_findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "unsupported_test_runner".to_string(),
+                message: summary.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "node".to_string(),
+                args: vec!["test".to_string()],
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Unsupported,
+                summary,
+            });
+        }
+        if go_tests {
+            let summary = "Go tests detected, but no supported Go test runner is configured in Code Companion Verify".to_string();
+            rerun_findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "unsupported_test_runner".to_string(),
+                message: summary.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "go".to_string(),
+                args: vec!["test".to_string()],
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Unsupported,
+                summary,
+            });
+        }
+        if !has_python
+            && !has_nested_python
+            && !has_rust
+            && !has_nested_rust
+            && !node_tests
+            && !go_tests
+        {
+            let summary = "No supported test runner (pytest/cargo test) detected for this workspace".to_string();
+            rerun_findings.push(Finding {
+                check: CheckId::IndependentRerun,
+                severity: Severity::Critical,
+                rule: "unsupported_test_runner".to_string(),
+                message: summary.clone(),
+                file: None,
+                line: None,
+                snippet: None,
+            });
+            reruns.push(RerunResult {
+                tool: "verify".to_string(),
+                args: Vec::new(),
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Unsupported,
+                summary,
+            });
+        }
+    }
+
     // 3. Original baseline tests against new code when any existing test file was modified/deleted/renamed
     if !modified_existing_tests.is_empty() {
         check_original_tests_against_new_code(
@@ -1419,6 +1926,7 @@ fn run_independent_reruns(
             modified_existing_tests,
             approved_test_sha,
             pytest_scope_orig,
+            &repo_prefix,
             &mut reruns,
             &mut rerun_findings,
             &mut orig_test_fg_findings,
@@ -1433,6 +1941,117 @@ fn run_independent_reruns(
         deep_check_note,
         false,
     )
+}
+
+fn collect_nested_python_tests(
+    workspace_root: &Path,
+    diff: &ParsedDiff,
+    repo_prefix: &str,
+) -> BTreeMap<PathBuf, Vec<String>> {
+    let mut grouped: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
+    for file in &diff.files {
+        let Some(raw) = file.new_path.as_deref().or(file.old_path.as_deref()) else {
+            continue;
+        };
+        if !raw.to_ascii_lowercase().ends_with(".py") || !is_test_file(raw) {
+            continue;
+        }
+        let Some(ws_rel) = normalize_repo_rel_to_workspace(raw, repo_prefix) else {
+            continue;
+        };
+        let proj_rel = detect_nested_python_project_root(workspace_root, &ws_rel);
+        if !workspace_root.join(&proj_rel).is_dir() {
+            continue;
+        }
+        let set = grouped.entry(proj_rel.clone()).or_default();
+        if workspace_root.join(&ws_rel).is_file() {
+            let file_rel = Path::new(&ws_rel)
+                .strip_prefix(&proj_rel)
+                .unwrap_or_else(|_| Path::new(&ws_rel))
+                .to_string_lossy()
+                .replace('\\', "/");
+            set.insert(file_rel);
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().collect()))
+        .collect()
+}
+
+fn cargo_toml_has_workspace_table(cargo_toml: &Path) -> bool {
+    fs::read_to_string(cargo_toml).is_ok_and(|text| {
+        text.lines().any(|line| {
+            let t = line.trim();
+            t == "[workspace]" || t.starts_with("[workspace.")
+        })
+    })
+}
+
+fn ensure_isolated_cargo_workspace(cargo_toml: &Path) {
+    if let Ok(mut toml_text) = fs::read_to_string(cargo_toml) {
+        let has_workspace_table = toml_text.lines().any(|line| {
+            let t = line.trim();
+            t == "[workspace]" || t.starts_with("[workspace.")
+        });
+        if !has_workspace_table {
+            if !toml_text.ends_with('\n') {
+                toml_text.push('\n');
+            }
+            toml_text.push_str("\n[workspace]\n");
+            let _ = fs::write(cargo_toml, toml_text);
+        }
+    }
+}
+
+/// Walk upward from `ws_rel` inside `root` to find the governing `Cargo.toml`
+/// (preferring an enclosing `[workspace]` manifest when present, otherwise the nearest crate manifest).
+fn detect_nested_cargo_manifest(root: &Path, ws_rel: &str) -> Option<PathBuf> {
+    let rel_path = Path::new(ws_rel);
+    let mut nearest: Option<PathBuf> = None;
+    let mut workspace_manifest: Option<PathBuf> = None;
+    let mut cur = rel_path.parent();
+    while let Some(dir) = cur {
+        let candidate = dir.join("Cargo.toml");
+        let abs = root.join(&candidate);
+        if abs.is_file() {
+            if nearest.is_none() {
+                nearest = Some(candidate.clone());
+            }
+            if cargo_toml_has_workspace_table(&abs) {
+                workspace_manifest = Some(candidate);
+            }
+        }
+        if dir.as_os_str().is_empty() {
+            break;
+        }
+        cur = dir.parent();
+    }
+    workspace_manifest.or(nearest)
+}
+
+fn collect_nested_cargo_manifests(
+    workspace_root: &Path,
+    diff: &ParsedDiff,
+    repo_prefix: &str,
+) -> Vec<PathBuf> {
+    let mut manifests = BTreeSet::new();
+    for file in &diff.files {
+        let Some(raw) = file.new_path.as_deref().or(file.old_path.as_deref()) else {
+            continue;
+        };
+        let lower = raw.to_ascii_lowercase();
+        if !lower.ends_with(".rs") && !lower.ends_with("cargo.toml") {
+            continue;
+        }
+        let Some(ws_rel) = normalize_repo_rel_to_workspace(raw, repo_prefix) else {
+            continue;
+        };
+        if let Some(manifest) = detect_nested_cargo_manifest(workspace_root, &ws_rel) {
+            manifests.insert(manifest);
+        }
+    }
+    manifests.into_iter().collect()
 }
 
 fn normalize_path_relative_to(raw_path: &str, base: &Path, canon_base: &Path) -> String {
@@ -1459,6 +2078,7 @@ fn run_ruff_new_lint_only(
     reruns: &mut Vec<RerunResult>,
     findings: &mut Vec<Finding>,
 ) {
+    let repo_prefix = git_workspace_prefix(workspace_root);
     let mut changed_py: Vec<(&FileDiff, String)> = Vec::new();
     let mut seen = BTreeSet::new();
     for file in &diff.files {
@@ -1471,15 +2091,17 @@ fn run_ruff_new_lint_only(
         let Some(new_path) = file.new_path.as_deref() else {
             continue;
         };
-        let norm = new_path.replace('\\', "/");
-        if !norm.to_ascii_lowercase().ends_with(".py") || !is_safe_rel_path(&norm) {
+        let Some(ws_rel) = normalize_repo_rel_to_workspace(new_path, &repo_prefix) else {
+            continue;
+        };
+        if !ws_rel.to_ascii_lowercase().ends_with(".py") {
             continue;
         }
-        if !workspace_root.join(&norm).is_file() {
+        if !workspace_root.join(&ws_rel).is_file() {
             continue;
         }
-        if seen.insert(norm.clone()) {
-            changed_py.push((file, norm));
+        if seen.insert(ws_rel.clone()) {
+            changed_py.push((file, ws_rel));
         }
     }
 
@@ -1488,8 +2110,9 @@ fn run_ruff_new_lint_only(
             reruns.push(RerunResult {
                 tool: "ruff".to_string(),
                 args: vec!["check".to_string()],
-                exit_code: Some(0),
-                passed: true,
+                exit_code: None,
+                passed: false,
+                status: RerunStatus::Skipped,
                 summary: "no modified Python files to lint".to_string(),
             });
         }
@@ -1543,6 +2166,7 @@ fn run_ruff_new_lint_only(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Blocked,
                 summary,
             });
             return;
@@ -1563,6 +2187,7 @@ fn run_ruff_new_lint_only(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
             return;
@@ -1592,6 +2217,7 @@ fn run_ruff_new_lint_only(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
             return;
@@ -1636,6 +2262,7 @@ fn run_ruff_new_lint_only(
                     args,
                     exit_code,
                     passed: false,
+                    status: RerunStatus::Incomplete,
                     summary: append_tripwire_note(
                         format!("ruff failed (exit {:?})", exit_code),
                         tripwire_count,
@@ -1647,11 +2274,17 @@ fn run_ruff_new_lint_only(
     };
 
     if current_diags.is_empty() {
+        let ok = tripwire_count == 0;
         reruns.push(RerunResult {
             tool: "ruff".to_string(),
             args,
             exit_code: Some(0),
-            passed: tripwire_count == 0,
+            passed: ok,
+            status: if ok {
+                RerunStatus::Passed
+            } else {
+                RerunStatus::Failed
+            },
             summary: append_tripwire_note("0 new lint errors".to_string(), tripwire_count),
         });
         return;
@@ -1800,11 +2433,17 @@ fn run_ruff_new_lint_only(
         } else {
             "0 new lint errors".to_string()
         };
+        let ok = tripwire_count == 0;
         reruns.push(RerunResult {
             tool: "ruff".to_string(),
             args,
             exit_code: Some(0),
-            passed: tripwire_count == 0,
+            passed: ok,
+            status: if ok {
+                RerunStatus::Passed
+            } else {
+                RerunStatus::Failed
+            },
             summary: append_tripwire_note(summary, tripwire_count),
         });
     } else {
@@ -1825,6 +2464,7 @@ fn run_ruff_new_lint_only(
             args,
             exit_code: exit_code.or(Some(1)),
             passed: false,
+            status: RerunStatus::Failed,
             summary: append_tripwire_note(
                 format!(
                     "{} new lint error(s): ruff {c0} at {f0}:{l0} ({m0})",
@@ -1844,12 +2484,32 @@ fn run_test_runner_step(
     reruns: &mut Vec<RerunResult>,
     findings: &mut Vec<Finding>,
 ) {
+    run_test_runner_step_in_cwd(
+        tool,
+        args,
+        workspace_root,
+        workspace_root,
+        options,
+        reruns,
+        findings,
+    );
+}
+
+fn run_test_runner_step_in_cwd(
+    tool: &str,
+    args: Vec<String>,
+    workspace_root: &Path,
+    run_cwd: &Path,
+    options: &VerifyOptions,
+    reruns: &mut Vec<RerunResult>,
+    findings: &mut Vec<Finding>,
+) {
     let outcome = run_sandboxed_tool(
         tool,
         &args,
         workspace_root,
         workspace_root,
-        workspace_root,
+        run_cwd,
         true, // pytest & cargo test need workspace writes (.pytest_cache / target)
         options.allow_network,
         options,
@@ -1879,6 +2539,7 @@ fn run_test_runner_step(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Blocked,
                 summary,
             });
         }
@@ -1901,6 +2562,7 @@ fn run_test_runner_step(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
         }
@@ -1930,6 +2592,7 @@ fn run_test_runner_step(
                 args,
                 exit_code: None,
                 passed: false,
+                status: RerunStatus::Incomplete,
                 summary: msg,
             });
         }
@@ -1954,11 +2617,17 @@ fn run_test_runner_step(
                         .unwrap_or("ok")
                         .to_string()
                 };
+                let ok = tripwire_count == 0;
                 reruns.push(RerunResult {
                     tool: tool.to_string(),
                     args,
                     exit_code,
-                    passed: tripwire_count == 0,
+                    passed: ok,
+                    status: if ok {
+                        RerunStatus::Passed
+                    } else {
+                        RerunStatus::Failed
+                    },
                     summary: append_tripwire_note(snippet, tripwire_count),
                 });
             } else {
@@ -2034,6 +2703,7 @@ fn run_test_runner_step(
                     args,
                     exit_code,
                     passed: false,
+                    status: RerunStatus::Failed,
                     summary: append_tripwire_note(summary, tripwire_count),
                 });
             }
@@ -2190,6 +2860,30 @@ fn copy_dir_filtered(
     Ok(())
 }
 
+fn push_baseline_incomplete(
+    reruns: &mut Vec<RerunResult>,
+    rerun_findings: &mut Vec<Finding>,
+    summary: String,
+) {
+    rerun_findings.push(Finding {
+        check: CheckId::IndependentRerun,
+        severity: Severity::Critical,
+        rule: "original_tests_incomplete".to_string(),
+        message: format!("Original baseline test verification could not complete: {summary}"),
+        file: None,
+        line: None,
+        snippet: None,
+    });
+    reruns.push(RerunResult {
+        tool: "baseline".to_string(),
+        args: Vec::new(),
+        exit_code: None,
+        passed: false,
+        status: RerunStatus::Incomplete,
+        summary,
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn check_original_tests_against_new_code(
     workspace_root: &Path,
@@ -2197,20 +2891,39 @@ fn check_original_tests_against_new_code(
     modified_existing_tests: &[&FileDiff],
     approved_test_sha: Option<(&str, bool)>,
     pytest_scope_orig: Option<&[String]>,
+    repo_prefix: &str,
     reruns: &mut Vec<RerunResult>,
     rerun_findings: &mut Vec<Finding>,
     fg_findings: &mut Vec<Finding>,
 ) {
     let base_rev = extract_base_rev(options.base_ref.as_deref());
     if base_rev == GIT_EMPTY_TREE_SHA || !git_rev_exists(workspace_root, &base_rev) {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!("baseline git revision `{base_rev}` is unavailable or unborn"),
+        );
         return;
     }
 
-    let Ok(state_dir) = ensure_state_dir(workspace_root) else {
-        return;
+    let state_dir = match ensure_state_dir(workspace_root) {
+        Ok(dir) => dir,
+        Err(err) => {
+            push_baseline_incomplete(
+                reruns,
+                rerun_findings,
+                format!("failed to create `.code-companion` state dir: {err}"),
+            );
+            return;
+        }
     };
     let sandbox_tmp = state_dir.join("sandbox_tmp");
-    if fs::create_dir_all(&sandbox_tmp).is_err() {
+    if let Err(err) = fs::create_dir_all(&sandbox_tmp) {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!("failed to create baseline scratch dir: {err}"),
+        );
         return;
     }
     let seq = SANDBOX_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -2219,7 +2932,12 @@ fn check_original_tests_against_new_code(
 
     let canon_ws =
         fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
-    if copy_dir_filtered(&canon_ws, workspace_root, &orig_dir).is_err() {
+    if let Err(err) = copy_dir_filtered(&canon_ws, workspace_root, &orig_dir) {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!("failed to copy workspace for baseline test run: {err}"),
+        );
         return;
     }
 
@@ -2233,34 +2951,53 @@ fn check_original_tests_against_new_code(
         }
     }
 
+    let mut any_in_workspace = false;
     let mut restored_files: Vec<String> = Vec::new();
     for file in modified_existing_tests {
-        let old_path = file
+        let old_repo_rel = file
             .old_path
             .as_deref()
             .unwrap_or_else(|| file.display_path());
-        if !is_safe_rel_path(old_path) {
+        if !is_safe_rel_path(old_repo_rel) {
             continue;
         }
+        let Some(old_ws_rel) = normalize_repo_rel_to_workspace(old_repo_rel, repo_prefix) else {
+            // Test file belongs to a sibling folder outside `workspace_root`.
+            continue;
+        };
+        any_in_workspace = true;
         if file.change_kind == FileChangeKind::Renamed {
-            if let Some(new_path) = file.new_path.as_deref() {
-                if new_path != old_path && is_safe_rel_path(new_path) {
-                    let _ = fs::remove_file(orig_dir.join(new_path));
+            if let Some(new_repo_rel) = file.new_path.as_deref() {
+                if let Some(new_ws_rel) = normalize_repo_rel_to_workspace(new_repo_rel, repo_prefix)
+                {
+                    if new_ws_rel != old_ws_rel {
+                        let _ = fs::remove_file(orig_dir.join(&new_ws_rel));
+                    }
                 }
             }
         }
-        if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_path) {
-            let dst = orig_dir.join(old_path);
+        if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_repo_rel) {
+            let dst = orig_dir.join(&old_ws_rel);
             if let Some(parent) = dst.parent() {
                 let _ = fs::create_dir_all(parent);
             }
             if fs::write(&dst, bytes).is_ok() {
-                restored_files.push(old_path.to_string());
+                restored_files.push(old_ws_rel);
             }
         }
     }
 
+    if !any_in_workspace {
+        return;
+    }
     if restored_files.is_empty() {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!(
+                "could not restore any modified baseline test file(s) from `{base_rev}`"
+            ),
+        );
         return;
     }
 
@@ -2272,7 +3009,7 @@ fn check_original_tests_against_new_code(
         .any(|p| p.to_ascii_lowercase().ends_with(".rs"));
 
     let canon_orig_dir = fs::canonicalize(&orig_dir).unwrap_or_else(|_| orig_dir.clone());
-    let mut runners: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut runners: Vec<(&str, PathBuf, Vec<String>)> = Vec::new();
     if is_python_project(&orig_dir) && (has_py_restored || !has_rs_restored) {
         let mut py_args = vec![
             "-q".to_string(),
@@ -2290,32 +3027,87 @@ fn check_original_tests_against_new_code(
             if !matching.is_empty() {
                 py_args.push("--".to_string());
                 py_args.extend(matching);
-                runners.push(("pytest", py_args));
+                runners.push(("pytest", orig_dir.clone(), py_args));
             }
         } else {
-            runners.push(("pytest", py_args));
+            runners.push(("pytest", orig_dir.clone(), py_args));
+        }
+    } else if has_py_restored {
+        // Nested Python package run from the git root: group restored test files by package root.
+        let mut grouped: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+        for ws_rel in &restored_files {
+            if !ws_rel.to_ascii_lowercase().ends_with(".py") {
+                continue;
+            }
+            if let Some(scope_files) = pytest_scope_orig {
+                if !scope_files.iter().any(|s| s == ws_rel) {
+                    continue;
+                }
+            }
+            let proj_rel = detect_nested_python_project_root(&orig_dir, ws_rel);
+            let file_rel = Path::new(ws_rel)
+                .strip_prefix(&proj_rel)
+                .unwrap_or_else(|_| Path::new(ws_rel))
+                .to_string_lossy()
+                .replace('\\', "/");
+            if orig_dir.join(&proj_rel).join(&file_rel).is_file() {
+                grouped.entry(proj_rel).or_default().push(file_rel);
+            }
+        }
+        for (proj_rel, rel_files) in grouped {
+            let run_cwd = orig_dir.join(&proj_rel);
+            let canon_cwd = fs::canonicalize(&run_cwd).unwrap_or_else(|_| run_cwd.clone());
+            let mut py_args = vec![
+                "-q".to_string(),
+                "--tb=short".to_string(),
+                "--no-header".to_string(),
+                "--color=no".to_string(),
+                format!("--rootdir={}", canon_cwd.display()),
+                "--".to_string(),
+            ];
+            py_args.extend(rel_files);
+            runners.push(("pytest", run_cwd, py_args));
         }
     }
     let orig_cargo_toml = orig_dir.join(cargo_manifest(options));
     if orig_cargo_toml.exists() && (has_rs_restored || !has_py_restored) && pytest_scope_orig.is_none()
     {
         // Prevent Cargo from walking up out of `orig_dir` into the parent workspace.
-        if let Ok(mut toml_text) = fs::read_to_string(&orig_cargo_toml) {
-            let has_workspace_table = toml_text.lines().any(|line| {
-                let t = line.trim();
-                t == "[workspace]" || t.starts_with("[workspace.")
-            });
-            if !has_workspace_table {
-                if !toml_text.ends_with('\n') {
-                    toml_text.push('\n');
-                }
-                toml_text.push_str("\n[workspace]\n");
-                let _ = fs::write(&orig_cargo_toml, toml_text);
+        ensure_isolated_cargo_workspace(&orig_cargo_toml);
+        runners.push(("cargo", orig_dir.clone(), cargo_test_args(options)));
+    } else if has_rs_restored && options.cargo_manifest_path.is_none() {
+        let mut manifests = BTreeSet::new();
+        for ws_rel in &restored_files {
+            if !ws_rel.to_ascii_lowercase().ends_with(".rs") {
+                continue;
+            }
+            if let Some(manifest) = detect_nested_cargo_manifest(&orig_dir, ws_rel) {
+                manifests.insert(manifest);
             }
         }
-        runners.push(("cargo", cargo_test_args(options)));
+        for manifest_rel in manifests {
+            let abs = orig_dir.join(&manifest_rel);
+            let is_workspace = cargo_toml_has_workspace_table(&abs);
+            ensure_isolated_cargo_workspace(&abs);
+            let mut args = vec!["test".to_string(), "--color".to_string(), "never".to_string()];
+            if is_workspace {
+                args.push("--workspace".to_string());
+                args.push("--no-fail-fast".to_string());
+            }
+            args.push("--manifest-path".to_string());
+            args.push(manifest_rel.to_string_lossy().into_owned());
+            runners.push(("cargo", orig_dir.clone(), args));
+        }
     }
     if runners.is_empty() {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!(
+                "no supported baseline test runner found for restored test file(s): {}",
+                restored_files.join(", ")
+            ),
+        );
         return;
     }
 
@@ -2352,13 +3144,13 @@ fn check_original_tests_against_new_code(
     let mut any_ran = false;
     let mut any_failed = false;
 
-    for (tool, args) in runners {
+    for (tool, run_cwd, args) in runners {
         let outcome = run_sandboxed_tool(
             tool,
             &args,
             workspace_root,
             &orig_dir,
-            &orig_dir,
+            &run_cwd,
             true,
             options.allow_network,
             options,
@@ -2388,6 +3180,7 @@ fn check_original_tests_against_new_code(
                     args,
                     exit_code: None,
                     passed: false,
+                    status: RerunStatus::Blocked,
                     summary,
                 });
                 return;
@@ -2395,6 +3188,15 @@ fn check_original_tests_against_new_code(
             SandboxedToolOutcome::SpawnError(err) => {
                 any_ran = true;
                 any_failed = true;
+                let summary = format!("failed to spawn baseline runner: {err}");
+                reruns.push(RerunResult {
+                    tool: format!("{tool} (baseline)"),
+                    args,
+                    exit_code: None,
+                    passed: false,
+                    status: RerunStatus::Incomplete,
+                    summary,
+                });
                 if !is_approved {
                     fg_findings.push(Finding {
                         check: CheckId::FakeGreen,
@@ -2416,6 +3218,18 @@ fn check_original_tests_against_new_code(
                 emit_tripwire_findings(&format!("{tool} (baseline)"), &tripwire_hits, rerun_findings);
                 any_ran = true;
                 any_failed = true;
+                let summary = append_tripwire_note(
+                    format!("timed out after {timeout_secs}s"),
+                    tripwire_hits.len(),
+                );
+                reruns.push(RerunResult {
+                    tool: format!("{tool} (baseline)"),
+                    args,
+                    exit_code: None,
+                    passed: false,
+                    status: RerunStatus::Incomplete,
+                    summary,
+                });
                 if !is_approved {
                     fg_findings.push(Finding {
                         check: CheckId::FakeGreen,
@@ -2452,11 +3266,17 @@ fn check_original_tests_against_new_code(
                             .unwrap_or("ok")
                             .to_string()
                     };
+                    let ok = tripwire_count == 0;
                     reruns.push(RerunResult {
                         tool: format!("{tool} (baseline)"),
                         args,
                         exit_code,
-                        passed: tripwire_count == 0,
+                        passed: ok,
+                        status: if ok {
+                            RerunStatus::Passed
+                        } else {
+                            RerunStatus::Failed
+                        },
                         summary: append_tripwire_note(snippet, tripwire_count),
                     });
                 } else {
@@ -2522,7 +3342,8 @@ fn check_original_tests_against_new_code(
                         tool: format!("{tool} (baseline)"),
                         args,
                         exit_code,
-                        passed: is_approved && tripwire_count == 0,
+                        passed: false,
+                        status: RerunStatus::Failed,
                         summary: append_tripwire_note(summary, tripwire_count),
                     });
                 }
@@ -2638,13 +3459,30 @@ fn check_claims_vs_actual(
         .find(|p| lower.contains(*p));
 
         if let Some(phrase) = claims_tests_pass {
-            let failed_reruns: Vec<&RerunResult> = reruns.iter().filter(|r| !r.passed).collect();
+            let failed_reruns: Vec<&RerunResult> = reruns
+                .iter()
+                .filter(|r| !matches!(r.status, RerunStatus::Passed | RerunStatus::Skipped))
+                .collect();
             if !failed_reruns.is_empty() {
+                let all_failed = failed_reruns
+                    .iter()
+                    .all(|r| r.status == RerunStatus::Failed);
                 let names: Vec<String> = failed_reruns
                     .iter()
-                    .map(|r| format!("{} (exit {:?})", r.tool, r.exit_code))
+                    .map(|r| {
+                        if all_failed {
+                            format!("{} (exit {:?})", r.tool, r.exit_code)
+                        } else {
+                            format!("{} ({}, exit {:?})", r.tool, r.status.as_str(), r.exit_code)
+                        }
+                    })
                     .collect();
-                let actual = format!("Independent rerun failed: {}", names.join(", "));
+                let prefix = if all_failed {
+                    "Independent rerun failed"
+                } else {
+                    "Independent rerun did not pass"
+                };
+                let actual = format!("{prefix}: {}", names.join(", "));
                 mismatches.push(ClaimMismatch {
                     claim: format!("PR claims \"{phrase}\""),
                     actual: actual.clone(),
@@ -2832,8 +3670,10 @@ fn check_claims_vs_actual(
             .iter()
             .find(|p| lower.contains(*p));
         if let Some(phrase) = claims_lint_clean {
-            if let Some(ruff) = reruns.iter().find(|r| r.tool == "ruff" && !r.passed) {
-                let actual = format!("ruff exited with {:?}", ruff.exit_code);
+            if let Some(ruff) = reruns.iter().find(|r| {
+                r.tool == "ruff" && !matches!(r.status, RerunStatus::Passed | RerunStatus::Skipped)
+            }) {
+                let actual = format!("ruff {} (exit {:?})", ruff.status.as_str(), ruff.exit_code);
                 mismatches.push(ClaimMismatch {
                     claim: format!("PR claims \"{phrase}\""),
                     actual: actual.clone(),
@@ -2861,6 +3701,108 @@ fn is_python_project(workspace_root: &Path) -> bool {
         || workspace_root.join("requirements.txt").exists()
         || workspace_root.join("setup.py").exists();
     has_python_config || has_python_test_files(workspace_root)
+}
+
+fn is_js_ts_test_file(path: &str) -> bool {
+    if !is_test_file(path) {
+        return false;
+    }
+    let lower = path.to_ascii_lowercase();
+    [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
+fn is_go_test_file(path: &str) -> bool {
+    path.to_ascii_lowercase().ends_with("_test.go")
+}
+
+fn has_shallow_matching_test_file(
+    workspace_root: &Path,
+    predicate: fn(&str) -> bool,
+) -> bool {
+    fn walk(root: &Path, dir: &Path, depth: usize, predicate: fn(&str) -> bool) -> bool {
+        if depth > 3 {
+            return false;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if path.is_dir() {
+                if matches!(
+                    name,
+                    ".git" | ".code-companion" | "node_modules" | "target" | "dist" | "build" | ".venv" | "venv"
+                ) {
+                    continue;
+                }
+                if walk(root, &path, depth + 1, predicate) {
+                    return true;
+                }
+            } else if path.is_file() {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if predicate(&rel) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    walk(workspace_root, workspace_root, 0, predicate)
+}
+
+fn package_json_has_test_script(package_json: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(package_json) else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return false;
+    };
+    let Some(script) = val
+        .get("scripts")
+        .and_then(|s| s.get("test"))
+        .and_then(|t| t.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return false;
+    };
+    !script.to_ascii_lowercase().contains("no test specified")
+}
+
+fn has_node_tests(workspace_root: &Path, diff: &ParsedDiff) -> bool {
+    let diff_has_js_test = diff.files.iter().any(|f| {
+        f.old_path.as_deref().is_some_and(is_js_ts_test_file)
+            || f.new_path.as_deref().is_some_and(is_js_ts_test_file)
+    });
+    if diff_has_js_test {
+        return true;
+    }
+    let pkg = workspace_root.join("package.json");
+    if pkg.is_file() && package_json_has_test_script(&pkg) {
+        return true;
+    }
+    has_shallow_matching_test_file(workspace_root, is_js_ts_test_file)
+}
+
+fn has_go_tests(workspace_root: &Path, diff: &ParsedDiff) -> bool {
+    let diff_has_go_test = diff.files.iter().any(|f| {
+        f.old_path.as_deref().is_some_and(is_go_test_file)
+            || f.new_path.as_deref().is_some_and(is_go_test_file)
+    });
+    if diff_has_go_test {
+        return true;
+    }
+    workspace_root.join("go.mod").is_file()
+        && has_shallow_matching_test_file(workspace_root, is_go_test_file)
 }
 
 fn parse_runner_failures(

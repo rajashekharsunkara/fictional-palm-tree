@@ -8,8 +8,8 @@ pub mod hits;
 pub mod hooks;
 
 pub use checks::{
-    CheckId, CheckResult, CheckStatus, ClaimMismatch, Finding, RerunResult, RunTestsMode, Severity,
-    VerificationReport, VerifierEngine, VerifyOptions,
+    CheckId, CheckResult, CheckStatus, ClaimMismatch, Finding, RerunResult, RerunStatus,
+    RunTestsMode, Severity, VerificationReport, VerifierEngine, VerifyOptions,
 };
 pub use diff::{
     collect_git_diff, current_git_head_or_empty_tree, parse_unified_diff, DiffHunk, DiffLine,
