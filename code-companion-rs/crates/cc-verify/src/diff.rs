@@ -219,6 +219,22 @@ pub(crate) fn git_rev_exists(workspace_root: &Path, rev: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Return the normalized repo-relative prefix of `workspace_root` (without a trailing `/`),
+/// or an empty string when `workspace_root` is the git root or not inside a git work tree.
+pub(crate) fn git_workspace_prefix(workspace_root: &Path) -> String {
+    let Ok(out) = run_git(workspace_root, &["rev-parse", "--show-prefix"]) else {
+        return String::new();
+    };
+    if !out.status.success() {
+        return String::new();
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .replace('\\', "/")
+        .trim_matches('/')
+        .to_string()
+}
+
 /// Fetch raw file bytes for `rel_path` at `rev` using `git show`, or `None` if unavailable.
 pub(crate) fn git_show_file_bytes(
     workspace_root: &Path,

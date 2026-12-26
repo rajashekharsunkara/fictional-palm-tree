@@ -289,3 +289,120 @@ fn banners_distinguish_all_rerun_states_honestly() {
     assert!(md_empty.contains("did not run tests"), "md={md_empty}");
     assert!(!md_empty.contains("Deep clean-room check RAN"), "md={md_empty}");
 }
+
+#[test]
+fn nested_python_original_tests_catch_weakened_expectation_from_root_and_package_dir() {
+    let repo = tempfile::tempdir().unwrap();
+    init_git(repo.path());
+    let pkg = repo.path().join("packages/app");
+    fs::create_dir_all(pkg.join("tests")).unwrap();
+    fs::write(
+        pkg.join("pyproject.toml"),
+        "[tool.pytest.ini_options]\npythonpath = [\".\"]\n",
+    )
+    .unwrap();
+    fs::write(pkg.join("calc.py"), "def add(a, b):\n    return a + b\n").unwrap();
+    fs::write(
+        pkg.join("tests/test_calc.py"),
+        "from calc import add\n\n\ndef test_add():\n    assert add(2, 2) == 4\n",
+    )
+    .unwrap();
+    let base_sha = commit_all(repo.path(), "baseline");
+
+    // Break implementation to return 5 and rewrite the test from expecting 4 to expecting 5.
+    fs::write(pkg.join("calc.py"), "def add(a, b):\n    return 5\n").unwrap();
+    fs::write(
+        pkg.join("tests/test_calc.py"),
+        "from calc import add\n\n\ndef test_add():\n    assert add(2, 2) == 5\n",
+    )
+    .unwrap();
+
+    for (label, target_dir) in [("git root", repo.path()), ("package dir", pkg.as_path())] {
+        for mode in [RunTestsMode::Always, RunTestsMode::Auto] {
+            let mut opts = VerifyOptions::new();
+            opts.run_tests_mode = Some(mode);
+            opts.base_ref = Some(base_sha.clone());
+            let report = VerifierEngine::new().run(target_dir, &opts).unwrap();
+
+            assert!(
+                !report.passed,
+                "{label} ({mode:?}) must fail against original baseline: {:?}",
+                report.checks
+            );
+            let cur_pytest = report
+                .reruns
+                .iter()
+                .find(|r| r.tool == "pytest")
+                .unwrap_or_else(|| panic!("{label} ({mode:?}): expected current pytest rerun: {:?}", report.reruns));
+            assert_eq!(
+                cur_pytest.status,
+                RerunStatus::Passed,
+                "{label} ({mode:?}): weakened current pytest should pass: {cur_pytest:?}"
+            );
+            let orig_pytest = report
+                .reruns
+                .iter()
+                .find(|r| r.tool == "pytest (baseline)")
+                .unwrap_or_else(|| panic!("{label} ({mode:?}): expected baseline pytest rerun: {:?}", report.reruns));
+            assert_eq!(
+                orig_pytest.status,
+                RerunStatus::Failed,
+                "{label} ({mode:?}): original baseline pytest must fail: {orig_pytest:?}"
+            );
+            let fg = report
+                .checks
+                .iter()
+                .find(|c| c.id == CheckId::FakeGreen)
+                .unwrap();
+            assert!(
+                fg.findings.iter().any(|f| {
+                    f.rule == "original_tests_failed"
+                        && f.severity == Severity::Critical
+                        && f.message.contains("test_add")
+                }),
+                "{label} ({mode:?}): expected original_tests_failed for test_add: {:?}",
+                fg.findings
+            );
+        }
+    }
+}
+
+#[test]
+fn original_tests_report_incomplete_instead_of_silently_returning() {
+    let ws = tempfile::tempdir().unwrap();
+    init_git(ws.path());
+    fs::write(ws.path().join("README.md"), "# demo\n").unwrap();
+    let _base = commit_all(ws.path(), "baseline");
+
+    let diff = parse_unified_diff(
+        "diff --git a/tests/test_missing.py b/tests/test_missing.py\n--- a/tests/test_missing.py\n+++ b/tests/test_missing.py\n@@ -1,1 +1,1 @@\n-assert add(2, 2) == 4\n+assert add(2, 2) == 5\n",
+    );
+    let mut opts = VerifyOptions::new();
+    opts.run_tests_mode = Some(RunTestsMode::Always);
+    opts.base_ref = Some("nonexistent-base-ref".to_string());
+    opts.diff_override = Some(diff);
+
+    let report = VerifierEngine::new().run(ws.path(), &opts).unwrap();
+    assert!(!report.passed);
+    let baseline = report
+        .reruns
+        .iter()
+        .find(|r| r.tool == "baseline")
+        .expect("expected explicit incomplete baseline rerun");
+    assert_eq!(baseline.status, RerunStatus::Incomplete);
+    assert!(!baseline.passed);
+
+    let rerun_check = report
+        .checks
+        .iter()
+        .find(|c| c.id == CheckId::IndependentRerun)
+        .unwrap();
+    assert!(rerun_check
+        .findings
+        .iter()
+        .any(|f| f.rule == "original_tests_incomplete" && f.severity == Severity::Critical));
+
+    let md = format_report(&report, ReportFormat::Markdown);
+    assert!(md.contains("INCOMPLETE"), "md={md}");
+    assert!(!md.contains("Deep clean-room check RAN"), "md={md}");
+}

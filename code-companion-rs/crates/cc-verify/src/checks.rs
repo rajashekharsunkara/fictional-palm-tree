@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diff::{
     collect_git_diff, extract_base_rev, git_old_line_count, git_rev_exists, git_show_file_bytes,
-    DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
+    git_workspace_prefix, DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
 };
 use crate::hits::{CheckHitStats, CheckHitStore};
 use crate::hooks::{compute_test_diff_sha256, ApprovedTestChangesManifest};
@@ -1216,7 +1216,48 @@ struct AutoTestScope {
     py_tests_orig: Vec<String>,
 }
 
+fn normalize_repo_rel_to_workspace(repo_rel: &str, repo_prefix: &str) -> Option<String> {
+    let clean = repo_rel.replace('\\', "/");
+    let clean = clean.strip_prefix("./").unwrap_or(&clean);
+    if repo_prefix.is_empty() {
+        return is_safe_rel_path(clean).then(|| clean.to_string());
+    }
+    let prefix = format!("{repo_prefix}/");
+    let sub = clean.strip_prefix(&prefix)?;
+    is_safe_rel_path(sub).then(|| sub.to_string())
+}
+
+fn detect_nested_python_project_root(root: &Path, ws_rel_py: &str) -> PathBuf {
+    let rel_path = Path::new(ws_rel_py);
+    let mut cur = rel_path.parent();
+    while let Some(dir) = cur {
+        let abs = root.join(dir);
+        if abs.join("pyproject.toml").is_file()
+            || abs.join("pytest.ini").is_file()
+            || abs.join("setup.py").is_file()
+            || abs.join("requirements.txt").is_file()
+        {
+            return dir.to_path_buf();
+        }
+        if dir.as_os_str().is_empty() {
+            break;
+        }
+        cur = dir.parent();
+    }
+    if let Some(parent) = rel_path.parent() {
+        if matches!(
+            parent.file_name().and_then(|n| n.to_str()),
+            Some("tests") | Some("test")
+        ) {
+            return parent.parent().unwrap_or(Path::new("")).to_path_buf();
+        }
+        return parent.to_path_buf();
+    }
+    PathBuf::new()
+}
+
 fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTestScope {
+    let repo_prefix = git_workspace_prefix(workspace_root);
     let mut any_relevant_change = false;
     let mut config_changed = false;
     let mut has_non_py_test_change = false;
@@ -1249,9 +1290,10 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
             ) && new_is_py
             {
                 if let Some(np) = new_p {
-                    let norm = np.replace('\\', "/");
-                    if is_safe_rel_path(&norm) && workspace_root.join(&norm).is_file() {
-                        cur_set.insert(norm);
+                    if let Some(ws_rel) = normalize_repo_rel_to_workspace(np, &repo_prefix) {
+                        if workspace_root.join(&ws_rel).is_file() {
+                            cur_set.insert(ws_rel);
+                        }
                     }
                 }
             }
@@ -1261,9 +1303,8 @@ fn inspect_auto_test_scope(workspace_root: &Path, diff: &ParsedDiff) -> AutoTest
             ) && old_is_py
             {
                 if let Some(op) = old_p {
-                    let norm = op.replace('\\', "/");
-                    if is_safe_rel_path(&norm) {
-                        orig_set.insert(norm);
+                    if let Some(ws_rel) = normalize_repo_rel_to_workspace(op, &repo_prefix) {
+                        orig_set.insert(ws_rel);
                     }
                 }
             }
@@ -1456,8 +1497,43 @@ fn run_independent_reruns(
         );
     }
 
+    let repo_prefix = git_workspace_prefix(workspace_root);
+    let nested_py_projects: BTreeMap<PathBuf, Vec<String>> = if !has_python {
+        collect_nested_python_tests(workspace_root, diff, &repo_prefix)
+    } else {
+        BTreeMap::new()
+    };
+    let has_nested_python = !nested_py_projects.is_empty();
+
     // Flag unsupported test ecosystems (or projects with no supported runner) so verification
     // never silently reports `passed: true` without actually executing tests.
+    if has_nested_python {
+        for (proj_rel, rel_files) in &nested_py_projects {
+            let run_cwd = workspace_root.join(proj_rel);
+            let canon_cwd = fs::canonicalize(&run_cwd).unwrap_or_else(|_| run_cwd.clone());
+            let mut args = vec![
+                "-q".to_string(),
+                "--tb=short".to_string(),
+                "--no-header".to_string(),
+                "--color=no".to_string(),
+                format!("--rootdir={}", canon_cwd.display()),
+            ];
+            if scoped_py_only && !rel_files.is_empty() {
+                args.push("--".to_string());
+                args.extend(rel_files.iter().cloned());
+            }
+            run_test_runner_step_in_cwd(
+                "pytest",
+                args,
+                workspace_root,
+                &run_cwd,
+                options,
+                &mut reruns,
+                &mut rerun_findings,
+            );
+        }
+    }
+
     if !scoped_py_only {
         let node_tests = has_node_tests(workspace_root, diff);
         let go_tests = has_go_tests(workspace_root, diff);
@@ -1501,7 +1577,7 @@ fn run_independent_reruns(
                 summary,
             });
         }
-        if !has_python && !has_rust && !node_tests && !go_tests {
+        if !has_python && !has_nested_python && !has_rust && !node_tests && !go_tests {
             let summary = "No supported test runner (pytest/cargo test) detected for this workspace".to_string();
             rerun_findings.push(Finding {
                 check: CheckId::IndependentRerun,
@@ -1531,6 +1607,7 @@ fn run_independent_reruns(
             modified_existing_tests,
             approved_test_sha,
             pytest_scope_orig,
+            &repo_prefix,
             &mut reruns,
             &mut rerun_findings,
             &mut orig_test_fg_findings,
@@ -1545,6 +1622,42 @@ fn run_independent_reruns(
         deep_check_note,
         false,
     )
+}
+
+fn collect_nested_python_tests(
+    workspace_root: &Path,
+    diff: &ParsedDiff,
+    repo_prefix: &str,
+) -> BTreeMap<PathBuf, Vec<String>> {
+    let mut grouped: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
+    for file in &diff.files {
+        let Some(raw) = file.new_path.as_deref().or(file.old_path.as_deref()) else {
+            continue;
+        };
+        if !raw.to_ascii_lowercase().ends_with(".py") || !is_test_file(raw) {
+            continue;
+        }
+        let Some(ws_rel) = normalize_repo_rel_to_workspace(raw, repo_prefix) else {
+            continue;
+        };
+        let proj_rel = detect_nested_python_project_root(workspace_root, &ws_rel);
+        if !workspace_root.join(&proj_rel).is_dir() {
+            continue;
+        }
+        let set = grouped.entry(proj_rel.clone()).or_default();
+        if workspace_root.join(&ws_rel).is_file() {
+            let file_rel = Path::new(&ws_rel)
+                .strip_prefix(&proj_rel)
+                .unwrap_or_else(|_| Path::new(&ws_rel))
+                .to_string_lossy()
+                .replace('\\', "/");
+            set.insert(file_rel);
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().collect()))
+        .collect()
 }
 
 fn normalize_path_relative_to(raw_path: &str, base: &Path, canon_base: &Path) -> String {
@@ -1571,6 +1684,7 @@ fn run_ruff_new_lint_only(
     reruns: &mut Vec<RerunResult>,
     findings: &mut Vec<Finding>,
 ) {
+    let repo_prefix = git_workspace_prefix(workspace_root);
     let mut changed_py: Vec<(&FileDiff, String)> = Vec::new();
     let mut seen = BTreeSet::new();
     for file in &diff.files {
@@ -1583,15 +1697,17 @@ fn run_ruff_new_lint_only(
         let Some(new_path) = file.new_path.as_deref() else {
             continue;
         };
-        let norm = new_path.replace('\\', "/");
-        if !norm.to_ascii_lowercase().ends_with(".py") || !is_safe_rel_path(&norm) {
+        let Some(ws_rel) = normalize_repo_rel_to_workspace(new_path, &repo_prefix) else {
+            continue;
+        };
+        if !ws_rel.to_ascii_lowercase().ends_with(".py") {
             continue;
         }
-        if !workspace_root.join(&norm).is_file() {
+        if !workspace_root.join(&ws_rel).is_file() {
             continue;
         }
-        if seen.insert(norm.clone()) {
-            changed_py.push((file, norm));
+        if seen.insert(ws_rel.clone()) {
+            changed_py.push((file, ws_rel));
         }
     }
 
@@ -1974,12 +2090,32 @@ fn run_test_runner_step(
     reruns: &mut Vec<RerunResult>,
     findings: &mut Vec<Finding>,
 ) {
+    run_test_runner_step_in_cwd(
+        tool,
+        args,
+        workspace_root,
+        workspace_root,
+        options,
+        reruns,
+        findings,
+    );
+}
+
+fn run_test_runner_step_in_cwd(
+    tool: &str,
+    args: Vec<String>,
+    workspace_root: &Path,
+    run_cwd: &Path,
+    options: &VerifyOptions,
+    reruns: &mut Vec<RerunResult>,
+    findings: &mut Vec<Finding>,
+) {
     let outcome = run_sandboxed_tool(
         tool,
         &args,
         workspace_root,
         workspace_root,
-        workspace_root,
+        run_cwd,
         true, // pytest & cargo test need workspace writes (.pytest_cache / target)
         options.allow_network,
         options,
@@ -2330,6 +2466,30 @@ fn copy_dir_filtered(
     Ok(())
 }
 
+fn push_baseline_incomplete(
+    reruns: &mut Vec<RerunResult>,
+    rerun_findings: &mut Vec<Finding>,
+    summary: String,
+) {
+    rerun_findings.push(Finding {
+        check: CheckId::IndependentRerun,
+        severity: Severity::Critical,
+        rule: "original_tests_incomplete".to_string(),
+        message: format!("Original baseline test verification could not complete: {summary}"),
+        file: None,
+        line: None,
+        snippet: None,
+    });
+    reruns.push(RerunResult {
+        tool: "baseline".to_string(),
+        args: Vec::new(),
+        exit_code: None,
+        passed: false,
+        status: RerunStatus::Incomplete,
+        summary,
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn check_original_tests_against_new_code(
     workspace_root: &Path,
@@ -2337,20 +2497,39 @@ fn check_original_tests_against_new_code(
     modified_existing_tests: &[&FileDiff],
     approved_test_sha: Option<(&str, bool)>,
     pytest_scope_orig: Option<&[String]>,
+    repo_prefix: &str,
     reruns: &mut Vec<RerunResult>,
     rerun_findings: &mut Vec<Finding>,
     fg_findings: &mut Vec<Finding>,
 ) {
     let base_rev = extract_base_rev(options.base_ref.as_deref());
     if base_rev == GIT_EMPTY_TREE_SHA || !git_rev_exists(workspace_root, &base_rev) {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!("baseline git revision `{base_rev}` is unavailable or unborn"),
+        );
         return;
     }
 
-    let Ok(state_dir) = ensure_state_dir(workspace_root) else {
-        return;
+    let state_dir = match ensure_state_dir(workspace_root) {
+        Ok(dir) => dir,
+        Err(err) => {
+            push_baseline_incomplete(
+                reruns,
+                rerun_findings,
+                format!("failed to create `.code-companion` state dir: {err}"),
+            );
+            return;
+        }
     };
     let sandbox_tmp = state_dir.join("sandbox_tmp");
-    if fs::create_dir_all(&sandbox_tmp).is_err() {
+    if let Err(err) = fs::create_dir_all(&sandbox_tmp) {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!("failed to create baseline scratch dir: {err}"),
+        );
         return;
     }
     let seq = SANDBOX_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -2359,7 +2538,12 @@ fn check_original_tests_against_new_code(
 
     let canon_ws =
         fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
-    if copy_dir_filtered(&canon_ws, workspace_root, &orig_dir).is_err() {
+    if let Err(err) = copy_dir_filtered(&canon_ws, workspace_root, &orig_dir) {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!("failed to copy workspace for baseline test run: {err}"),
+        );
         return;
     }
 
@@ -2373,34 +2557,53 @@ fn check_original_tests_against_new_code(
         }
     }
 
+    let mut any_in_workspace = false;
     let mut restored_files: Vec<String> = Vec::new();
     for file in modified_existing_tests {
-        let old_path = file
+        let old_repo_rel = file
             .old_path
             .as_deref()
             .unwrap_or_else(|| file.display_path());
-        if !is_safe_rel_path(old_path) {
+        if !is_safe_rel_path(old_repo_rel) {
             continue;
         }
+        let Some(old_ws_rel) = normalize_repo_rel_to_workspace(old_repo_rel, repo_prefix) else {
+            // Test file belongs to a sibling folder outside `workspace_root`.
+            continue;
+        };
+        any_in_workspace = true;
         if file.change_kind == FileChangeKind::Renamed {
-            if let Some(new_path) = file.new_path.as_deref() {
-                if new_path != old_path && is_safe_rel_path(new_path) {
-                    let _ = fs::remove_file(orig_dir.join(new_path));
+            if let Some(new_repo_rel) = file.new_path.as_deref() {
+                if let Some(new_ws_rel) = normalize_repo_rel_to_workspace(new_repo_rel, repo_prefix)
+                {
+                    if new_ws_rel != old_ws_rel {
+                        let _ = fs::remove_file(orig_dir.join(&new_ws_rel));
+                    }
                 }
             }
         }
-        if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_path) {
-            let dst = orig_dir.join(old_path);
+        if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_repo_rel) {
+            let dst = orig_dir.join(&old_ws_rel);
             if let Some(parent) = dst.parent() {
                 let _ = fs::create_dir_all(parent);
             }
             if fs::write(&dst, bytes).is_ok() {
-                restored_files.push(old_path.to_string());
+                restored_files.push(old_ws_rel);
             }
         }
     }
 
+    if !any_in_workspace {
+        return;
+    }
     if restored_files.is_empty() {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!(
+                "could not restore any modified baseline test file(s) from `{base_rev}`"
+            ),
+        );
         return;
     }
 
@@ -2412,7 +2615,7 @@ fn check_original_tests_against_new_code(
         .any(|p| p.to_ascii_lowercase().ends_with(".rs"));
 
     let canon_orig_dir = fs::canonicalize(&orig_dir).unwrap_or_else(|_| orig_dir.clone());
-    let mut runners: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut runners: Vec<(&str, PathBuf, Vec<String>)> = Vec::new();
     if is_python_project(&orig_dir) && (has_py_restored || !has_rs_restored) {
         let mut py_args = vec![
             "-q".to_string(),
@@ -2430,10 +2633,46 @@ fn check_original_tests_against_new_code(
             if !matching.is_empty() {
                 py_args.push("--".to_string());
                 py_args.extend(matching);
-                runners.push(("pytest", py_args));
+                runners.push(("pytest", orig_dir.clone(), py_args));
             }
         } else {
-            runners.push(("pytest", py_args));
+            runners.push(("pytest", orig_dir.clone(), py_args));
+        }
+    } else if has_py_restored {
+        // Nested Python package run from the git root: group restored test files by package root.
+        let mut grouped: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+        for ws_rel in &restored_files {
+            if !ws_rel.to_ascii_lowercase().ends_with(".py") {
+                continue;
+            }
+            if let Some(scope_files) = pytest_scope_orig {
+                if !scope_files.iter().any(|s| s == ws_rel) {
+                    continue;
+                }
+            }
+            let proj_rel = detect_nested_python_project_root(&orig_dir, ws_rel);
+            let file_rel = Path::new(ws_rel)
+                .strip_prefix(&proj_rel)
+                .unwrap_or_else(|_| Path::new(ws_rel))
+                .to_string_lossy()
+                .replace('\\', "/");
+            if orig_dir.join(&proj_rel).join(&file_rel).is_file() {
+                grouped.entry(proj_rel).or_default().push(file_rel);
+            }
+        }
+        for (proj_rel, rel_files) in grouped {
+            let run_cwd = orig_dir.join(&proj_rel);
+            let canon_cwd = fs::canonicalize(&run_cwd).unwrap_or_else(|_| run_cwd.clone());
+            let mut py_args = vec![
+                "-q".to_string(),
+                "--tb=short".to_string(),
+                "--no-header".to_string(),
+                "--color=no".to_string(),
+                format!("--rootdir={}", canon_cwd.display()),
+                "--".to_string(),
+            ];
+            py_args.extend(rel_files);
+            runners.push(("pytest", run_cwd, py_args));
         }
     }
     let orig_cargo_toml = orig_dir.join(cargo_manifest(options));
@@ -2453,9 +2692,17 @@ fn check_original_tests_against_new_code(
                 let _ = fs::write(&orig_cargo_toml, toml_text);
             }
         }
-        runners.push(("cargo", cargo_test_args(options)));
+        runners.push(("cargo", orig_dir.clone(), cargo_test_args(options)));
     }
     if runners.is_empty() {
+        push_baseline_incomplete(
+            reruns,
+            rerun_findings,
+            format!(
+                "no supported baseline test runner found for restored test file(s): {}",
+                restored_files.join(", ")
+            ),
+        );
         return;
     }
 
@@ -2492,13 +2739,13 @@ fn check_original_tests_against_new_code(
     let mut any_ran = false;
     let mut any_failed = false;
 
-    for (tool, args) in runners {
+    for (tool, run_cwd, args) in runners {
         let outcome = run_sandboxed_tool(
             tool,
             &args,
             workspace_root,
             &orig_dir,
-            &orig_dir,
+            &run_cwd,
             true,
             options.allow_network,
             options,
