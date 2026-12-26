@@ -1272,6 +1272,8 @@ fn validate_git_command(
             || arg.starts_with("--work-tree=")
             || arg == "--exec-path"
             || arg.starts_with("--exec-path=")
+            || arg == "--config-env"
+            || arg.starts_with("--config-env=")
         {
             dangerous_global_flag = Some(arg);
             idx += if arg.contains('=') { 1 } else { 2 };
@@ -1329,7 +1331,8 @@ fn validate_git_command(
     }
 
     let mut has_no_index = false;
-    for arg in sub_args {
+    let mut sub_idx = 0;
+    while let Some(arg) = sub_args.get(sub_idx).map(String::as_str) {
         if arg == "--no-index" {
             has_no_index = true;
             if !escalated {
@@ -1338,6 +1341,7 @@ fn validate_git_command(
                     reason: "--no-index is restricted in bounded mode".to_string(),
                 });
             }
+            sub_idx += 1;
             continue;
         }
         if (arg == "--ext-diff" || arg == "--textconv") && (!escalated || !profile.can_write()) {
@@ -1355,16 +1359,28 @@ fn validate_git_command(
                 });
             }
             policy.resolve_safe_path(out_path, false)?;
+            sub_idx += 1;
             continue;
         }
-        if arg == "--output" && (!escalated || !profile.can_write()) {
-            return Err(SecurityError::CommandRequiresEscalation {
-                command: format!("git {sub} --output"),
-                reason: "writing git output to a file requires escalation and write permission"
-                    .to_string(),
-            });
+        if arg == "--output" {
+            if !escalated || !profile.can_write() {
+                return Err(SecurityError::CommandRequiresEscalation {
+                    command: format!("git {sub} --output"),
+                    reason: "writing git output to a file requires escalation and write permission"
+                        .to_string(),
+                });
+            }
+            let Some(out_path) = sub_args.get(sub_idx + 1) else {
+                return Err(SecurityError::CommandParseError(format!(
+                    "git {sub} --output requires a file path argument"
+                )));
+            };
+            policy.resolve_safe_path(out_path, false)?;
+            sub_idx += 2;
+            continue;
         }
         if arg == "--" || arg.starts_with('-') {
+            sub_idx += 1;
             continue;
         }
         if sub == "branch"
@@ -1375,11 +1391,13 @@ fn validate_git_command(
             // The read-only branch validator has required --list/-l for positional
             // patterns. A simple ref filter such as feat* is not a filesystem path.
             // Keep path-shaped and revision/path arguments on the normal path checks.
+            sub_idx += 1;
             continue;
         }
         if !escalated || has_no_index || is_explicit_path_arg(arg) || arg.contains(':') {
             validate_git_arg_path(arg, policy)?;
         }
+        sub_idx += 1;
     }
 
     Ok(())
@@ -2313,6 +2331,58 @@ mod tests {
         assert_eq!(
             env.get("PYTHONUSERBASE").map(String::as_str),
             Some(expected_base.as_str())
+        );
+    }
+
+    #[test]
+    fn git_config_env_and_space_separated_output_are_validated() {
+        let ws = tempfile::tempdir().unwrap();
+        let policy = WorkspacePolicy::new(ws.path().to_path_buf()).unwrap();
+
+        // `--config-env` must be blocked in bounded/read-only mode (both `=` and space-separated).
+        for cmd in [
+            "git --config-env=core.fsmonitor=EVIL status",
+            "git --config-env core.fsmonitor=EVIL status",
+        ] {
+            let err =
+                validate_and_split_command(cmd, &policy, PermissionProfile::ReadOnly, false)
+                    .unwrap_err();
+            assert!(
+                matches!(err, SecurityError::CommandRequiresEscalation { .. }),
+                "expected escalation error for `{cmd}`, got {err:?}"
+            );
+        }
+
+        // Space-separated `--output` must reject protected/escaping/missing targets even when escalated + Full.
+        for cmd in [
+            "git diff --output .env",
+            "git diff --output ../escape.patch",
+            "git diff --output",
+        ] {
+            assert!(
+                validate_and_split_command(cmd, &policy, PermissionProfile::Full, true).is_err(),
+                "expected `{cmd}` to be rejected in Full escalated mode"
+            );
+        }
+        // Safe workspace-relative output path is allowed when escalated + Full.
+        assert!(
+            validate_and_split_command(
+                "git diff --output out.patch",
+                &policy,
+                PermissionProfile::Full,
+                true,
+            )
+            .is_ok()
+        );
+        // ReadOnly/non-escalated still blocks `--output`.
+        assert!(
+            validate_and_split_command(
+                "git diff --output out.patch",
+                &policy,
+                PermissionProfile::ReadOnly,
+                false,
+            )
+            .is_err()
         );
     }
 }
