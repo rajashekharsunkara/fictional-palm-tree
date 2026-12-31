@@ -2,14 +2,33 @@
 
 ## Follow-up prompts after Round 56
 
-Send one file to each agent. These standalone prompts supersede earlier assignment locations and startup instructions. Use the shared branch `codex/stage1-round56` or the matching local files. Results belong in each role’s new `followup_56/` folder. Preparation is not completion.
+**Standing assignments through Stage 1.** Give each agent one entire file below. Each file includes its role, prior failures, required experiments, decision tables, shared eight-part rubric, handoff format and ongoing work cycle. Use the same file to resume after any interruption. The current assignments supersede earlier prompts. Start from the shared `codex/stage1-round56` snapshot or matching local files and check for newer coordinator evidence.
 
 - [Agent 1 · Preserve saves and make the preview genuinely usable](evaluation/stage1_prompts_56/1-writers.md)
 - [Agent 2 · Make confirmation reports complete and time-aware](evaluation/stage1_prompts_56/2-confirmation.md)
 - [Agent 3 · Keep live undo distinct from interrupted work](evaluation/stage1_prompts_56/3-attribution.md)
 - [Agent 4 · Require real provider evidence before awarding credit](evaluation/stage1_prompts_56/4-acceptance.md)
 
-The coordinator retains independent freshness, service restart and integration. The earlier prompts below document prior rounds.
+### How to resume and integrate
+
+Each agent owns only `evaluation/stage1_parallel/<role>/followup_56/` and private scratch. Resume from that folder’s HANDOFF.md. Keep earlier attempts intact. A running command is work in progress. Check its status before starting a replacement. Never stop tests to send an update. A session limit requires a resumable handoff, not a completion claim.
+
+| Owner | Evidence needed for integration | Most important previous mistake to prevent |
+|---|---|---|
+| Writers | Ordered editor saves, path and proposal checks, interrupted publication and reset | Counting displaced bytes or an untouched original as useful completion |
+| Confirmation | Exact actor and control inventory, time validity, binding and historical counterexamples | Assuming a complete or current result from a partial report, or treating authentication as human intent |
+| Attribution | Live versus abandoned owner, per-file effects, recovery and delivery after restart | Calling a live operation interrupted from the replacement lock alone |
+| Acceptance | Independent case inventory, complete provider runs, verified parent and child outcomes | Allowing duplicate, incomplete, stale or unreached evidence to earn credit |
+| Coordinator | Combined build, independent review, supervised recovery, evidence freshness and provisioned workspace runs | Combining separate builds into a single product claim or promoting a partial result |
+
+### Coordinator decision
+
+1. Collect only reviewed patches with reproducible commands and checked manifests. Keep one dated inventory of exact inputs, integration order and remaining gaps. Resolve overlapping changes in a new disposable assembly. Preserve original submissions, previous failures and source identities.
+2. Return the exact combined revision, executable digest and applicable interfaces to each agent for revalidation. A local green result is provisional. If a dependency, executable, or case definition changes, reopen the affected comparisons. Keep the unchanged historical evidence.
+3. Require the same eight gates in each prompt. Check inputs, reproduction, useful work, boundaries, recovery, completeness, reproducibility and integration. Compare raw observations with the independently frozen inventory. A known failure remains visible even if other evidence is missing. Do not average away a failed gate.
+4. Apply PRODUCT_PLAN.md §5.3, the Stage 1 exit row and the promotion rules for each capability and client. Preserve the existing Stage 0 comparator and the limits on held-out data. Only the coordinator may record an explicit dated decision in PROJECT_RECORD.md. Until then Stage 1 stays open. Even a passing observation study grants no permission to ship, learn, grant authority or start a later phase automatically.
+
+The original four brief prompts are preserved in [the first prompt commit](https://github.com/rajashekharsunkara/fictional-palm-tree/tree/93e46de07a09c72f7ed9f76236f63dc860ffcb25/evaluation/stage1_prompts_56). Earlier instructions below are historical.
 
 ## Follow-up prompts after Round 54
 

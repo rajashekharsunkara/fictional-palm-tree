@@ -8,7 +8,7 @@ Start with [the current handoff](./PROJECT_RECORD.md#agent-handoff) and the late
 
 Refresh the handoff when the experiment changes, when tests uncover a blocker and before stopping. Mark work in progress separately from verified results. When a round ends, append its evidence and limitations to the project record. Keep changes to the plan in the existing plan file.
 
-**Parallel Stage 1 work.** For the four [assigned agents](./STAGE1_AGENTS.md#follow-up-prompts-after-round-56), the checkpoint and progress updates above and below go in the assigned directory’s `HANDOFF.md`. Only the coordinator updates the shared checkpoint and project record for these assignments. Keep the checkout and other agents’ results read-only outside your assigned folder.
+**Parallel Stage 1 work.** For the four [assigned agents](./STAGE1_AGENTS.md#follow-up-prompts-after-round-56), the checkpoint and progress updates above and below go in the assigned directory’s `HANDOFF.md`. Keep working through the coordinator’s Stage 1 decision. Never stop a healthy test to deliver a quick update. Each prompt contains the execution rules, rubric and resumption criteria. Only the coordinator updates the shared checkpoint and project record for these assignments. Keep the checkout and other agents’ results read-only outside your assigned folder.
 
 ## Standards for every agent
 
