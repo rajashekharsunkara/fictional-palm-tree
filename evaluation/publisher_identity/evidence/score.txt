@@ -1,0 +1,11 @@
+1 workers · twice · 21 scoped outcomes · 7 adverse controls · full rollback admitted
+4 workers · twice · 21 scoped outcomes · 7 adverse controls · full rollback admitted
+guest exit 0
+1 workers · twice · 21 scoped outcomes · 7 adverse controls · full rollback admitted
+4 workers · twice · 21 scoped outcomes · 7 adverse controls · full rollback admitted
+Adverse effects confirmed · member_disabled, sender_disabled, root_disabled, lock_disabled, recheck_disabled, receipt_committed_1, restore_rollback
+controls exit 1
+1 workers · twice · 21 scoped outcomes · 7 adverse controls · full rollback admitted
+4 workers · twice · 21 scoped outcomes · 7 adverse controls · full rollback admitted
+Blocked · complete rollback · host without enrollment 270 passed, 32 failed, 0 ignored or filtered
+readiness exit 1

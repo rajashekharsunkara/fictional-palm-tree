@@ -1,0 +1,5 @@
+a692bf078d322d4cd4ed2788c46717f6a85760e8648d4c2f711eadb9d3d39311  crates/cc-storage/src/operations.rs
+f1560097fb42413dea420dbd0ef13c3b8feaeadd7a46a92b6b6eaa20e03c32a5  crates/cc-storage/src/operations/anchor.rs
+be3f154982d203ac4e9693a169bf9182f422e21c96940ed8583c6a92b194ec0d  crates/cc-cli/src/server.rs
+61155f47a545b39ecc8208138f16c6e70b9756f0ad5caca35586d5884e5663e4  Cargo.lock
+5aab05e485aaf186207bc89d4dd23349b059fda73a8954951a38150444a46728  target/debug/code-companion

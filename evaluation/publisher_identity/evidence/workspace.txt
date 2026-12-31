@@ -1,0 +1,66 @@
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... FAILED
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... FAILED
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... FAILED
+test ordinary_editor_io_failures_never_report_success ... FAILED
+test cancelled_stdio_write_never_publishes_or_creates_undo ... FAILED
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... FAILED
+test stdio_security_blocks_and_secret_scrubbing ... FAILED
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... FAILED
+test conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown ... FAILED
+test stdio_tool_profiles_and_readonly_profile ... FAILED
+test undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits ... FAILED
+test result: FAILED. 2 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+error: test failed, to rerun pass `-p cc-cli --test integration_tests`
+test remediation_p3_landlock_blocks_pytest_outside_write ... FAILED
+test remediation_p7_p8_safe_undo_and_nested_git_preservation ... FAILED
+test remediation_p1_p2_p4_p5_p6_p9_p10_command_and_path_hardening ... FAILED
+test remediation_static_16_http_session_isolation_and_client_id ... FAILED
+test remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill ... FAILED
+test result: FAILED. 2 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.05s
+error: test failed, to rerun pass `-p cc-cli --test remediation_tests`
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+test minimal_profile_includes_undo_double_undo_and_portable_schemas ... FAILED
+test ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox ... FAILED
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+error: test failed, to rerun pass `-p cc-cli --test round11_qa_fixes`
+test replace_symbol_rejects_ambiguous_accepts_qualified_and_preserves_indent ... FAILED
+test replace_content_refuses_fuzzy_match_with_different_symbol_name ... FAILED
+test undo_last_edit_removes_created_browser_screenshot ... FAILED
+test test_runners_allowed_under_edit_test_while_non_test_commands_blocked ... FAILED
+test result: FAILED. 4 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+error: test failed, to rerun pass `-p cc-cli --test round12_review_fixes`
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test linux_bwrap_decoy_masking_tripwire_and_network_isolation ... FAILED
+test forced_cleanroom_failure_fails_closed_for_run_command_verify_and_stop_gate ... FAILED
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+error: test failed, to rerun pass `-p cc-cli --test round18_cross_os_security`
+test task2_undo_after_restart_exact_checkpoint_and_human_conflict ... FAILED
+test task1_safe_text_and_screenshot_undo_workspace_isolation_and_conflict ... FAILED
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+error: test failed, to rerun pass `-p cc-cli --test round19_runtime`
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+test repro_6_fail_closed_when_landlock_unavailable ... FAILED
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.28s
+error: test failed, to rerun pass `-p cc-cli --test round7_review_tests`
+test cleanroom_fail_closed_when_unavailable ... FAILED
+test cleanroom_blocks_host_port_and_allows_private_loopback ... FAILED
+test cleanroom_masks_env_and_git_config_and_fires_tripwire ... FAILED
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.59s
+error: test failed, to rerun pass `-p cc-cli --test round8_cleanroom_tests`
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+test operations::tests::reconcile_marks_dead_session_incomplete_while_keeping_live_session_in_progress ... FAILED
+test operations::tests::zero_byte_operations_journal_is_rejected_not_treated_as_empty ... FAILED
+test result: FAILED. 29 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+error: test failed, to rerun pass `-p cc-storage --lib`
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.39s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.48s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.32s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

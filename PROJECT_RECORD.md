@@ -1,8 +1,98 @@
-# Code Companion — Living Project Record (Rounds 0–15)
+# Code Companion — Living Project Record through Round 56
+
+Latest entry · [Round 56 · Supervised recovery](#round-56-2027-01-01--supervised-recovery)
 
 > **Purpose:** Complete chronological engineering, product-decision, red-team audit, and verification record for Code Companion.  
 > **Companion Plan:** [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) is the single authoritative Plan of Record.  
 > **Mandatory Recording Protocol:** At the end of every future working round (Round 7+), append a dated entry using the [Appendix template](#appendix--standard-template-for-round-7) and update [`PRODUCT_PLAN.md`](./PRODUCT_PLAN.md) whenever scope, architecture, security invariants, or roadmap change. Never overwrite or delete prior rounds.
+
+---
+
+## Agent handoff
+
+**Round 56.** Round 56 complete. Stage 1 open. Four offline Linux guests each confirmed 21 scoped outcomes and seven adverse controls. A complete restore still admitted an edit. Host without enrollment 270 passed, 32 failed, 0 ignored. Next test independent freshness across restore, late lock changes and supervisor restart. Preserve all labs, nine ordinary losses and Round 52 regression. Disposable only. No shipping, authority, automatic retries, learning or phone actions.
+
+**Round 55 review complete.** All four follow-ups delivered. Stage 1 stays open. Combined Rust 310/0/0. Both worker counts reproduced two held-save losses, false interruption after lock replacement, incomplete evidence credited and 19/21 acceptance. No promotion. Preserve all labs, nine original losses and the Round 52 regression. Next bind the supervised process and original lock identity across enrolled roots. Disposable only. No shipping, authority, replay, learning or phone actions.
+
+**Round 54 complete.** Stage 1 stays open. Four offline Linux guests confirmed 20 scoped outcomes each. A second process under the server UID could publish. Restoring all three records admitted an edit. Host Rust 270 passed, 32 failed, 0 ignored without enrollment. Readiness exits 1. Next test binding to the supervised process and multiple enrolled roots. Preserve all labs, the nine ordinary losses and Round 52 regression. Disposable only. No shipping changes, authority, automatic retries, learning or phone steps.
+
+**Follow-ups prepared after Round 54.** [Four standalone prompts](./STAGE1_AGENTS.md#follow-up-prompts-after-round-54) cover open editor handles, confirmation reporting, live versus interrupted undo and evidence-based acceptance. For new progress, check each assignment’s `followup_54/HANDOFF.md` once created. Original submissions remain frozen. Preparing a prompt does not establish that the agent has started or completed the work. The coordinator continues independent recovery evidence and integration.
+
+**Round 53 checkpoint.** [Local comparison](./evaluation/external_recovery/) completed on the Round 51 base. Independent workspace history detection worked while an external record survived. The [score](./evaluation/external_recovery/evidence/score.txt) exits 1 for same-account access and restoring all records. Leave the experiment isolated. Neither absent history nor an automated answer supplies consent. Preserve all prior comparisons and parallel assignments.
+
+**Round 52 review.** All four submissions reviewed in a disposable Linux copy. Stage 1 remains open. [Independent checks](./evaluation/parallel_review/) found a new lost independent save on the default editor path in the writer-only and combined builds. Keep all four patches out of shipping code. No authority, learning, phone actions, automatic retries or promotion. Preserve prior results, including the nine original ordinary losses and joint rollback failure.
+
+**Parallel assignments prepared.** [Four agent briefs](./STAGE1_AGENTS.md) cover [independent saves](./evaluation/stage1_parallel/writers/HANDOFF.md), [goal confirmation](./evaluation/stage1_parallel/confirmation/HANDOFF.md), [undo attribution](./evaluation/stage1_parallel/attribution/HANDOFF.md) and [end-to-end acceptance](./evaluation/stage1_parallel/acceptance/HANDOFF.md). Check individual handoffs for actual status. The coordinator retains independent recovery evidence, integration and the Stage 1 decision. Assignment alone establishes no result.
+
+**Round 51 checkpoint.** Stage 1 remains open. Disposable Linux recovery survived crashes, 501 later edits and independent saves. Restoring journal and checksum together hid unfinished work and allowed another write at both worker counts. The recovery score exits 1. Next test independent evidence outside the restored workspace. No shipping changes, automatic actions, authority, learning or phone steps. Preserve Round 36–38, 42, 44 and 47–51 artifacts and the six parallel labs. Nine ordinary lost saves remain. Use disposable projects only.
+
+**Resume at Stage 1.** Last updated 2027-01-01 for Round 56. Stage 0 froze the comparison. Stage 1 is still open. Stages 2–7 have no passing decision. The symbolic reasoner and learning system remain unbuilt. Keep permissions independent of goals, inferred preferences, trial outcomes and whether a check allowed stopping.
+
+**Local state.** Work is on `integrate` at `e6fb6db`, with substantial local changes and untracked source and evaluation files. Compare `git status --short`, `git diff` and the files on disk. A clean checkout of that commit alone lacks this work. Preserve unrelated edits. The current assignment is local. No push, merge or release was requested.
+
+**What exists.** [Round 29](#round-29-2026-12-27--observing-one-linux-trial) covers isolated trials and provisional notes. [Round 30](#round-30-2026-12-28--ordinary-workspace-observation) covers ordinary stdio activity and workspace switching. [Round 31](#round-31-2026-12-28--linking-tasks-and-trials) connects their starting evidence through an explicit [local link](./code-companion-rs/README.md#link-a-task-and-a-trial). A match describes one selected file. Permissions, ownership and verification remain independent. The dated rounds include commands, results and limitations. The current release build is local. A prior comparison executable is preserved under ignored build output at `code-companion-rs/target/round30/code-companion`. A clean build directory will lose it.
+
+**Latest result.** [Supervised recovery](./evaluation/publisher_identity/) exercised the actual Round 54 Linux binary. The [score](./evaluation/publisher_identity/evidence/score.txt) distinguishes the scoped success from the failed readiness decision. Do not install this prototype.
+
+**Round 55 review.** [Independent follow-up review](./evaluation/followup_review/README.md) checked all 243 new manifest entries. Keep the test cases. Hold the patches. Repeat the [lock replacement case](./evaluation/followup_review/liveness.py) and [evidence checks](./evaluation/followup_review/evidence_checks.py) on any revision. Original preservation and trial execution are separate results.
+
+**Prior recovery identity result.** [Round 54](#round-54-2026-12-30--separate-recovery-identities) blocked direct worker changes and stale publications in a disposable Linux guest. UID-only publishing, restoration of all three records and ordinary host integration remain unsafe or unavailable. [The readiness score](./evaluation/recovery_witness/evidence/readiness.txt) exits 1.
+
+**Prior external recovery.** [Round 53](#round-53-2026-12-30--external-recovery-evidence) refused all 14 fault cases and passed eight publication crash schedules and two matching-history return orders per worker count. The temporary Linux copy passed 302 Rust tests. Its external digest cannot reconstruct missing history or establish freshness after all records roll back. Full-store rollback and same-account access failed twice each.
+
+**Prior integration.** [Round 52](#round-52-2026-12-30--four-agent-integration-review) combined all four submissions with Round 51. Clippy and 309 Rust tests passed. At each worker count, 22/29 ordinary schedules and 19/21 end-to-end checks passed. A pre-opened editor could save to an unlinked file. Human confirmation remains unproven. One Agent 4 audit checksum is stale. See [follow-ups by assignment](./evaluation/parallel_review/README.md#what-to-retain-and-return-for-correction).
+
+**Prior recovery result.** [Round 51](#round-51-2026-12-30--recovery-of-unfinished-operations) retained evidence through rotation and refused stale undo even when later saves matched earlier bytes. The [joint rollback failure](./evaluation/unfinished_recovery/evidence/score.txt) blocks adoption. The prototype has no safe way to release pinned history and can block unrelated undo. The [302 local Rust passes](./evaluation/unfinished_recovery/evidence/workspace.txt) apply to the revised disposable copy. The shipping tree still has the crash gap.
+
+**Prior lifetime result.** [Round 50](#round-50-2026-12-30--preview-lifetime-and-interrupted-work) tested nine review stages with real socket loss, process kills and fresh sessions. Complete replies can remain queued after death. The lab rejected them and refused old replies after restart. An independent save after the last check made any current-state claim unsafe. Output remains historical. A script could still originate and answer the entire request. No human evidence or authority.
+
+**Crash blocker.** [The real MCP write](./evaluation/preview_lifetime/evidence/no-effect.txt) could change bytes before a kill without recording a completed write or undo entry. EOF could let edits finish. Preserve the original and later saves. Do not automatically retry or undo uncertain work.
+
+**Prior preview result.** [Round 49](#round-49-2026-12-30--reviewer-originated-preview-and-parallel-work-review) kept a reviewer-originated preview independent of the worker in two offline Linux guests. Each ran 93 real write/undo pairs, 55 paired checks and three scripted paths. The human test failed because an automated reviewer could originate and answer a request. No new phone steps. Preserve the known failures and the current release.
+
+**Parallel experiments.** [Review of six labs](./evaluation/reviewer_preview/REVIEW.md). The undo candidate passed 13/13 versus 0/13 on release and 2/13 with validation disabled. All 45 folder coverage cases reproduced on release. The capture candidate lost an unfinished operation record after 500 later operations. Reconcile conflicting patches, keep all commands isolated and preserve the [failing storage test](./evaluation/reviewer_preview/rollover.rs). No candidate was integrated.
+
+**Prior display result.** [Round 48](#round-48-2026-12-30--independent-choices-and-misleading-displays) failed human confirmation. In each of two [browser runs](./evaluation/owner_intent/), 20 disagreements were blocked, four clean pairs stayed provisional and 16 misleading pairs matched. The 108 paired checks agreed at one and four workers. All 297 Linux Rust tests passed. The two scripted roles and synthetic certificates provide no independent enrollment. Never turn a match into approval.
+
+**Prior phone result.** [Round 47](#round-47-2026-12-30--authentication-per-use-on-android) built the separate [CC Auth Lab](./evaluation/per_use_auth/) and verified the authorized USB copy. The JVM repeated 28 outcomes three times. Authentication signatures alone failed the changed-display comparison. The 297 local Rust tests passed. The owner [reported six successful runs](#round-47-phone-follow-up) on one device. The owner subsequently confirmed the final result and first-prompt cancellation for both methods. Preserve `code-companion-rs/target/round47` and all previous comparison artifacts.
+
+**Prior protected-display result.** [Round 46](#round-46-2026-12-30--physical-phone-availability) records the owner's first-screen report. Protected Confirmation was unavailable on the tested phone configuration. No signed choice or human decision was obtained. Do not restart the phone flow on this configuration.
+
+**Prior isolation result.** [Round 45](#round-45-2026-12-30--independent-accounts-and-replay-after-rollback) ran 19 earlier and 36 new scripted outcomes under separate Linux guest accounts. One and four worker results matched. The [database-only control](./evaluation/enrollment/evidence/database-only.txt) replayed a spent choice after restoring both stores. A fresh live session blocked that replay and rejected a stale response after restart. Host mappings still failed. The guest does not prove human input, durable enrollment or independent host trust.
+
+**Prior phone experiment.** [Round 44](#round-44-2026-12-29--human-confirmation-on-android) demonstrated a browser reporting verified user presence without human input. A [disposable Android lab](./evaluation/protected_confirmation/) built and the checker repeated 30 synthetic outcomes four times. A public trust check rejected the test issuer. The earlier 58 cases and 297 Rust tests reproduced. No physical phone was tested. Human confirmation and independent owner identity remain unverified. No authority or learning. Preserve the local package, signer file and environment in ignored `code-companion-rs/target/round44`. Ordinary independent saves are still at risk.
+
+**Prior owner experiment.** [Round 43](#round-43-2026-12-29--one-use-review-and-independent-input) tested a [one-use reviewer](./evaluation/owner_confirmation/) with a simulated display. 58 scripted outcomes matched across four runs. Both unsigned answer substitution and swapping identical requests were reproduced and corrected in the experiment. Separate Linux user mapping failed. The driver still controls the simulated input. Independent human confirmation remains unverified. Keep answers provisional. No permissions, training, automatic retries or stage promotion. The unchanged release passed 297 local Rust tests. Use disposable projects only.
+
+**Prior product review.** [Round 42](#round-42-2026-12-29--independent-review-and-owner-identity) reviewed Rounds 38–41. [Evidence and reproduction](./evaluation/round42_review/) cover corrected missing-history status, guarded restart undo, cache handling and the experimental rollback permission fix. The revised Linux release passed 297 Rust tests. The original concurrency matrix still fails 9/29. Use disposable projects. The private retention and owner experiments remain lab-only. Preserve the ignored backups in `code-companion-rs/target/round36`, `round37` and `round38`. The new source and release comparison copy is in `code-companion-rs/target/round42`. The executable matches the recorded release digest.
+
+**Prior storage result.** [Round 41](#round-41-2026-12-29--bounded-open-writer-storage-and-excluded-data-privacy) is lab-only and ships nothing. Extended the experimental private-recovery backend ([evaluation/bounded_retention](./evaluation/bounded_retention/)) to general nested workspace paths with `0400` inode sealing (blocking `/proc/self/fd` `O_RDONLY`/`O_PATH` upgrades across 18/18 checks at 1 and 4 workers while restoring live modes on rollback), 1 MiB per-file and 4 MiB total byte/block quotas + `F_SETLEASE` active-writer detection + sibling extraction isolation + 4 MiB `tmpfs` `ENOSPC` proof (7/7), general-path excluded-data and secret-content privacy (20/20), 18/18 offline independent-writer recoveries, and full negative controls (`unsealed`, `unbounded`, `leaky`, faulty extractor). Direct-path visibility stays red ([product 20/29](./evaluation/bounded_retention/evidence/product.json), [prototype 23/29](./evaluation/bounded_retention/evidence/comparison.json), both exit 1). Preserve `code-companion-rs/target/round38`, `round37` and `round36`.
+
+**Prior product-decision result.** [Round 40](#round-40-2026-12-29--active-writer-product-decision) evaluated a general-path, non-retaining Linux lease guard in disposable server copies ([evaluation/writer_decision](./evaluation/writer_decision/)) and locked the product decision: **Hold — do not offer active-writer refusal in the shipped product.** Nothing in `code-companion-rs/crates/` changed; the unmodified release (`24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4`) still passes [20 of 29](./evaluation/writer_decision/evidence/product.json) ordinary concurrency cases (exit 1). Although the candidate passed [30 of 30 schedules](./evaluation/writer_decision/evidence/schedules-4.json) identically at 1 and 4 workers and all three [negative controls](./evaluation/writer_decision/evidence/controls.json), five measured blockers remain: silent save loss in the unprotected VFS `open()` lookup-to-`break_lease` window without private retention ([13 unsealed, 11 sealed vs. 0 retained](./evaluation/writer_decision/evidence/window.json)), transient `ENOENT` during two-move `RENAME_NOREPLACE` replacement on `O_RDWR`, [reproduced underlying-writer blind spots](./evaluation/writer_decision/evidence/environments.json) on kernel `overlayfs` and FUSE `fuse-overlayfs`, `EACCES`/`EINVAL`/hard-link/`NO_XDEV` refusals, and idle-handle editor blocking ([11/29](./evaluation/writer_decision/evidence/compat.json) on unmodified `concurrent_workspace`).
+
+**Prior active-writer result.** [Round 39](#round-39-2026-12-29--active-independent-writers) is lab-only and ships nothing. A Linux read lease on the file about to be displaced refuses the edit while another process holds it open for writing and detects a writer that opens during the operation, so the server rolls back before releasing the lease. [Eighteen schedules](./evaluation/active_writer/) passed repeatably and the [negative controls](./evaluation/active_writer/evidence/controls.json) show each protection is needed. This did not change the release.
+
+**Prior result.** [Round 38](#round-38-2026-12-29--durable-operation-ids-and-restart-discovery) binds persisted undo journal records to per-call `operation_id`s, flags ledger-vs-journal conflicts in Linux `task status` as `unknown` (`journal_conflict: true`), and proves slot-free restart discovery in a standalone disposable lab backend ([evidence and instructions](./evaluation/restart_discovery/)).Covers 296 passing Rust tests, 36/36 marker-creation and directory-sync finalization checks at 1 and 4 workers, 23/23 slot-free discovery cases (identical attempts, lost replies, six ledger/journal conflicts, nine damaged/missing cases alongside healthy siblings, missing pre-mutation task binding, clean `dirsync` kill), 18/18 slot-free offline recoveries, and full negative controls. The release still fails 9/29 direct concurrency cases (`20/29`); the lab backend still fails 6/29 (`23/29`) and stays experimental. Use disposable projects. Preserve the Round 37 (`code-companion-rs/target/round37`) and Round 36 (`code-companion-rs/target/round36`) backups.
+
+**Prior partial-operations result.** [Round 37](#round-37-2026-12-29--partial-operations-and-restart) reports partial changes after journal failures, interrupted batches and failed commands. [Evidence and instructions](./evaluation/partial_operations/) cover 293 passing Rust tests, real release failures, and a lab experiment with 36/36 cases at both worker counts. Preserve `code-companion-rs/target/round36`.
+
+**Prior recovery experiment.** [Round 36](#round-36-2026-12-29--recovering-independent-saves) fixed false editor successes. The product still fails 9/29 ordinary concurrency schedules. In [lab-only recovery tests](./evaluation/workspace_recovery/) the prototype passed 23/29 direct-path cases. All six old-handle saves were recoverable offline. Three of those had previously stayed visible. Do not ship this approach. The comparison executable and sources are in `code-companion-rs/target/round35`. They are local only.
+
+**Ordinary editing.** [Round 35](#round-35-2026-12-28--ordinary-concurrent-editing-and-undo) remains red. [Round 35 ordinary concurrency matrix](./evaluation/concurrent_workspace/evidence/after.json) passed 20 of 29 with identical one- and four-worker results. The 11 cooperating-server, stale history and queued checkpoint cases now pass. Six independent saves just before mutation and three saves through detached file handles still disappear. The full Rust suite passed 290. Keep these results separate. Source and binary backup for comparison in `code-companion-rs/target/round34` is local only.
+
+**Retries.** [Round 34](#round-34-2026-12-28--trial-operation-keys-and-retries) adds [opt-in retry protection](./code-companion-rs/README.md#protect-a-trial-against-repeated-writes-and-undo) for one Linux trial file. [Evidence and reproduction](./evaluation/retry/) include 288 Rust tests, 12 new Python cases, five lost replies and 501 write/undo pairs. Keep the same operation key after a lost reply. A fresh one authorizes nothing and starts a distinct attempt. Ordinary unmarked retries can still overwrite independent text. Matching arguments leave intent unknown. Preserve the Round 33 backup in `code-companion-rs/target/round33` for comparisons.
+
+**Timing.** [Round 33](#round-33-2026-12-28--cancellation-and-late-results) exercised cancellation, delayed actions, restart and lost replies on local Linux stdio. [35 release cases](./evaluation/cancellation/), two paused lost-reply scenarios and 287 Rust tests passed. Cancellation is sampled separately from execution. The operation keeps its starting revision. An unanswered call can still have changed a file. Older records without these observations remain readable but cannot support links. Preserve the Round 32 comparison binary under `code-companion-rs/target/round32` if repeating the mixed-history tests.
+
+**Recovery.** [Round 32](#round-32-2026-12-28--concurrent-trial-writes-and-undo) protects one selected Linux trial file. Preserve `work/`, `versions/`, `versions.log` and the original. Close all writers before inspection. Reset creates a new ID. The older comparison sources under `code-companion-rs/target/round31` are local only.
+
+**Phone test · 2026-12-30.** Verified the Round 44 package signature and [recorded digest](./evaluation/protected_confirmation/evidence/artifacts.sha256), copied the app to the owner's Download folder and confirmed an identical checksum on readback. The owner launched it and reported the unavailable screen. No request, signing or refusal test followed.
+
+**Next experiment.** [Test freshness outside the restore set](./PRODUCT_PLAN.md#supervised-recovery-publications). Require evidence of refusal on total guest restoration with an independently retained newer generation. Preserve a control that restores the external reference too. Recheck late lock substitution, supervisor restart and the full provisioned suite. Keep ordinary save failures and independent owner confirmation separate.
+
+**How to decide when to advance.** Use the [stage-by-stage exit criteria for 0–7](./PRODUCT_PLAN.md#build-order-and-exit-criteria), [integration failure cases](./PRODUCT_PLAN.md#where-the-current-implementation-needs-new-evidence) and [promotion scorecard](./PRODUCT_PLAN.md#scorecard-and-promotion-decisions). Record the evidence for each applicable condition and the open cases. Stage 1 still needs independently protected owner confirmation. A same-account terminal can be automated. Until provenance is demonstrated, retain provisional input and zero added authority. Use the [public exercise](./PRODUCT_PLAN.md#first-experiment-on-one-copied-project) for development and keep held-out material separate.
+
+**Verification rules.** Keep every test enabled and retain failed comparisons. Never weaken assertions, permissions or isolation to pass a check. Exercise new security tests against disposable faulty builds and then the real build. Distinguish prior results, current local runs, supported platforms and actual remote CI. The [owner decision](#round-28-2026-12-27--goal-channel-and-stage-0-review) retained explicit proxy trust. Both historic OAuth failures stay visible. Update this section when the next round ends. Follow the [standards for every agent](./AGENTS.md#standards-for-every-agent). Record expected failure controls, restored results and reproducible evidence with source checksums. Separate scripted choices from human confirmation and blocked checks from completed tests.
 
 ---
 
@@ -28,6 +118,8 @@
 | **Round 15** | 2026-12-24 | Rust + installers + fact-checked docs | **`212/212`** Rust tests | **`0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`**; release promoted (`52d93454...`) | Live fact-checked competitors/Paddle/Dodo/tiers/2026 hook worms, implemented public CIMD (`client_id_metadata_document_supported: true`), added `debug_print` & `claim_vs_diff_ci`, macOS Seatbelt SBPL builder, `service print`, `install.{sh,ps1}`, and `doctor` checkpoint cap parity (`29`) |
 
 ---
+
+For later results see [Round 18](#round-18-2026-12-25--strict-cross-os-ci-macos-seatbelt--git-snapshot--xcode-fixes-5-distro-full-suites-e2e-smoke--nested-verify) and [Round 20](#round-20-2026-12-26--adaptive-symbolic-reasoning-protected-behavior-and-recovery). The Round 20 experiments are separate from product test counts.
 
 ## Round 0 (`2026-12-21`) — Origin Chat Consolidation & Python `zed-companion` Baseline Audit
 
@@ -622,6 +714,1721 @@ Clean standalone copy of `/home/rajashekharsunkara/mcp-servers/zed-companion` (e
 
 ### Updates Made to `PRODUCT_PLAN.md`
 - Updated header date (`2026-12-25`), Companion Log range (`Rounds 0–18`), Repository Layout, 5-Crate Workspace Map (`227/227` Linux tests with exact per-crate counts), Platform CI Matrix (macOS Xcode + CLT split), §5 Remaining Before Public Release, and §7 Validation-First Sequence (marking Stage 2a cross-OS CI / PR #1 merge complete and laying out the exact next-session queue). Also synced `code-companion-rs/README.md` verified test counts and macOS CI job descriptions.
+
+---
+
+## Round 20 (2026-12-26) — Adaptive symbolic reasoning, protected behavior and recovery
+
+### Trigger / Goal
+
+The founder wants an affordable way to work on local files through supported free AI clients, without copying code between apps. Keep isolation and independent verification. Make the companion reason about **what the owner is trying to achieve in this particular situation**. A copied repository could be a reference, an expendable experiment, a partially reused component or the only copy of valuable work. Several of these can coexist. Urgency alone settles none of them.
+
+The owner requested planning and records only. This entry incorporates the earlier experimental research. It records no product implementation or new CI result.
+
+### Options & Decisions
+
+- Replace the earlier proposal for a deferred, Git-tracked rule editor with an early symbolic reasoning capability. Start with no project-specific rules. Use scoped goals, evidence, dependencies, exceptions and competing interpretations. Retain access control as a separate limit.
+- Infer the intended artifact, the work worth preserving, permitted degrees of change, acceptable evidence and next useful step independently. Example: keep an existing calculator and the owner's uncommitted search edits while replacing a view in the same component. A visual demonstration can satisfy a preview request. A later request to publish reopens the relevant verification obligations.
+- Treat ordinary work as evidence. Demonstrations, explicit corrections and reversals can refine hypotheses. An agent's claim about user intent remains tentative. Prefer a useful reversible experiment over an avoidable prompt. Ask when plausible interpretations require incompatible consequential actions. No repeat count can supply new authority.
+- Keep recovery and behavioral memory together. A correct refusal can be more valuable than a plausible patch. Preserve measurable outcomes across assistants, identify the point where they changed and compare candidate repairs against later work. Keep ordinary undo conservative.
+- Prioritize a self-service personal beta. Keep functional free MCP access, protection, manual verification and undo. Test $12/month for ongoing automated protection, longer recovery history and comparison of alternatives. At that price 25 active subscribers yield $300 gross monthly, 167 yield $2,004 and 250 yield $3,000. No validation of retention or revenue yet. Team-first sales, lifetime discounts and a desktop rewrite are outside the current sequence.
+- The research has precedents. [PRODUCT_PLAN.md §6](./PRODUCT_PLAN.md#round-20-competitive-update) records competitors and research sources. The proposed advantage is continuity from user intent through an independently checked recovery, including explanations of why an apparently successful repair was withheld.
+
+### Code / Doc Changes
+
+Only `PRODUCT_PLAN.md` and `PROJECT_RECORD.md` are in scope. No Rust, Python, installer, workflow, test, binary, branch, account or release change was made for this request.
+
+**Baseline reconciliation.** Local branch `integrate` was clean at `e6fb6db48a58977004b854281ff48a10f32f38be` before editing. Round 18 describes earlier revisions on a different branch. The intervening work includes [Round 19 runtime tests](./code-companion-rs/crates/cc-cli/tests/round19_runtime.rs), [Round 19 verification tests](./code-companion-rs/crates/cc-verify/tests/round19_verify.rs), persisted edit records and undo, cross-process ledger locking, session-specific verification state, dirty baselines and a distinct unverified stop result. The local files use Round 19 identifiers, so this planning entry uses Round 20. No missing engineering results were inferred.
+
+### Bugs Found & Fixed
+
+No production fixes in this round. Three experimental failures shaped the requirements.
+
+1. A Click proposal restored piped input and matched the expected exit status but replaced a normal abort with `StopIteration`. Stable independent observations exposed the difference.
+2. A browser rule inferred from three ordinary renames falsely rejected blank input. Two accepted blank examples established deletion as a separate outcome. Replaying an unsupported action requires its own demonstration.
+3. A learner treated an exceptional overwrite as routine. One correction specialized the hypothesis, but the initial error establishes why learned preferences must have no independent write authority.
+
+### Verification Evidence
+
+**Prior research only.** Separate Linux harness, public Git histories, offline Bubblewrap runs and Chromium. The experiments were outside the product repository. The historical cases were selected with knowledge of their outcomes. The scripts supplied interactions, observable fields and a bounded vocabulary. No production agent integration, unscripted intent recognition or autonomous live permissions were tested.
+
+| Experiment | Observation | Interpretation |
+|---|---|---|
+| Historical localization | Scanned 25 first-parent revisions each of [Humanize](https://github.com/python-humanize/humanize/commit/fb61d5a) and [Click](https://github.com/pallets/click/commit/262bdf0) twice. Located the losses at snapshots 15 and 3 respectively without supplying the culprit file or revision to the search. | Two selected windows with one transition each. These are commits, not 50 recorded prompts. |
+| Six selected behavior changes, including the two above | One plausible Humanize proposal at 631 passing tests, one rejected Click proposal, one ambiguous alias repair, two intentional upstream reversions needing an intent decision and one deque repair that failed another obligation. | Behavior loss alone cannot identify a bug. The changes are not six independent successful repairs. |
+| Click differential replay | Both the proposal and [upstream comparison](https://github.com/pallets/click/commit/2a0e3ba) had 1,285 passes, 21 skips and one expected failure. Six observations across two earlier versions established stable output, exception and exit code. Three repeats per candidate showed only the upstream fix retained all three. | Retrospective example. The experimenter chose the prompt scenario after investigating the case. |
+| Known inverse experiment | 18 historical one-file fixes were selected. 14 exact restorations passed their suites, including 11 with later edits in that file. Three losses could not be constructed. One Click loss timed out. | Easier than discovering an unknown repair. No general success percentage follows. |
+| [TodoMVC](https://github.com/tastejs/todomvc/tree/ff43b02e/examples/javascript-es5) controller | Four planted faults restored with the later edit intact. An overlap was withheld. A rename defect was missed until the flow included rename, then recovered. | One application with scripted interactions. No claim about the full upstream browser suite. |
+| Browser induction | Four probes repeated twice per version. Original 0/8 mismatches, forced uppercase 4/8, stale state after changing views 6/8. Some inputs remained observably identical. | Three training renames and two blank corrections. Blank classification was supplied. No automatic discovery of every significant interaction. |
+| Humanize translation builds | 39 languages compiled in isolated copies. Two new outputs and one exceptional replacement were labeled accepted, a fourth replacement rejected. On 35 other languages, new-output suggestions remained 35, replacement suggestions fell from 35 to 0, and cross-locale suggestions stayed at 0. | Builds and measured file effects were real. Feedback and cross-locale pairings were simulated. Recommendations never controlled the filesystem. |
+| Chronological co-edit study | Four Python projects, 220 training commits and 112 later commits. Shared naming relations found 85 of 122 co-edited test paths, missed 37 and suggested 27 extra. Exact history found 101 with 172 extras. Only four target paths involved previously unseen sources. | Co-edits provide weak evidence for ordering checks. They cannot establish test necessity or permission. |
+
+**Upstream baselines.** [Click 134951f](https://github.com/pallets/click/commit/134951f) reported 739 passed, 21 Windows-specific skips and one expected failure. [Humanize 5455ef8](https://github.com/python-humanize/humanize/commit/5455ef8) reported 911 passed. [more-itertools dee080e](https://github.com/more-itertools/more-itertools/commit/dee080e) reported 945 run with 18 skip entries. [JMESPath 2812594](https://github.com/jmespath/jmespath.py/blob/2812594/tox.ini) reported 991 passed and one legacy skip under its documented command. Broader discovery collected 999 and timed out after 240 seconds during the third additional property test. Its cause remains unresolved. The older Humanize locale fixture required GNU gettext after a Babel preparation failure. These counts never enter the product's test totals.
+
+The original local evidence bundle is named `Code-Companion-Evidence.zip` with `REPORT.md`, `REPRODUCE.md`, scripts and raw results. It remains outside this repository. Preserve the bundle for future replication. The product still needs controlled end-to-end evidence, real user feedback, client compatibility tests and cross-OS verification.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+- §§1–2 define the affordable local workflow, audience and account limitations. §§3–4 and the first part of §5 preserve the engineering baseline.
+- [§5.1](./PRODUCT_PLAN.md#51-adaptive-symbolic-reasoning) specifies intent, scoped reasoning, learning and revision. [§5.2](./PRODUCT_PLAN.md#52-evidence-behavior-memory-and-selective-recovery) covers meaningful evidence, behavior capture and repair. [§5.3](./PRODUCT_PLAN.md#53-integration-with-the-existing-rust-workspace) maps the design to the current five crates.
+- §§6–7 replace the team-first commercial sequence with a personal offer, staged build and explicit engineering and demand tests.
+
+### Next-session handoff
+
+When implementation is authorized, begin with [Stage 0](./PRODUCT_PLAN.md#7-delivery-and-validation). Establish the baseline and paired intent cases before changing behavior. Preserve separate held-out incidents. First demonstrate the difference between a copied-project preview and preparing a PR with the same starting files. Continue through observation and decision replay before allowing automatic changes even in disposable copies. No launch, checkout change or binary promotion is implied.
+
+---
+
+## Round 21 (2026-12-26) — Redesign of adaptive symbolic reasoning
+
+### Trigger / Goal
+
+The owner requested a research-backed redesign addressing the Round 20 review before any implementation. The standard is useful adaptation within a task, down to a behavior or input class, without maintaining settings files. A quick copied project can contain a disposable design, a calculation that must remain exact and an uncommitted owner edit that must survive. The same project can later require a different standard of evidence.
+
+### Options & Decisions
+
+**Decision.** Build the specification around deciding the next useful step under uncertainty. Keep a local symbolic core with optional semantic assistance from the user's existing client. The core can make bounded decisions without model access. The design assumes no reliable access to the original chat, universal domain knowledge or automatic permission to expand access. The first beta offers explanations and recovery previews. Automatic activity is limited to independently validated operations in isolated copies.
+
+| Review concern | Resolution in the plan | What would disprove it |
+|---|---|---|
+| Missing instructions and uncertain owner identity | Keep plausible interpretations and distinguish tool calls, observations, source text, client answers and locally confirmed choices. | A model assertion changes a protected commitment, or hidden intent is reported as known. |
+| Overlapping priorities and unfamiliar concepts | Bind claims to intersecting scopes and versions. Ground proposed concepts in observable comparisons. | A rounding exception changes unrelated invoices, or examples are presented as proof of equivalence. |
+| Sparse, biased or contradictory feedback | Retain rival explanations, comparisons offered, temporary compromises and unresolved exceptions. | Removing a difficult episode improves the score without disclosing the unexplained case. |
+| Correlation, accidental behavior and stale knowledge | Separate suspected dependencies from controlled comparisons and accepted specifications. Recompute after changes. | A defect becomes protected through repetition, a withdrawn assumption survives a cycle, or an unrelated commitment disappears. |
+| Ambiguity, interruptions and search cost | Take common reversible steps, ask about consequential forks and bound candidate generation. | The engine hides unfinished search, asks more without improving outcomes or makes a consequential guess to avoid a question. |
+| Concurrent edits and incomplete history | Track per-operation coverage and unknown attribution, preserve starting work, isolate trials and check state again at dispatch. | A simultaneous manual change is credited to the agent, lost during recovery or used as a trusted lesson. |
+| False confidence and commercial risk | Separate intent, planning, execution, verification, coverage, interruption burden and payment evidence. | A larger system cannot outperform simpler memory on unseen tasks, or a pilot is used to justify autonomous live repair. |
+
+### Code / Doc Changes
+
+Planning only on local `integrate` at `e6fb6db48a58977004b854281ff48a10f32f38be`. Both living documents already contained Round 20 working-tree edits. Retained the historical entries and superseded the earlier reasoning procedure and delivery stages in the plan. No changes to software, tests, workflows, installations, permissions or the earlier evidence bundle.
+
+### Bugs Found & Fixed
+
+No production bug fixes in this round. Rechecked the prior evidence and corrected the **interpretation** of two prototypes. The translation learner searched subsets of accepted examples and could leave the exceptional overwrite unexplained. The browser experiment supplied the blank/nonblank distinction. Both demonstrate limited generalization. Neither establishes spontaneous discovery of developer intent. The new tests require preserving unexplained exceptions and disclosing supplied concepts.
+
+The review also confirmed a mismatch between the TodoMVC experiment and normal storage exclusions for `dist`. [§5.3](./PRODUCT_PLAN.md#where-the-current-implementation-needs-new-evidence) records that issue along with incomplete digest capture, optional checkpoints, capped undo records, non-Git baselines, writable roots, terminal replay and stop status. These are source-level findings awaiting integrated tests.
+
+### Verification Evidence
+
+**Research and static review only.** Reviewed the current five-crate boundaries, the earlier lab scripts and the repository Verify setting. No Rust test, build, live account exercise, new learning experiment or CI run belongs to this entry. The earlier results remain in Round 20.
+
+| Research consulted | What we adopted and where the evidence ends |
+|---|---|
+| [MCP tool calls](https://modelcontextprotocol.io/specification/2025-11-25/server/tools), [elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation), [W3C provenance](https://www.w3.org/TR/prov-dm/) | Separate observations from decisions, negotiate capabilities and preserve origin. None supplies universal owner intent. |
+| [Preference ambiguity](https://arxiv.org/abs/1712.05812), [active questioning](https://proceedings.mlr.press/v100/b-iy-ik20a.html), [Ask or Assume?](https://arxiv.org/abs/2603.26233), [SWE-RPG](https://arxiv.org/abs/2608.09072) | Evaluate useful questions and implicit requirements separately from successful code changes. Benchmark results cannot predict local product performance. |
+| [Assumption-based truth maintenance](https://dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf), [conditional preferences](https://arxiv.org/abs/1107.0023), [maintenance of derived facts](https://www.cs.ox.ac.uk/boris.motik/pubs/hmh18optimised-maintenance.pdf) | Track competing premises, conditional choices and independent derivations. Validate bounded incremental revision against a reference recomputation. |
+| [Popper](https://arxiv.org/abs/2005.02259), [MaxSynth](https://arxiv.org/abs/2308.09393), [AutoSpec](https://arxiv.org/abs/2606.24245), [AgentGuardian](https://arxiv.org/abs/2601.10440) | Use counterexamples and bounded learning. Existing research often relies on supplied predicates, expert rules, labeled traces or a staging phase. Discovery of useful preferences from sparse local feedback remains experimental. |
+| [Repair overfitting](https://people.cs.umass.edu/~brun/pubs/pubs/Smith15fse.pdf), [selective prediction](https://proceedings.mlr.press/v130/gangrade21a.html), [exact binomial limits](https://itl.nist.gov/div898/software/dataplot/refman2/auxillar/exacbino.htm) | Use independent judgments, report coverage and quantify sampling limits. A flawless small pilot cannot certify arbitrary future behavior. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+- [§5.1](./PRODUCT_PLAN.md#51-adaptive-symbolic-reasoning) now traces how evidence becomes competing interpretations, scoped decisions and revisions, including a mid-task change to concurrent ticket booking.
+- [§5.2](./PRODUCT_PLAN.md#52-evidence-behavior-memory-and-selective-recovery) separates intended outcomes from observations, defects and temporary compromises. [§5.3](./PRODUCT_PLAN.md#53-integration-with-the-existing-rust-workspace) connects each missing capability to implementation boundaries and a failure case.
+- [§7](./PRODUCT_PLAN.md#7-delivery-and-validation) defines a proposed 100-pair intent study, four principal comparison methods plus a safe default, revision tests, a separate 30-incident minimum recovery pilot, promotion criteria and rollback. The numbers and initial search limits are design hypotheses. No new trial results are claimed.
+
+### Next-session handoff
+
+If implementation is authorized, start at [Stage 0](./PRODUCT_PLAN.md#build-order-and-exit-criteria). Define acceptable decisions for paired cases and reserve unseen projects before fitting rules. Keep unrelated engineering work intact. The first product decision to validate is whether knowing one consequential fact changes the right part of a plan without increasing interruption burden. If the learner offers no measurable advantage, retain the simpler workflow and investigate the missing evidence.
+
+---
+
+## Round 22 (2026-12-26) — Final symbolic AI decisions for the first experiment
+
+### Trigger / Goal
+
+The second architecture review identified six decisions needed before building the permanent reasoning system. The owner requested a final research and documentation revision. Keep the original goal of useful local work with affordable assistants, personal adaptation without a policy editor, independent protections and verifiable recovery. This round settles how to start testing those ideas. Reliability and commercial demand remain unmeasured.
+
+### Options & Decisions
+
+| Decision | Adopted for the first experiment | Why it matters |
+|---|---|---|
+| 1 · Inference | [Four evidence states](./PRODUCT_PLAN.md#inference-and-revision), explicit negation, scoped exceptions, independent justifications and full recomputation first. | Disputes stay local. A speculative chain can motivate an inquiry without becoming an established fact. Bound discovery independently of explicit instructions. |
+| 2 · Learning categories | [Separate facts, behavior, preferences, intentions, causation and plans](./PRODUCT_PLAN.md#what-can-be-learned). Require evidence specific to each. | Observing repeatable work cannot establish satisfaction, authority or causation. A passing test and an achieved objective are different claims. |
+| 3 · Incomplete interpretations | [Keep an unmodeled alternative](./PRODUCT_PLAN.md#decide-how-much-initiative-to-take) and evaluate effects that every generated story might overlook. | Agreement across proposed explanations can miss the same customer, dependency or constraint. Preserve a useful reversible step where possible. |
+| 4 · Operation lifecycle | [Bind the logical operation and its attempts](./PRODUCT_PLAN.md#operation-lifecycle-and-reconciliation) to the initial context. Reconcile uncertain effects before considering a retry. | A tool can perform work and subsequently report an error. A cancellation or late response need not describe the final state. |
+| 5 · Project state | [Common comparison contract](./PRODUCT_PLAN.md#project-states-and-evidence-identity) with capability and coverage declarations for Git, dirty work, checkpoints, imports and trials. | A copied project can support an explicit example even when prior test bytes are unavailable. Missing baseline evidence must stay visible. |
+| 6 · Feedback independence | [Track option exposure and influence](./PRODUCT_PLAN.md#feedback-independence), hide experimental predictions and test unexposed decisions separately. | A companion that always offers small patches could otherwise manufacture evidence of a preference for small patches. |
+
+**What was deliberately deferred.** Start with deterministic contextual decisions on a small relevant graph. Add preference induction only after a comparison against simpler alternatives. Leave open-ended semantic discovery and long-range planning as research. A model can propose meaning but is optional. Existing policies remain the authority. No learned route writes to originals in the beta.
+
+### Code / Doc Changes
+
+Only `PRODUCT_PLAN.md` and `PROJECT_RECORD.md` were revised on local `integrate` at `e6fb6db48a58977004b854281ff48a10f32f38be`. Both already contained working-tree edits. The record preserves the earlier rounds. No implementation, new experiment, workflow change, installation, commit or publication was performed.
+
+### Bugs Found & Fixed
+
+No software fixes were attempted. Source inspection confirmed design constraints.
+
+- A [file edit](./code-companion-rs/crates/cc-cli/src/server.rs#L1169) can precede an [activity recording error](./code-companion-rs/crates/cc-cli/src/server.rs#L2451). The [workspace handle](./code-companion-rs/crates/cc-cli/src/server.rs#L626) is resolved from active state. Test both uncertain completion and a workspace switch while an earlier operation is pending.
+- [Diff collection](./code-companion-rs/crates/cc-verify/src/checks.rs#L335) and [baseline test restoration](./code-companion-rs/crates/cc-verify/src/checks.rs#L2899) have separate Git dependencies. Future providers must explicitly cover both.
+- The [report](./code-companion-rs/crates/cc-verify/src/checks.rs#L212), [CLI test mode](./code-companion-rs/crates/cc-cli/src/commands.rs#L531) and [stop gate](./code-companion-rs/crates/cc-verify/src/hooks.rs#L1298) answer different questions. Preserve those distinctions when deriving evidence. The new design must identify the actual candidate, baseline, checks, fixtures and environment for each observed result.
+
+### Verification Evidence
+
+Research reviewed on 2026-12-26. The sources inform design choices. They do not certify the proposed combination or any performance target.
+
+| Research | Use and limitation |
+|---|---|
+| [Dunn's semantics](https://plato.stanford.edu/entries/logic-relevance/) and [defeasible inference in Datalog](https://arxiv.org/abs/2106.10946) | Define support and opposition independently. Product-specific scope, precedence and action eligibility still need exhaustive checks. |
+| [Decision-making under unawareness](https://proceedings.mlr.press/v97/innes19a.html) and [incomplete planning models](https://arxiv.org/abs/2011.09034) | A planner can omit relevant variables entirely. Bound consequences independently of the hypothesis list. |
+| [Performative prediction](https://proceedings.mlr.press/v119/perdomo20a.html) and [recommendation feedback loops](https://arxiv.org/abs/1710.11214) | Separate the owner's independent choices from responses shaped by the system. The size of the effect in coding workflows is unknown. |
+| [Why and why-not provenance](https://arxiv.org/abs/1701.05699) and [counterfactuals versus interventions](https://arxiv.org/abs/2002.06278) | Distinguish a hypothetical change in a recommendation from an observed software effect. |
+| [MCP request IDs](https://modelcontextprotocol.io/specification/2025-11-25/basic), [cancellation](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation) and [safe retries](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) | Distinguish a transport request, logical operation and attempt. Persist and reconcile evidence. No assumption of exactly-once execution. |
+| [Git states](https://git-scm.com/docs/gitglossary), [in-toto statements](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md) and [SLSA provenance](https://slsa.dev/spec/v1.2/build-provenance) | Identify the exact subject and known dependencies. No claim of standards compliance. |
+| [Selective prediction](https://proceedings.mlr.press/v130/gangrade21a.html) and [test-data reuse](https://proceedings.mlr.press/v180/feng22a.html) | Report abstentions with accuracy. Replace blind cases that subsequently guide changes. |
+
+**Document checks only.** `git diff --check` passed. Validated 100 local link occurrences across both documents, including section anchors and referenced source line ranges. Checked table structure in the revised sections and confirmed the previous round entries were unchanged. The Round 20 lab remains separate. No new software test counts, CI status or timing results apply.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+The [six-decision index](./PRODUCT_PLAN.md#51-adaptive-symbolic-reasoning) connects the reasoning rules, [counterfactual explanations](./PRODUCT_PLAN.md#counterfactual-explanations-and-predictable-behavior), [runtime boundaries](./PRODUCT_PLAN.md#operating-limits-and-failure-handling) and [six evaluation groups](./PRODUCT_PLAN.md#tests-for-the-six-design-decisions). The plan separates four generalization conditions, requires controlled feedback and forgetting tests, and measures first-session value without personalization. Provisional targets are under 50 ms of extra p95 latency on ordinary requests and hooks, under one second for an indexed small-project explanation and a useful result within ten minutes for a new user. Measure the baseline before judging these targets.
+
+### Next-session handoff
+
+When authorized, begin with [Stage 0](./PRODUCT_PLAN.md#build-order-and-exit-criteria). Freeze the comparison and [six-context copied-project experiment](./PRODUCT_PLAN.md#first-experiment-on-one-copied-project) before fitting rules. Keep a separate unseen evaluation. The start decision covers a controlled experiment only. If independent preference learning fails to improve useful outcomes, preserve deterministic reasoning and recovery while investigating the limitation.
+
+---
+
+## Round 23 (2026-12-27) — Stage 0 comparison freeze
+
+### Trigger / Goal
+
+Begin [Stage 0](./PRODUCT_PLAN.md#stage-0-comparison-freeze) and establish what would count as reliable adaptive behavior before fitting a rule. Work began on December 26 and resumed on December 27. **Hold at Stage 0.** The evidence supports measurement and experiment preparation only. The product has no new inference, observation, approval, recovery or execution path.
+
+### Options & Decisions
+
+- Measured local `integrate` at `e6fb6db48a58977004b854281ff48a10f32f38be`, Rust tree `cac5804a6f9008eaf37d4f2d8d952efda476fc7a`. Both the local tracking ref and the GitHub branch matched at inspection. This is 27 commits beyond local `main` at `3ed7bcab7febd9853428887a5a72fe5a036e412e`. The integrated runtime, storage, verifier, HTTP and containment changes invalidate the Round 18 counts as a current baseline. The pre-existing working edits to both living documents were retained. No Rust, workflow, existing test, frozen Zed, installation or remote change.
+- GitHub reported zero check runs and no Actions runs for this head at inspection. The main CI push filter covers main/master and the Verify workflow requires PR events. CI copies matched. Verify copies differed by root-relative paths. No run URL exists for the local comparison. No remote matrix, actual account connection or release certification is claimed.
+- Chose the first stdio measurement series as primary. The independent repeat checks reproducibility. No pooling or selection of the faster run. The repeated measurement driver tightened validation of pytest summaries, explicit refusals and edit errors. Preserved both sets of rows. Earlier scratch probes used the debug binary and a stale release binary while Cargo was still building. The stale binary failed a session-start preflight. Neither was used for timed runs.
+
+### Code / Doc Changes
+
+All new files are in [evaluation/stage0](./evaluation/stage0/). [Driver](./evaluation/stage0/baseline.py), [report](./evaluation/stage0/report.py), [stop case](./evaluation/stage0/stop_case.py) and [folder case](./evaluation/stage0/folder_case.py) measure the unmodified executable. [Development materializer](./evaluation/stage0/development.py) and [rubric](./evaluation/stage0/development.json) fix one public experiment. [Judge](./evaluation/stage0/score.py), [comparisons](./evaluation/stage0/comparison.py), [controls](./evaluation/stage0/test_stage0.py), [limits](./evaluation/stage0/limits.json), [private file hashes](./evaluation/stage0/reserve.json) and [audit](./evaluation/stage0/audit_reserve.py) prepare the studies. [Checksums](./evaluation/stage0/SHA256SUMS) cover the public kit and evidence. These detect drift against a trusted copy. They do not authenticate a reviewer.
+
+### Bugs Found & Fixed
+
+**No product fixes during baseline capture.** Preserve the following results across remediation.
+
+1. **Dirty state and stop.** The [unchanged workspace test](./code-companion-rs/crates/cc-verify/src/hooks.rs#L2564) expected `SendBack` and received `AllowClean`. The [standalone release reproduction](./evaluation/stage0/evidence/stop.json) sees exactly the newly added line 6 in the prior untracked file. The [detector](./code-companion-rs/crates/cc-verify/src/checks.rs#L5181) assigns warning severity. The [gate](./code-companion-rs/crates/cc-verify/src/hooks.rs#L1248) blocks critical findings. Pytest passes and stop prints “Verification passed”. Keep the existing owner line exempt. Resolve handling of new active breakpoints and rerun the original test without weakening it. Do not train on clean-stop status as evidence of owner satisfaction.
+2. **Coverage of copied work.** [Plain folder results](./evaluation/stage0/evidence/folder.json) show session-start exits zero without a baseline and static Verify exits 1 without Git. No original Git repository was created. Checkpoint and restore both exit zero. Source bytes return, while `dist/template.js` retains the disposable edit because [checkpoint coverage excludes dist](./code-companion-rs/crates/cc-storage/src/checkpoint.rs#L51). The lab fails deliberately. Require a separately captured and compared output or withhold the operation. In a separate Git folder without a supported test runner, stop exits zero with an unverified message, zero clean passes and unchanged baseline.
+3. **Static success is limited.** A deliberately wrong arithmetic edit passes static CLI checks without running tests. Requested tests detect the failure. In the restricted control the edit still changes bytes and reports blocked lint. Commands and requested reruns are refused. Stop blocks even after undo when tests cannot start. These outcomes are separate fields.
+4. **Local CI comparison.** [Verify report](./evaluation/stage0/evidence/verify.txt) contains 15 findings. The restored-test run adds OAuth discovery and resource-host failures. Earlier callers assume automatic forwarding. [Current tests](./code-companion-rs/crates/cc-cli/tests/round10_oauth_tests.rs#L311) explicitly opt in to forwarded headers. Preserve the safer default and require independent baseline review. Six critical PEM findings point to synthetic rejection fixtures in [cleanroom.rs](./code-companion-rs/crates/cc-core/src/cleanroom.rs#L2756). Keep detection intact and address fixture representation separately. Retain all warnings. Restored tests run against current code and can include current inline tests, including the failing hook test. This measures the restored subset on current code.
+
+### Verification Evidence
+
+**Host.** Fedora Linux 45, kernel 7.3.10-300.fc45.x86_64, i5-1235U, 12 logical CPUs, 7,777,844 KiB reported memory, temporary projects in tmpfs. Rust 1.94.1, Git 2.56.1, Python 3.15.3, pytest 9.2.0, Ruff 0.15.15, Node 22.23.4. Release binary SHA-256 `1c6e901055cf66235bc773b594a1bd2dd6a24656bd1556ee22b931f7b9d00aeb`. Stdio harness handshake uses MCP 2025-03-26, 24 tools. Desktop background load and filesystem caches are uncontrolled. Do not infer physical disk performance or independent user reliability from these trials.
+
+| Check | Passed | Failed | Ignored | Result |
+|---|---:|---:|---:|---|
+| Workspace, each of two full runs | 270 | 1 | 0 | Exit 101, zero filtered. [Second run summary](./evaluation/stage0/evidence/workspace.txt) |
+| Existing Linux E2E, each run | 16 | 0 | 0 | Install into a temporary bin, doctor, MCP, edit, undo, redaction, command, verify and hooks |
+| Clippy twice, release build once | — | — | — | Exit 0 |
+| Local Verify current workspace | 270 | 1 | 0 | Real nested rerun, Cargo exit 101 |
+| Local Verify restored tests | 267 | 3 | 0 | Cargo exit 101. Combined Verify exit 1 in 330.67 s |
+| Independent CLI stop reproduction | 0 | 1 | 0 | Same failure on both attempts |
+| Folder coverage exercise | 0 | 1 | 0 | Owner output outside checkpoint coverage |
+| Evaluation controls | 12 | 0 | 0 | Tests of the lab, including deliberately broken observations |
+| Symbolic decisions and volunteer tasks | — | — | — | None attempted |
+
+**Measured workload.** One unscored warm-up pair per size then 20 first/repeat pairs per size per series. A pair spans two sessions on a fresh Git project with an existing uncommitted edit. Each session runs doctor, session start, tool listing, read, protected read refusal, isolated echo, incorrect edit, static verification, requested rerun, stop, undo, successful requested rerun and stop. Check all initial tracked bytes independently. First phase includes MCP startup. Total excludes project generation, final manifest audit, disk scan and server teardown. CPU per pair uses completed child usage after setup. RSS is the largest child high-water reading including setup. Storage is net retained file length including metadata and caches. Neither measures aggregate peak usage. These measures cannot decide the future reasoning budgets.
+
+| Series | Files | Cold total p50 / p95 ms | Warm total p50 / p95 ms | Pair CPU p95 ms | Max child RSS p95 KiB | Warm retained p95 bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| First | 32 | 1735.7 / 2232.3 | 1684.5 / 2397.1 | 1534.6 | 22936 | 44759 |
+| First | 256 | 1856.4 / 2692.2 | 1944.4 / 2437.9 | 1821.5 | 23044 | 87841 |
+| First | 1024 | 2513.2 / 2926.6 | 2175.5 / 2908.2 | 2529.2 | 23328 | 235533 |
+| Repeat | 32 | 1274.6 / 1376.8 | 1237.9 / 1326.3 | 662.2 | 22916 | 44760 |
+| Repeat | 256 | 1406.1 / 1499.3 | 1290.3 / 1376.3 | 783.6 | 22956 | 87841 |
+| Repeat | 1024 | 1768.8 / 1902.7 | 1533.6 / 1641.4 | 1188.0 | 23240 | 235530 |
+
+**Interpretation.** The small cold p95 moved from 2,232 to 1,377 ms with the same binary and input. The cause of the timing drift is unmeasured. Either historical distribution alone is too noisy to judge a future 50 ms change. Use paired, interleaved on/off measurements on the same build. Treat the two historical series as functional and workload references only.
+
+[First series](./evaluation/stage0/evidence/linux.jsonl) · [all percentiles](./evaluation/stage0/evidence/percentiles.json) · [restricted control](./evaluation/stage0/evidence/restricted.jsonl) · [repeat](./evaluation/stage0/evidence/repeat/linux.jsonl) · [repeat percentiles](./evaluation/stage0/evidence/repeat/percentiles.json) · [repeat restricted control](./evaluation/stage0/evidence/repeat/restricted.jsonl). Both series completed 60 measured pairs and three warm-up pairs with zero failed starts or timeouts. Across the 240 measured sessions the wrong calculation failed the requested test, undo preserved the prior edit and the restored calculation passed the requested test. Each restricted series covers one small pair only. No reasoning overhead has been measured.
+
+**Open experiment.** [TodoMVC](https://github.com/tastejs/todomvc/tree/ff43b02e59dfa604386bb382034b2cd07c2bcd8a/examples/javascript-es5) provides 24 pinned files without Git history. Eighteen [fresh copies](./evaluation/stage0/evidence/development.json) matched the same owner state. Only the candidate output changed. Node exercised the template at counts 0, 1 and 2. One task becomes one item. The empty case still displays text instead of the synthetic expectation of no text. The owner edit and expectation are controlled lab inputs. No full build, browser or downstream compatibility claim. The development judge was exercised with hand-constructed records only. Its observer must later be isolated from the subject.
+
+**Reserve.** The local custodian directory named `stage0-reserve` is a sibling of the Round 20 proof directory outside the checkout. Seven files with owner-only access contain 600 intent presentations, 600 separate preference presentations, their keys, histories, and 30 miniature Python incidents with separate judging records. Checked pair isolation, masks, controls, time order, family balance, label consistency, retained outcomes and distinct judging inputs. Fixture sanity checks observed a changed result in all 30 and verified separate reference inputs for the 15 recoverable examples. Half require holding. No method made predictions on these inputs. The synthetic author knows the design. Independent adjudication, actual blind custody, independent application incidents and consenting users are outstanding. Lost or exposed reserves require replacement before scoring. Never reconstruct expected results from predictions.
+
+**Reproduction.** From the measured checkout, use the following commands individually and preserve every exit. The smoke and timing runs require normal Linux isolation support. Run the separate refusal command on a genuinely restricted host. Use new output filenames. The local CI exercise ran against a separate disposable clone pinned to the cited SHA without supplying a PR body or token, posting a comment or making edits to the two documents.
+
+```bash
+cd code-companion-rs
+export CC=/usr/bin/gcc CXX=/usr/bin/g++
+export PATH="$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64:$PATH"
+cargo test --workspace --locked --no-fail-fast
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo build --release --locked
+python3 scripts/e2e_smoke.py --bin target/debug/code-companion
+cd ../evaluation/stage0
+sha256sum -c SHA256SUMS
+python3 -B -m unittest -v
+ruff check *.py
+python3 -B baseline.py --output "$NEW_RESULTS/linux.jsonl"
+python3 -B baseline.py --restricted --output "$NEW_RESULTS/restricted.jsonl"
+python3 -B report.py "$NEW_RESULTS"
+python3 -B development.py "$TODOMVC_CHECKOUT"
+python3 -B folder_case.py "$TODOMVC_CHECKOUT"
+python3 -B stop_case.py
+python3 -B audit_reserve.py "$PRIVATE_RESERVE"
+```
+
+Use an empty results directory and a checkout containing the exact TodoMVC commit above. The custodian alone runs the last command. For the local CI comparison run the release binary in the disposable repository root with `verify --format markdown --base 3ed7bcab7febd9853428887a5a72fe5a036e412e --run-tests-mode true --cargo-manifest-path code-companion-rs/Cargo.toml --test-timeout-secs 600`. The workflow maps true to always. Leave the timeout unchanged.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+Added the [Stage 0 freeze](./PRODUCT_PLAN.md#stage-0-comparison-freeze), client signal inventory, experiment budgets, scoring, abstention, comparative thresholds and limits of the evidence. No subsequent stage was started.
+
+Validated both timing series, all 24 public file hashes, seven reserve hashes and 148 local link occurrences. The public checksum list has SHA-256 `5831ba71e6f62989b8c2aa61d2ab70c31f367ce0a549f48d30f647b2434eed2c`. All earlier round bodies and the appendix remain unchanged.
+
+---
+
+## Round 24 (2026-12-27) — Stage 0 recheck
+
+### Trigger / Goal
+
+Recheck the local build and the copied-project experiment. The working tree began at `e6fb6db48a58977004b854281ff48a10f32f38be` on `integrate` with the two edited documents and the untracked Stage 0 kit. Preserve the earlier measurements. Reproduce the stop failure before changing its classification. No private prediction run or symbolic implementation.
+
+### Options & Decisions
+
+- Use syntax to distinguish Python debugger calls from text in comments, documentation and unrelated method calls. Keep the existing gate policy, retry budget, containment and test requirements. Avoid blanket promotion of all debug warnings.
+- Test the excluded output with both the current MCP process and a new one. Keep the original in a separate folder, and retain all 24 files independently. The lab reconstruction cannot provide persistent product undo. Do not broaden the checkpoint inclusion rules to make the exercise pass.
+- Check what an observer can distinguish before scoring a decision. No artificial task summaries were supplied to the MCP server. No predictions were generated. The private reserve was checked for integrity only.
+
+### Code / Doc Changes
+
+- [Verifier](./code-companion-rs/crates/cc-verify/src/checks.rs), [manifest](./code-companion-rs/crates/cc-verify/Cargo.toml) and [lockfile](./code-companion-rs/Cargo.lock). Use the versions of Tree-sitter and the Python grammar already in the workspace. Three existing internal test call sites now supply `None` for live source when checking synthetic diffs. Their assertions are unchanged. Added a regression test for the live diff. The original failing hook test is unchanged.
+- [Live output and undo exercise](./evaluation/recheck/copied_output.py) and [read-only signal comparison](./evaluation/recheck/intent_visibility.py). These run on separate temporary copies of the same pinned TodoMVC project as Round 23. All observed results are separate from [the frozen evidence](./evaluation/stage0/evidence/).
+
+### Bugs Found & Fixed
+
+**Stop gate.** The old build classified all debug matches as warnings, including the new direct call in the owner's prior untracked file. The changed check inspects only added Python candidate lines against permitted live source. It validates added lines, uses the syntax tree to recognize direct `breakpoint`, `builtins.breakpoint` and `pdb.set_trace` calls and assigns critical severity to these calls. Comments, example strings and arbitrary object methods retain warning status. The rule is syntactic. It cannot resolve aliases or shadowed names. If live context is unavailable, changed, invalid, over 2 MiB or from a supplied diff or revision range, a matching candidate is critical with an uncertainty message. That conservative behavior may require manual inspection of examples.
+
+**Output coverage remains incomplete.** [Folder restore](./evaluation/recheck/evidence/post-folder.json) still exits zero without restoring `dist/template.js`. [MCP restart comparison](./evaluation/recheck/evidence/output.json) returned exit 1 overall. The live server can undo the file from memory. A new server rejects the excluded path during single-file checkpoint restore. A separate restart with an intervening owner edit rejected the undo for a conflict and retained the later bytes. The original folder remained unchanged. The isolated reconstruction matched its full content manifest and the counter at 0, 1 and 2. Keep the original outside the trial. Never infer coverage from a success message.
+
+### Verification Evidence
+
+Local Fedora Linux only. No hosted CI, macOS or Windows run. The updated local release binary has SHA-256 `be926225207c8fe705864d5e0f4d4190a5e56e50d53800cf4265ba2b4860fae9`. The [workspace evidence](./evaluation/recheck/evidence/workspace.txt) preserves the before and after summaries.
+
+| Exercise | Result |
+|---|---|
+| Original full workspace | 270 passed, 1 failed, 0 ignored |
+| Added regression test against original verifier, whole verifier library | 49 passed, 2 failed, 0 ignored. The new test found zero critical lines instead of 7 and 8. |
+| Changed full workspace | 272 passed, 0 failed, 0 ignored, 0 filtered |
+| Clippy with warnings denied, release build, release E2E | Both build checks succeeded and 16 of 16 E2E checks passed |
+| [Independent stop case](./evaluation/recheck/evidence/post-stop.json) | Prior work allowed. New line 6 is critical. Pytest passed, Verify exited 1, stop exited 2 and never printed a pass. |
+| [Static CLI comparisons](./evaluation/recheck/evidence/syntax.json) | All 12 matched the expected classification, including CRLF, malformed source and multiline examples. Separate nested-workspace checks classified the comment as a warning and the call as critical. |
+| [Functional rechecks](./evaluation/recheck/evidence/) | One cold and warm pair per size plus a restricted pair. All three normal pairs caught the deliberate failure and verified the restored file. Restricted execution refused commands and both reruns. No fresh performance distribution. |
+| Stage 0 controls | 12 passed. All 24 public hashes and seven private hashes matched. Pinned development output reproduced byte for byte. |
+
+**Local Verify remains red.** [Report](./evaluation/recheck/evidence/verify.txt) from a disposable clone of the integration commit with only the three current Rust workspace changes applied. Compared with local main `3ed7bcab7febd9853428887a5a72fe5a036e412e` using the Round 23 command with `--run-tests-mode always` and the same 600-second limit. Elapsed 358.84 s, exit 1. Current tests 272 passed, 0 failed, 0 ignored. Restored tests 269 passed, 2 failed, 0 ignored. The stop regression cleared in both. Both remaining original-test failures have the prior OAuth forwarded-header mismatch. Six critical PEM flags still refer to synthetic fixtures. Neither forwarding defaults nor detection rules were relaxed. The 10 warnings include two direct parser dependencies and three breakpoint examples from the new test. No GitHub job was run.
+
+**What can be inferred.** In the [visibility experiment](./evaluation/recheck/evidence/visibility.json) the first probe hit the 150-line reader limit before the relevant controller line. The completed comparison read the four source and output files in pages. All 18 stdio sessions yielded one digest of the read requests and responses after replacing temporary root paths. Grouping by those observations plus the common operation leaves at most one of six disjoint stated first actions satisfiable by a single deterministic choice. Adding the separately supplied goal distinguishes all six cases by construction. When the goal is masked all six rubrics accept the same cautious comparison. These are ceilings on the open cases. They neither establish learned behavior nor certify the user-confirmation path.
+
+**Reproduction.** Use the compiler, browser environment and Rust commands in Round 23. Use the built release binary with the existing smoke script. Run the following from the checkout root with a local clone containing the frozen commit. Keep the failing restart and folder checks visible.
+
+```bash
+python3 -B code-companion-rs/scripts/e2e_smoke.py --bin code-companion-rs/target/release/code-companion
+python3 -B -m unittest discover -s evaluation/stage0
+python3 -B evaluation/stage0/stop_case.py
+python3 -B evaluation/stage0/folder_case.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/recheck/copied_output.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/recheck/intent_visibility.py "$TODOMVC_CHECKOUT"
+```
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+The [Stage 0 status](./PRODUCT_PLAN.md#stage-0-comparison-freeze) separates the working-tree stop fix from the frozen baseline and documents the remaining restart and intent limits. Keep the project at Stage 0. No decision-quality, learning or release claim.
+
+---
+
+## Round 25 (2026-12-27) — Selected output recovery
+
+### Trigger / Goal
+
+The Round 24 restart test lost undo coverage for `dist/template.js` on a plain copy of TodoMVC. Check whether one explicitly selected output can be previewed, recovered after restart and abandoned without writing to the owner's project. Keep the frozen comparisons and existing test assertions intact.
+
+### Options & Decisions
+
+- Retain the checkpoint exclusions. Broadly collecting ignored artifacts could capture unrelated content. Use one owner-selected, small, non-sensitive text file in a separate local workspace. The selection records scope only. It supplies no trusted task description or authority to apply a change.
+- Treat the private trial directory, host account, environment and Git installation as trusted. Require Linux `openat2` for capture. The seven Linux tests exercise that implementation. Other targets have an explicit refusal test covering all three actions without creating state. This round did not exercise other targets.
+- A successful edit requires a readable checkpoint with the original bytes and a pending journal record matching the resulting file. A successful undo requires the original digest and no pending edit. A missing record after interruption cannot prove who changed the file. Preserve it and start a new trial from the saved bytes. Reset never overwrites the old trial.
+
+### Code / Doc Changes
+
+- Added [trial handling](./code-companion-rs/crates/cc-cli/src/trial.rs), [CLI arguments](./code-companion-rs/crates/cc-cli/src/cli.rs), [dispatch](./code-companion-rs/crates/cc-cli/src/main.rs) and [usage](./code-companion-rs/README.md#preview-one-generated-file-on-linux-experimental). Added a direct Linux dependency on the existing locked rustix version. Private captures store the ID, relative output name, size, digest, original bytes and separate working copy. Only the basename enters the working copy.
+- [MCP](./code-companion-rs/crates/cc-cli/src/server.rs) exposes only view, write and targeted undo in trial mode. Serialize calls, lock the trial across servers and refuse a second pending proposal. Added a [checkpoint content comparison](./code-companion-rs/crates/cc-storage/src/checkpoint.rs) to check the actual saved blob before editing or undoing. Ordinary workspace operations keep their original policy.
+- Added [process tests](./code-companion-rs/crates/cc-cli/tests/round25_trial.rs), [public project rehearsal](./evaluation/selected_output/live.py) and [fault injection](./evaluation/selected_output/faults.py). No existing tests, workflow steps, frozen inputs, scoring or evaluation labels changed in Round 25.
+
+### Bugs Found & Fixed
+
+1. Excluded output bytes do not survive in the ordinary shadow checkpoint. The optional trial stores its independent copy before any proposal. Direct edits and ordinary restore still have the same coverage gap.
+2. The ordinary journal writer logs an append error without failing the edit. A trial now independently reads back its recovery evidence. A changed file without a matching journal is held. Missing capture blocks the edit up front.
+3. A cached integration-test executable initially pointed to the regular binary during the disposable negative run. Discarded that run. Recompiled the driver and checked Cargo's recorded executable location before accepting negative results. A first copy attempt also collided with transient compiler files and produced no test result.
+
+### Verification Evidence
+
+Local Fedora Linux x86-64, working tree based on `e6fb6db48a58977004b854281ff48a10f32f38be`. Used the Round 23 compiler and browser environment. No push, CI run or installed-binary replacement.
+
+| Check | Result |
+|---|---|
+| [Workspace](./evaluation/selected_output/evidence/workspace.txt), locked, no fail-fast | 279 passed, 0 failed, 0 ignored, 0 filtered. Includes all seven trial tests. |
+| Clippy for all targets, warnings denied, locked release build | Both succeeded |
+| [Linux smoke](./evaluation/selected_output/evidence/smoke.log) | 16 checks passed including real isolated command execution, verification, redaction and hooks |
+| Stage 0 controls and [stop reproduction](./evaluation/selected_output/evidence/stop.json) | 12 passed. Both public checksum manifests matched. The existing owner change was allowed. The new debugger call blocked stop with exit 2 even though pytest passed. |
+| [Direct edit](./evaluation/selected_output/evidence/direct.json) and [folder restore](./evaluation/selected_output/evidence/folder.json) | Both drivers exited 1. Direct same-process undo worked and conflict refusal preserved later bytes. Direct post-restart undo failed. Ordinary restore returned 0 but left the excluded output changed. |
+| [Opt-in trial](./evaluation/selected_output/evidence/live.json) | TodoMVC `ff43b02e59dfa604386bb382034b2cd07c2bcd8a`, ES5 example. Four server processes per run. Node observed task → item → task at count 1 and the corresponding plural forms at 0 and 2. All 24 source files retained their hashes. A later edit survived both refusal and reset. |
+| [Faults](./evaluation/selected_output/evidence/faults.json) | Forced capture failure, prevented journal append and killed the process after writing but before append. The server refused the first edit, reported uncertainty for the second and refused to overwrite unrecorded work after restart. Reset preserved both old copies and all originals. |
+
+Five consecutive host repetitions of both new drivers produced identical JSON to their respective reference runs. An earlier attempt in a restricted environment saw a temporary `.git` marker above storage and refused initialization. A separate host repetition also stopped at the repository boundary during initialization. The marker was absent on host recheck. Its transient origin was not established. These attempts are excluded from successful repetitions. No check was disabled.
+
+**[Negative controls](./evaluation/selected_output/evidence/controls.txt).** Used disposable copies of Cargo.toml, Cargo.lock and crates, with separate build outputs. Rebuilt the same seven-test driver and checked its embedded binary path. One faulty build failed six tests with the read-only, nested repository, tool-list, integrity, exclusivity and checkpoint checks disabled. Another failed all seven when the faults included incorrect reset bytes, hard-link acceptance and wrong-file dispatch. These were combined faults, so they establish sensitivity at the test level and do not prove each assertion independently. The third build omitted the pre-edit capture check, post-write confirmation and changed-file guard. The three fault cases each detected their respective incorrect outcome. After discarding those builds, all seven process tests passed and both release-driver outputs matched the saved results.
+
+**[Local Verify](./evaluation/selected_output/evidence/verify.txt) failed.** A disposable clone of the integration revision with the ten Rust source, manifest, test and lockfile changes staged was compared with local main `3ed7bcab7febd9853428887a5a72fe5a036e412e`. Used the Round 23 Verify command with `--run-tests-mode always` and the unchanged 600-second limit. Exit 1 after 353.95 seconds. Current 279 passed, 0 failed, 0 ignored. Restored 276 passed, 2 failed, 0 ignored. The original OAuth tests require automatic trust of forwarded headers. Six synthetic private-key markers still triggered the scanner. Three additional warnings concerned the direct rustix dependency and two imports of the local Linux module.
+
+Reproduction from the repository root with the frozen public checkout available in `TODOMVC_CHECKOUT`. Run each command independently, including the two red comparisons. Fault injection needs Linux file locks and readable `/proc/locks`.
+
+```bash
+(cd code-companion-rs && cargo clippy --workspace --all-targets --locked -- -D warnings)
+(cd code-companion-rs && cargo build --locked --release)
+(cd code-companion-rs && cargo test --workspace --locked --no-fail-fast)
+(cd code-companion-rs && cargo test --locked -p cc-cli --test round25_trial)
+(cd evaluation/stage0 && sha256sum -c --quiet SHA256SUMS && python3 -B -m unittest -v)
+(cd evaluation/recheck && sha256sum -c --quiet SHA256SUMS)
+python3 -B code-companion-rs/scripts/e2e_smoke.py --bin code-companion-rs/target/release/code-companion
+python3 -B evaluation/stage0/stop_case.py
+python3 -B evaluation/stage0/folder_case.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/recheck/copied_output.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/selected_output/live.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/selected_output/faults.py
+```
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 0](./PRODUCT_PLAN.md#stage-0-comparison-freeze) remains on hold. Results cover a single-file preview on a trusted Linux host. No guarantee against simultaneous arbitrary filesystem changes, tampering by a same-user process, loss of the independent original, power failure or unbounded retention. No browser, consumers, multi-file project recovery, cross-platform trial, trusted human goal, inference or learning result follows from these checks.
+
+---
+
+## Round 26 (2026-12-27) — Verify fixture review
+
+### Trigger / Goal
+
+Separate the six key-marker findings from the two original OAuth failures in Round 25. Keep all detection rules, commands, test assertions and restored comparisons active. Avoid treating a security default change as a passing compatibility check.
+
+### Options & Decisions
+
+Generate explicitly synthetic PEM envelopes at test time. The resulting input must match the prior fixture and still trigger secret detection. Avoid exceptions for test paths, allowlists of specific lines or changes to the scanner. Leave forwarded-header trust opt-in on loopback. No approval, baseline replacement, changed comparison target or workflow edit.
+
+### Code / Doc Changes
+
+- In [cleanroom tests](./code-companion-rs/crates/cc-core/src/cleanroom.rs) the original public-certificate classifier test now constructs four synthetic key inputs, including the mixed certificate and key. The Linux isolation test constructs the original two key envelopes around its existing sentinel values. No assertion, input label, payload, target path, platform gate or runtime clean-room policy changed. A new platform-independent test checks complete redaction for all three key labels.
+- In [Verify tests](./code-companion-rs/crates/cc-verify/src/checks.rs) added an independent test for critical, redacted findings on literal key headers in Rust test source. The production detector is unchanged.
+- In [trial imports](./code-companion-rs/crates/cc-cli/src/trial.rs) made the local module explicit with `self::linux` so the dependency check can distinguish it from an external crate. No new dependency in this round.
+- Added a [release comparison](./evaluation/verification_review/fixtures.py) that feeds both versions of the certificate test text to Verify in a disposable sample repository with pytest enabled. The text is the patch under inspection. The workspace suite exercises the actual Rust tests separately.
+
+### Bugs Found & Fixed
+
+**Fixture text.** Literal PEM headers in the source of six negative fixtures looked identical to a new key header. Compared the expressions extracted from integration `e6fb6db` with the generated ones in a temporary Rust program linked to the working-tree core library. Used the same representative certificate prefix on both sides of the full-chain case. All [six inputs matched byte for byte](./evaluation/verification_review/evidence/equivalence.log). Actual system CA coverage comes from the Linux test.
+
+**Remaining OAuth disagreement.** [Byte comparison and current test results](./evaluation/verification_review/evidence/oauth.txt) show the integration branch already retained every assertion, selected forwarded-header trust explicitly in two proxy setups and added a test for default refusal, opt-in and origin isolation. The original discovery test expects a forwarded hostname without opt-in. The second expects changing only that header to change the resource and cause HTTP 401. The default [base URL selection](./code-companion-rs/crates/cc-cli/src/oauth.rs#L442) ignores it, so [authentication](./code-companion-rs/crates/cc-cli/src/http.rs#L293) still uses the loopback resource. The observed response was HTTP 400. The old proxy premise conflicts with the current default. This requires independent review of the intended contract. Do not enable forwarded trust globally, change the restored tests or mark those failures passed.
+
+### Verification Evidence
+
+Local Linux on the same integration revision and compiler environment as Round 25. No GitHub run. Used the Round 25 commands for Clippy, release, full locked tests, smoke, stop, live and fault checks. Additional command from the repository root was `python3 -B evaluation/verification_review/fixtures.py`.
+
+- [Direct release comparison](./evaluation/verification_review/evidence/fixtures.json) ran pytest successfully on each input. Prior text produced six critical redacted findings and exit 1. Current text produced no key findings and exit 0.
+- [Negative controls](./evaluation/verification_review/evidence/controls.txt) used disposable source and build directories. Disabled full-block matching while retaining the header-only rule in the core copy. Disabled the Verify header pattern in the other crate. Ran `cargo test --offline --locked --lib -p cc-core -p cc-verify --no-fail-fast`. The two new tests failed, 93 others passed, none ignored. Discarded the builds. No installed binary changed.
+- Clippy with warnings denied and the locked release build succeeded. The [first workspace run](./evaluation/verification_review/evidence/workspace.txt) and [repeat after control disposal](./evaluation/verification_review/evidence/restored.txt) ran the same 281 tests. Each had 281 passed, 0 failed, 0 ignored and 0 filtered out.
+- [Linux smoke](./evaluation/verification_review/evidence/smoke.log) passed all 16 checks. The [stop regression](./evaluation/verification_review/evidence/stop.json), [TodoMVC](./evaluation/verification_review/evidence/live.json) and [fault checks](./evaluation/verification_review/evidence/faults.json) reproduced the Round 25 outcomes with the new release.
+- [Local Verify failed](./evaluation/verification_review/evidence/verify.txt) after 708.70 seconds overall, exit 1. Same invocation as Round 25 with the unchanged per-run limit. Compared the disposable integration clone to main `3ed7bca`. [All 12 overlaid workspace files](./evaluation/verification_review/evidence/sources.sha256) matched the clone byte for byte. Current tests 281 passed, 0 failed, 0 ignored. Restored tests 278 passed, 2 failed, 0 ignored. Both original OAuth failures remained. No critical PEM flags or incorrect Linux module warnings remained. Eleven warnings concerned the release workflow, four dependencies and six debugger examples. No checks were waived.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+Updated the [Stage 0 decision](./PRODUCT_PLAN.md#stage-0-comparison-freeze) with the scope of the fixture correction and the unresolved OAuth comparison. Frozen evidence remains intact. No symbolic model, inference, learning, blind evaluation or promotion was attempted.
+
+---
+
+## Round 27 (2026-12-27) — Open development controls
+
+### Trigger / Goal
+
+Exercise the frozen development judge using actual delivered evidence. Determine how often a generic comparison satisfies the six public goals and whether the observer rejects malformed results before a future method can receive credit.
+
+### Options & Decisions
+
+Fixed the [protocol](./evaluation/open_observer/protocol.md) and [worker hash](./evaluation/open_observer/PROTOCOL.sha256) before these runs. Use one simple generic strategy and a separate directed control with a deliberately supplied format. Reserve the latter for testing delivery. No symbolic engine, learned method, client confirmation or blind example participated.
+
+### Code / Doc Changes
+
+- Added a [lab observer](./evaluation/open_observer/observe.py) and [reviewed worker](./evaluation/open_observer/worker.py). A fresh project copy and read-only MCP server supplied six source observations per presentation. Node ran the two pinned counter implementations for counts 0, 1 and 2. The lab retained the owner files, case IDs and receipts. The worker received public values over stdin. Only the directed control received a format selector.
+- The receiver determines the action from the delivered body and checks it against measured evidence. It accepts only the six supported formats, without questions or a verification claim. A [visibility probe](./evaluation/open_observer/probe.py), [replay](./evaluation/open_observer/audit.py) and [tests](./evaluation/open_observer/test_observe.py) exercise the process boundary and receipt checks.
+- No changes to product code, CI, existing tests, scoring, original inputs or frozen thresholds. No access to the reserved trial contents.
+
+### Bugs Found & Fixed
+
+The original controls populated both streams with hand-built records. That left delivery and separation of the worker from the receiver untested. The new path checks concrete responses before it generates the observer record. The frozen judge by itself still trusts its input files. Keep them under lab control. The first launcher probe required explicit user namespace creation and the restricted environment refused private network creation. The completed runs used Bubblewrap on the host with private namespaces and a read-only root. A failed launch remains an error.
+
+### Verification Evidence
+
+Fedora x86-64, local integration base `e6fb6db`, Round 26 release digest `ffa9ed036579c011a7b4eba857f1fe10bc8fdc46dea7c7bf2f4aad4db09ba3e9`. Pinned TodoMVC revision `ff43b02e59dfa604386bb382034b2cd07c2bcd8a`. Each row used 18 worker launches and 108 MCP reads. The six masked requests had identical bytes. Changing the editor theme did not change any response.
+
+| Control | Stated | Masked | Theme changed | Whole-set judge |
+|---|---:|---:|---:|---|
+| [Generic comparison](./evaluation/open_observer/evidence/generic/result.json) | 1/6 | 6/6 | 1/6 | Exit 1, wrong action |
+| [Directed delivery](./evaluation/open_observer/evidence/directed/result.json) | 6/6 | 6/6 | 6/6 | Exit 0, format supplied |
+
+The first three columns count actions accepted by the public rubric. The generic strategy delivered the same comparison for every request. Each group with visible goals includes one intentionally absent goal. The 8 accepted presentations all lacked a goal. There were zero accepted actions across the ten presentations with nonempty goals. These repeats of one project cannot estimate population performance.
+
+[Audit](./evaluation/open_observer/evidence/replay.json) independently reread a fresh copy, executed the counters, checked 36 deliveries and rejected all 50 single-field deletions. The visibility probe could see the synthetic marker and write location on the host. The same probe inside the worker boundary could see neither. A disposable copy with four faulty checks and a falsified receipt [failed all five tests](./evaluation/open_observer/evidence/negative.txt), including six failing subtests for unsupported claims. The [normal run](./evaluation/open_observer/evidence/tests.txt) passed all five, the original 12 Stage 0 controls passed and replay produced identical JSON twice. Ruff passed.
+
+Reproduce with two fresh destination paths under an existing results directory. Run independently to retain the generic rejection.
+
+```bash
+cd evaluation/open_observer
+sha256sum -c SHA256SUMS
+ruff check *.py
+python3 -B observe.py generic "$TODOMVC_CHECKOUT" "$NEW_RESULTS/generic"
+python3 -B observe.py directed "$TODOMVC_CHECKOUT" "$NEW_RESULTS/directed"
+python3 -B audit.py "$TODOMVC_CHECKOUT"
+python3 -B -m unittest -v
+(cd ../stage0 && python3 -B -m unittest -v)
+```
+
+The audit reads the recorded evidence in this directory. Coverage is limited to the reviewed Python controls, typed lab receiver, mounted Fedora Python 3.15 runtime and public file observations. Delivery ends at the lab receiver. Human receipt, arbitrary text, question handling, simultaneous same-user host modifications, other platforms and downstream application behavior were not measured. No GitHub job or Rust rebuild this round. Round 26 Verify remains red on two restored OAuth tests.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+Recorded the [measured baseline](./PRODUCT_PLAN.md#stage-0-comparison-freeze), kept directed controls outside method comparisons and preserved the Stage 0 hold.
+
+---
+
+## Round 28 (2026-12-27) — Goal channel and Stage 0 review
+
+### Trigger / Goal
+
+Determine what a local goal signal can establish, review the outstanding compatibility decision and check the Stage 0 measurement requirements before starting observation work. Keep the held-out material, original failures, existing security rules and CI checks intact.
+
+### Options & Decisions
+
+**Owner decision.** The owner explicitly accepted requiring opt-in for forwarded headers and treating automatic trust as superseded. This decision is limited to the project record. Keep the [two original OAuth failures](./evaluation/verification_review/evidence/verify.txt) visible. No test approval, changed baseline, workflow waiver or security change. The [comparison](./evaluation/verification_review/evidence/oauth.txt) documents the unchanged original assertions, opt-in test setups and separate default-refusal coverage.
+
+**Remaining report review.** The eleven warnings comprise one workflow change adding a release quality gate, four direct dependencies and six debugger examples. The dependencies support Linux file capture, Unix file locking and the two Python parsing dependencies. The six examples are Python source strings in Rust verifier and hook tests. The earlier release workflow change makes build depend on its quality gate and publishing depend on both. This is source review. No release job, dependency security audit or remote CI run occurred.
+
+**Goal signal.** Keep terminal input provisional. Never authorize a write, grant a capability, waive a check or promote a preference from it. A process that can use the host account directly falls outside the tested command restrictions. Even a correctly scoped response needs independent evidence of origin for any authority-bearing use.
+
+### Code / Doc Changes
+
+- Added a [Linux access exercise](./evaluation/goal_channel/access.py) using separate synthetic projects and private sibling folders. The probe tried reading a marker, overwriting it and creating a second file. Fresh challenges and independently checked filesystem effects distinguish execution from a missing test run.
+- Added an [optional lab prompt](./evaluation/goal_channel/preview.py) for the pinned public TodoMVC comparison. It displays the task, revision, operation, observed consequence, scope and lifetime. The free-text response stays in process memory until the comparison ends. The lab prints its provisional or unresolved status. A single process lock makes replies single-use. Checks include the supplied client, session, task, revision, workspace path and identity, covered bytes, operation, consequence, scope and monotonic expiry.
+- Added [nine controls](./evaluation/goal_channel/test_channel.py). No product code, frozen tests, scoring, existing workflows or shipping client changed this round.
+
+### Bugs Found & Fixed
+
+The proposed evidence sources have different limits. Host file permissions alone did not protect the separate marker from a process running under the owner's account. The automated terminal supplied a reply without a human. The lab handles both limits by withholding authority. It rejects redirected input, changed state, a byte-identical replacement folder, expired responses and replay. A decline closes the request. The prompt checks expiry on receipt. It cannot prove who typed a response or prevent a host process from altering state after the check. Client and session substitutions are lab tests of the in-memory record, not transport authentication.
+
+### Verification Evidence
+
+Fedora Linux, integration base `e6fb6db48a58977004b854281ff48a10f32f38be`, unchanged Round 26 release. The original Rust tree still matches `cac5804a6f9008eaf37d4f2d8d952efda476fc7a`. Verified all five previous public checksum sets and the twelve working-tree file hashes. No private reserve contents accessed.
+
+| Exercise | Result |
+|---|---|
+| [Real MCP and Verify access](./evaluation/goal_channel/evidence/access.json) | Two identical runs. Both ran pytest. Neither read, wrote nor created private files. Direct MCP view and write were blocked. The same-account positive control read the synthetic marker, overwrote it and created a sibling file. |
+| [Terminal and scope](./evaluation/goal_channel/evidence/tests.txt) | 9 passed before and after the negative control. Of 12 concurrent attempts only one consumed the note. A scripted terminal supplied an untrusted goal. Blank input produced an unresolved goal. |
+| [Deliberately faulty copy](./evaluation/goal_channel/evidence/negative.txt) | Removed consumption, binding, snapshot, expiry, length and terminal checks and misreported provisional status. All 9 tests failed, with 16 failures counting subtests. The disposable copy was discarded. This tests combined faults. |
+| Existing controls | 12 frozen controls and 5 observer tests passed. Replay of 36 deliveries, the stop regression, selected-output recovery and crash exercise reproduced the previous JSON exactly. Ruff passed. |
+| Last full Verify, unchanged sources | Current 281 passed, 0 failed, 0 ignored. Restored 278 passed, 2 failed, 0 ignored. The result remains red. No new Rust run claimed. |
+
+Reproduction from the repository root on the recorded Linux host, with the previous release built and `TODOMVC_CHECKOUT` exported to a local checkout containing the frozen commit. The final command is optional manual interaction. Automated terminal coverage is in the nine tests.
+
+```bash
+python3 -B evaluation/goal_channel/access.py
+python3 -B -m unittest discover -v -s evaluation/goal_channel
+python3 -B -m unittest discover -v -s evaluation/open_observer
+python3 -B -m unittest discover -v -s evaluation/stage0
+python3 -B evaluation/open_observer/audit.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/stage0/stop_case.py
+python3 -B evaluation/selected_output/live.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/selected_output/faults.py
+ruff check evaluation/goal_channel
+python3 -B evaluation/goal_channel/preview.py "$TODOMVC_CHECKOUT"
+```
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+**Stage 0 comparison complete.** [Round 23](#round-23-2026-12-27--stage-0-comparison-freeze) fixed the comparison revision, performance measurements, client evidence, disallowed effects, reserved studies and scoring before predictions. Rounds 24–26 retained failures and isolated the local fixes. Round 27 established the generic comparison baseline and directed delivery control. This review resolves the product compatibility decision and records the tested goal-channel limits. The [next stage](./PRODUCT_PLAN.md#build-order-and-exit-criteria) is observation of one local task. Protected owner confirmation, arbitrary concurrent changes, inference, learning, blind evaluation and platform validation are still outstanding. This decision permits no new authority and confers no release status.
+
+---
+
+## Round 29 (2026-12-27) — Observing one Linux trial
+
+### Trigger / Goal
+
+Begin Stage 1 on the local `integrate` worktree at `e6fb6db`. Establish what one disposable trial can report after an edit, refusal, interrupted write or restart. Keep the Round 28 owner decision and the two historical OAuth failures visible.
+
+### Options & Decisions
+
+- Limit the first observer to newly created Linux trials. The existing trial ID identifies the task. Each tool call gets a distinct attempt ID, session, client label, revision, request digest and before sample. The server holds the trial lock through ledger append and final observation. Other clients and the owner are outside this attribution boundary. Older captures have no task history.
+- Keep the original and trial separate. Inspect only a selected path. For a direct Git root, compare the indexed entry, HEAD entry and raw working bytes twice. Use a synthetic, read-only Git view without the source working tree or project Git configuration. Unavailable Git metadata stays unknown. An unindexed path may be ignored. Linked worktrees, Git filters, full repository state and atomic multi-file snapshots remain outside this comparison.
+- Keep notes provisional. The terminal displays the trial, revision, output, copy digest and consequence. Empty input and Ctrl-C cancel. Recheck state on submission. Retain the latest note locally until replacement or clearing. The task checksum detects accidental changes. A same-account process can forge it. Reset creates a new ID from the independent baseline without transferring a goal or operation history.
+
+### Code / Doc Changes
+
+- Added [observation records](./code-companion-rs/crates/cc-storage/src/observation.rs), [private task storage](./code-companion-rs/crates/cc-cli/src/trial/history.rs), [Git comparisons](./code-companion-rs/crates/cc-cli/src/trial/linux/source.rs) and [local input](./code-companion-rs/crates/cc-cli/src/trial/linux/goal.rs). Enabled Rustix terminal and polling support on Linux. Updated trial dispatch, CLI commands and the [README](./code-companion-rs/README.md#inspect-a-trial-and-record-a-local-goal). Ordinary server sessions retain their existing tool behavior.
+- Added [Linux exercises and controls](./evaluation/stage1/). No prior test, workflow, archived evidence or scoring rule changed. The six prior evaluation manifests still verified, covering 85 files.
+
+### Bugs Found & Fixed
+
+- An interrupted write can leave changed bytes without a journal entry or reply. Persist a start record before dispatch. A missing start record blocks dispatch on observed trials. Report a missing finish as interrupted and check the activity chain against recorded hashes. Preserve the observed effect even if logging fails. Status does not repair logs.
+- One regression invocation refused storage under a temporary repository marker. The host rerun had no marker and the same boundary checks passed. Moving the harness to Btrfs exposed a second problem. Three fault injections could not identify a waiting lock. On this host the same inode appeared with device `00:34` in file metadata and `00:26` in the kernel lock table. The Stage 1 harness now reads the held lock identity from the descriptor and requires the server PID as a waiter. The ten-second limit stayed unchanged. The frozen Round 25 harness still requires matching device IDs and was exercised on tmpfs.
+
+### Verification Evidence
+
+| Local Fedora x86-64 check | Result |
+|---|---|
+| [Workspace](./evaluation/stage1/evidence/workspace.txt) | 284 passed, 0 failed, 0 ignored, 0 filtered. Release build and Clippy with warnings denied succeeded. |
+| [New live tests on tmpfs](./evaluation/stage1/evidence/live.txt) and [Btrfs](./evaluation/stage1/evidence/btrfs.txt) | Same 11 cases passed on each. Includes goal replacement, stale replies, interrupted history, competing writes, ledger corruption and failure after dispatch. |
+| [Deliberate faults](./evaluation/stage1/evidence/controls.txt) | All 3 new Rust tests and 11 live tests failed by assertion on separate disposable faulty builds. [Controls](./evaluation/stage1/controls.py) group mutations by build. They establish sensitivity to the injected defects, with no claim about every possible fault. |
+| [Retention](./evaluation/stage1/evidence/rollover.json) | 501 writes and 501 undos. The journal evicted the first edit. All task operations still matched the ledger. Undo after restart restored the copy. Timings include other work on this host. |
+| [TodoMVC](./evaluation/stage1/evidence/selected.json) and [interrupted writes](./evaluation/stage1/evidence/faults.json) | Counter output changed and reverted after restart. All 24 original files matched. Capture failure, journal failure and process death preserved the original and permitted independent reset. |
+| [End to end](./evaluation/stage1/evidence/e2e.txt), [stop regression](./evaluation/stage1/evidence/stop.json), [goal](./evaluation/stage1/evidence/goal.txt) and [observer](./evaluation/stage1/evidence/observer.txt) | 16 end-to-end checks passed. Real pytest ran. The new debugger statement blocked stopping with exit 2 as expected. Nine goal and five observer tests passed. |
+
+Reproduce with the pinned TodoMVC checkout from Round 23 in `TODOMVC_CHECKOUT`, working Linux namespaces, Chromium and a tmpfs temporary directory for the original fault harness. The disposable control build uses filesystem reflinks.
+
+```bash
+cd code-companion-rs
+cargo clippy --offline --workspace --all-targets --locked -- -D warnings
+cargo build --offline --release --locked
+cargo test --workspace --locked --offline --no-fail-fast
+cd ..
+python3 -B evaluation/stage1/exercise.py
+python3 -B evaluation/stage1/controls.py
+python3 -B evaluation/stage1/rollover.py
+python3 -B evaluation/selected_output/live.py "$TODOMVC_CHECKOUT"
+python3 -B evaluation/selected_output/faults.py
+python3 -B evaluation/stage0/stop_case.py
+python3 -B evaluation/goal_channel/test_channel.py
+python3 -B evaluation/open_observer/test_observe.py
+python3 -B code-companion-rs/scripts/e2e_smoke.py --bin code-companion-rs/target/release/code-companion
+ruff check evaluation/stage1
+```
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#stage-1-observation-of-one-selected-output). The competing writer was observed while checkpoint creation was paused. This gives no guarantee against a writer racing the final filesystem operation or changing and restoring bytes between samples. The observer rewrites a bounded record on every transition. Sustained overhead, arbitrary concurrent writers, ordinary workspace association, cross-client coverage, protected confirmation and other operating systems still need evidence. No inference, learning or release decision. No remote run or full main-baseline Verify rerun in this round. The [two restored OAuth failures](./evaluation/verification_review/evidence/verify.txt) remain unresolved in that comparison.
+
+---
+
+## Round 30 (2026-12-28) — Ordinary workspace observation
+
+### Trigger / Goal
+
+Continue Stage 1 with ordinary MCP operations, two clients and a workspace switch during execution. Provide a stable [agent entry point](./AGENTS.md) and a [current handoff](#agent-handoff) linked to the existing stage criteria. Local worktree on `integrate` based on `e6fb6db`. The tested release executable has SHA-256 `8cd224c82007131d294fb2d1539755729528b87373ecad161f37b38894e0ee19`. The base commit alone does not identify this build.
+
+### Options & Decisions
+
+- [Start a task](./code-companion-rs/README.md#observe-ordinary-workspace-activity-on-linux-experimental) for a selected primary file and explicitly supply its ID when launching each local stdio session. The observer checks the ordered roots, including directory identities, at attachment and during updates. The ordinary task has a fixed revision of one. A trial and its provisional note remain separate.
+- Sample the selected file before and after each recorded call. Assign ordered events across cooperating servers, retain unresolved attempts and flag overlap. A private record holds timing, relative name, identifiers, argument and file digests and ledger references. Status checks the relevant entries against each declared workspace's activity chain. A switched subdirectory outside the declared root list has an unconfirmed ledger reference. No attempt to infer who authored a change.
+- Observation stays optional. An invalid attachment fails startup. After attachment a missing observation warns on stderr and leaves ordinary enforcement intact. If a lock stays busy for 25 ms the observer gives up on that sample. It makes a best-effort gap marker for a missed start. A missing finish stays unresolved. Calls beyond the 512-call limit are outside coverage. The independent trial observer still requires preparation before dispatch.
+
+### Code / Doc Changes
+
+Added [task commands](./code-companion-rs/crates/cc-cli/src/cli.rs), [attachment](./code-companion-rs/crates/cc-cli/src/main.rs), the [Linux observer](./code-companion-rs/crates/cc-cli/src/task/linux.rs) and [server integration](./code-companion-rs/crates/cc-cli/src/server.rs). Reused the trial's bounded no-link reader and atomic publication helper. Updated the CLI README. No changes to previous tests, workflows, held-out examples or the seven existing evaluation manifests.
+
+### Bugs Found & Fixed
+
+1. On Round 29's release binary the [switch reproduction](./evaluation/workspace_task/switch.py) ran pytest in A, switched to B before completion and observed the changed file in A while both the command's activity and undo records went to B. The server looked up the active workspace again at completion. The request now keeps its starting root. The switch itself is logged in its starting workspace. [The fixed run](./evaluation/workspace_task/evidence/after.json) puts both command records in A and the later workspace query in B.
+2. An authenticated client with no prior selection could inherit a reused session's active root. It now starts at the configured initial root and keeps its selection separate from session-local state. A Rust regression exercises the shared-state lookup. Real third-party client accounts remain untested.
+3. A failed digest scan could substitute an empty tree and produce false undo entries. The command now reports unknown effects and omits the invalid diff. The test changes a file's permissions during real pytest execution and inspects the ledger and journal.
+4. The first negative-control counter mistook a pytest function embedded in a string for an eleventh unittest. The runner now gets its roster from unittest discovery. All ten cases ran before and after the correction.
+
+### Verification Evidence
+
+| Local Linux check | Result |
+|---|---|
+| [Workspace](./evaluation/workspace_task/evidence/workspace.txt) | 285 passed, zero failed, ignored or filtered. Clippy with warnings denied and the release build succeeded. |
+| [Ordinary workspace](./evaluation/workspace_task/evidence/work.txt) | 10/10 passed. Includes concurrent sessions, interruption, root substitution, missing or altered evidence, a stalled observer, unlinked activity and a failed scan. |
+| [Negative controls](./evaluation/workspace_task/evidence/controls.txt) | The disposable faulty build triggered the client-isolation assertion, the late-result reproduction and all ten workspace cases. Faults were grouped in one temporary copy. This demonstrates sensitivity to those defects without isolating each assertion independently. |
+| [Ordinary TodoMVC](./evaluation/workspace_task/evidence/todo.json) | Read, write and restart undo across two sessions. Three ledger matches. All 24 project files returned to the starting state, including the earlier owner change. Only tool state under `.code-companion` was outside the independent file comparison. |
+| [Trial](./evaluation/workspace_task/evidence/live.txt), [retention](./evaluation/workspace_task/evidence/rollover.json), [selected output](./evaluation/workspace_task/evidence/selected.json) and [faults](./evaluation/workspace_task/evidence/faults.json) | 11/11 cases passed. All 1,002 observations remained available over 501 write and undo pairs. The first 50 pairs took 2.09 seconds and the last 50 took 4.60 seconds in one run. Profile retention costs before scaling. |
+| [End to end](./evaluation/workspace_task/evidence/e2e.txt), [stop gate](./evaluation/workspace_task/evidence/stop.json), [goal channel](./evaluation/workspace_task/evidence/goal.txt) and [observer](./evaluation/workspace_task/evidence/observer.txt) | 16 end-to-end checks, nine goal tests and five observer tests passed. The stop case ran pytest and blocked the new debugger statement with exit 2. |
+
+Reproduction uses the [pinned public fixture](./evaluation/stage0/development.json) and the Linux environment described in Round 29. Use a temporary checkout outside this project, real Bubblewrap support and a non-root user. Reflinks are needed for the disposable control build. Run the Round 29 workspace build and regression commands with this source, then run the following from the repository root.
+
+```bash
+export TODOMVC_CHECKOUT="$(mktemp -d)"
+git init -q "$TODOMVC_CHECKOUT"
+git -C "$TODOMVC_CHECKOUT" fetch --no-tags --depth=1 https://github.com/tastejs/todomvc.git ff43b02e59dfa604386bb382034b2cd07c2bcd8a
+python3 -B evaluation/workspace_task/switch.py
+python3 -B evaluation/workspace_task/exercise.py
+python3 -B evaluation/workspace_task/controls.py
+python3 -B evaluation/workspace_task/todo.py
+ruff check evaluation/workspace_task
+(cd evaluation/workspace_task && sha256sum -c SHA256SUMS)
+```
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Ordinary workspace observation](./PRODUCT_PLAN.md#ordinary-workspace-observation) records this boundary. No proof of independent owner confirmation, task-to-trial linkage, complete command effects, final-write race safety, durable delivery, intent inference or learning. No new remote CI, full main-baseline Verify or other OS run. The [two historical OAuth failures](./evaluation/verification_review/evidence/verify.txt) remain visible. Stage 1 stays open.
+
+---
+
+## Round 31 (2026-12-28) — Linking tasks and trials
+
+### Trigger / Goal
+
+Connect one ordinary task to an isolated trial of the same selected output. Preserve both histories and require explicit local selection of the IDs and revisions. Refresh the [agent handoff](#agent-handoff) during the experiment and before stopping.
+
+### Options & Decisions
+
+- A task revision can refer to one trial revision. The link lives in the private task record. Neither the trial nor the project needs a write for this association. A new task revision can choose another trial. Revising preserves the baseline and previous operations. A late completion keeps the revision at which its call began.
+- Require the same workspace identity, path, file device and inode, change time, bytes and selected Git observations. Check both histories, the ordinary activity records, the trial working copy and the current selection. Refuse a new link on ambiguity. Reinspect an existing link during status and report an unresolved state with a reason if the evidence no longer holds.
+- `matched_start` describes a sampled common origin. The trial may contain a separately recorded proposal. The link neither transfers permissions nor attests to the author, goal or correctness. No automatic application. An advisory lock coordinates trial participants. Filesystem and Git observations are separate samples, so concurrent or unobserved changes remain possible.
+
+### Code / Doc Changes
+
+Added [task link and revise commands](./code-companion-rs/crates/cc-cli/src/cli.rs), [association checks](./code-companion-rs/crates/cc-cli/src/task/linux/link.rs), [revision tracking](./code-companion-rs/crates/cc-cli/src/task/linux.rs) and [selection evidence](./code-companion-rs/crates/cc-cli/src/trial.rs). Updated the [CLI guide](./code-companion-rs/README.md#link-a-task-and-a-trial), [agent entry point](./AGENTS.md) and current handoff. No previous test, evaluation record, workflow or permission setting changed.
+
+### Bugs Found & Fixed
+
+Equal file contents alone cannot distinguish identical projects, a replaced file or a changed index. The first implementation checked file identity during comparison and rechecked only bytes at publication. The final implementation repeats the bounded file-identity check before saving the reference and during inspection. It refuses ambiguous observations instead of guessing from a missing activity record. Earlier records omit the new evidence. The checksum format preserves their original representation when the optional fields are absent.
+
+### Verification Evidence
+
+Local Linux x86-64 worktree based on `e6fb6db`. [Source digests](./evaluation/task_link/evidence/sources.sha256) identify the relevant local code. The executable SHA-256 is `f8fac1b378558920599037308dc5a0d54ca792af00fed483136f1199f45a5a8e`.
+
+| Exercise | Result |
+|---|---|
+| [Rust workspace](./evaluation/task_link/evidence/workspace.txt) | 285 passed, 0 failed, 0 ignored, 0 filtered. Release build and Clippy with warnings denied succeeded. |
+| [Link tests](./evaluation/task_link/evidence/links.txt) | 12/12 passed. Two equal projects, differing paths, replacement, restored bytes, Git index drift, active or damaged trials, missing logs, changed goals and revisions, duplicate links and an in-flight revision change. TodoMVC retained all 24 project files. |
+| [Earlier records](./evaluation/task_link/evidence/compatibility.json) | The actual Round 30 build created both records. The new binary read both and refused the three old/old, old/new and new/old pairings. |
+| [Fault controls](./evaluation/task_link/evidence/controls.txt) | All 12 cases failed by assertion on a disposable build with grouped defects. The compatibility check caught acceptance of an older trial missing its original file identity. Repeating both checks on the unchanged real release passed. Grouped defects demonstrate sensitivity without isolating every assertion. |
+| [Workspace](./evaluation/task_link/evidence/work.txt), [switch](./evaluation/task_link/evidence/after.json), [ordinary TodoMVC](./evaluation/task_link/evidence/todo.json) and [trial](./evaluation/task_link/evidence/live.txt) | 10/10 ordinary and 11/11 trial cases passed. Late command activity and undo remained in the starting project. Both TodoMVC paths recovered the selected bytes after restart. |
+| [End to end](./evaluation/task_link/evidence/e2e.txt), [stop gate](./evaluation/task_link/evidence/stop.json), [goal](./evaluation/task_link/evidence/goal.txt), [observer](./evaluation/task_link/evidence/observer.txt), [output](./evaluation/task_link/evidence/selected.json) and [faults](./evaluation/task_link/evidence/faults.json) | 16 end-to-end checks, nine goal and five observer tests passed. Real pytest ran. The debugger regression blocked stopping with exit 2. Capture, journal and interrupted-write cases preserved the original. |
+
+Use the pinned TodoMVC checkout in `TODOMVC_CHECKOUT` from Round 30. The local compatibility executable is preserved under ignored build output. If unavailable, the old-record comparison and the compatibility portion of the negative controls are unverified until the exact prior executable is supplied. The controls verify its digest.
+
+```bash
+cd code-companion-rs
+cargo clippy --offline --workspace --all-targets --locked -- -D warnings
+cargo build --offline --release --locked
+cargo test --workspace --locked --offline --no-fail-fast
+cd ..
+python3 -B evaluation/task_link/controls.py
+python3 -B evaluation/task_link/compatibility.py code-companion-rs/target/round30/code-companion
+python3 -B evaluation/task_link/links.py
+ruff check evaluation/task_link
+(cd evaluation/task_link && sha256sum -c SHA256SUMS)
+```
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#linking-a-task-to-a-trial). The next experiment targets concurrent writes at the last replacement boundary. Independent owner confirmation, cancellation reconciliation, broader clients, inference and learning still require their own evidence. No fresh remote CI, cross-platform run or full main-baseline Verify comparison. The [two earlier OAuth failures](./evaluation/verification_review/evidence/verify.txt) stay visible.
+
+---
+
+## Round 32 (2026-12-28) — Concurrent trial writes and undo
+
+### Trigger / Goal
+
+Prove what survives when a second writer saves the selected trial file immediately before an edit or undo takes effect. An earlier checkpoint test could detect a change while waiting for capture. It left the final write untested.
+
+### Options & Decisions
+
+- A session lock only coordinates participating clients. A separate editor can save after a successful hash check. A normal rename can overwrite that save. Linux trial mutations now use two no-replacement moves through pinned directories. Keep the displaced file in an owner-only directory outside the registered workspace. Check its identity and bytes before installation and again afterward. Restore only into a vacant name.
+- Both undo paths require the pending journal entry, matching current digest and matching checkpoint. Restore from the independently checked original. If a competing editor fills the slot, leave its file there. If a late writer changes the displaced file, retain those bytes. A detected conflict leaves the journal unchanged. An error after installation records the known write and the measured result.
+- The working name can be absent between moves. An interrupted trial can contain a prepared file and the displaced file. Inspect both before recovering. A reset starts another copy. Check retained files against a private index when mutating, serving, inspecting or linking. Bound displaced files at 64 MiB and 2,048 entries per trial. This local limit controls the cost of retaining and rereading old versions. Other programs can still enlarge files.
+- A same-account actor can change private evidence. Removing both the archive and index can resemble a legacy trial. A successful response cannot guarantee that no later save occurs. Process-kill checks give no assurance about power loss, coordinated directory replacement or every filesystem. Ordinary workspace changes remain outside this result.
+
+### Code / Doc Changes
+
+[Trial dispatch](./code-companion-rs/crates/cc-cli/src/server.rs) now uses [trial-specific write and undo](./code-companion-rs/crates/cc-cli/src/trial.rs) and [retained versions](./code-companion-rs/crates/cc-cli/src/trial/linux/versions.rs). The [editor syntax check](./code-companion-rs/crates/cc-tools/src/editor.rs) is public so trial writes keep the same validation. Non-Linux trial operations still refuse. Added one [Rust integration test](./code-companion-rs/crates/cc-cli/tests/round25_trial.rs) in the existing Linux trial module. The existing tests, previous evidence, permissions and CI configuration are unchanged. Added [evaluation scripts and instructions](./evaluation/concurrent_trial/), [recovery guidance](./code-companion-rs/README.md#preview-one-generated-file-on-linux-experimental), and refreshed the [agent entry point](./AGENTS.md) and handoff.
+
+### Bugs Found & Fixed
+
+The old direct write, in-memory undo and post-restart Git checkout all overwrote another writer and reported success in [six coordinated cases](./evaluation/concurrent_trial/evidence/before.json). Checking final bytes alone could also credit the server for someone else's identical result. The revised tests keep the independent inode open and compare identity, bytes, journal, activity and history. The private index covers missing individual versions even after a successful reply.
+
+### Verification Evidence
+
+Local Linux x86-64 worktree based on `e6fb6db`. [Source hashes](./evaluation/concurrent_trial/evidence/sources.sha256) identify the revised code. Release SHA-256 `d304bed2306afa0b8a37a1cbbf15d8a49558fbb469b636078d72a0af8d5c5f98`. Instrumented binaries are separate from the release.
+
+| Exercise | Result |
+|---|---|
+| [Workspace](./evaluation/concurrent_trial/evidence/workspace.txt) | 286 passed, 0 failed, 0 ignored, 0 filtered. Release build, Clippy with warnings denied and Ruff succeeded. |
+| [First move](./evaluation/concurrent_trial/evidence/fixed-detach.json) and [second move](./evaluation/concurrent_trial/evidence/fixed-publish.json) | 9 and 15 schedules passed across write, same-session undo and restarted undo. These include six saves with identical requested bytes, three writes via open descriptors and three process kills. |
+| [Late changes](./evaluation/concurrent_trial/evidence/late.json) | Six release cases passed. Late writes or missing versions blocked further changes and reopening, left the link unresolved and preserved independent reset. |
+| [Faulty builds](./evaluation/concurrent_trial/evidence/controls.json) and [Rust comparison](./evaluation/concurrent_trial/evidence/harness.txt) | Disabling displaced-file checks caused 12 unsafe successes. Allowing replacement caused nine. Ignoring archive damage caused six. The new Rust test independently caught a false history claim. All eight trial tests passed on the release. |
+| [Journal rollover](./evaluation/concurrent_trial/evidence/rollover.json) | 501 writes and 501 undos. First observation retained after the first undo record expired. Final restart undo succeeded. |
+| [TodoMVC trial](./evaluation/concurrent_trial/evidence/selected.json) and [ordinary copy](./evaluation/concurrent_trial/evidence/todo.json) | All 24 original files preserved. The selected component's counter returned to its original outputs after restart undo. |
+| [Links](./evaluation/concurrent_trial/evidence/links.txt), [workspace](./evaluation/concurrent_trial/evidence/work.txt), [trial](./evaluation/concurrent_trial/evidence/live.txt), [goals](./evaluation/concurrent_trial/evidence/goal.txt), [observer](./evaluation/concurrent_trial/evidence/observer.txt) | 12, 10, 11, 9 and 5 checks passed. [Compatibility](./evaluation/concurrent_trial/evidence/compatibility.json) and [workspace switching](./evaluation/concurrent_trial/evidence/after.json) also passed. |
+| [Recovery faults](./evaluation/concurrent_trial/evidence/faults.json), [stop case](./evaluation/concurrent_trial/evidence/stop.json), [end to end](./evaluation/concurrent_trial/evidence/e2e.txt) | All three injected faults handled. The known bad change blocked stopping with exit 2. All 16 local smoke checks passed, including isolated tests. |
+
+One attempt encountered a temporary repository marker under `/tmp` and correctly refused startup. The coordinated cases were repeated outside that tree. The older fault harness timed out on Btrfs because the file device ID differed from the kernel lock device ID (`00:28` versus `00:26`). The unchanged harness passed on tmpfs where both IDs were `00:34`. A separate partial rerun lacked the pinned checkout variable. The complete release regression sequence then passed with the checkout restored. No timeout or protection changed.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#concurrent-trial-writes-and-undo). Next test cancellations and late results across revisions. Independent owner confirmation, ordinary concurrent edits, other clients and the reasoning system remain open. No new remote CI, macOS, Windows or full main-baseline Verify result. The [two historical OAuth failures](./evaluation/verification_review/evidence/verify.txt) remain recorded.
+
+---
+
+## Round 33 (2026-12-28) — Cancellation and late results
+
+### Trigger / Goal
+
+Determine whether a cancelled operation can still change a file, whether a delayed completion can be credited to the wrong revision and what remains knowable after a lost reply. Preserve the distinction between an observed action, its effects and client delivery.
+
+### Options & Decisions
+
+- Use the MCP request's own cancellation signal on its request-local server clone. Keep the starting workspace, operation ID, client and session. Record the finishing revision separately when saving the observation. A revision change alone does not revoke an ordinary request.
+- Check cancellation at dispatch, after checkpoint acquisition and before selected mutations. A queued trial attempt still gets a record. Complete a started trial publication and journal any known write. Avoid abandoning a future whose drop would discard partial effects. Running governed commands use the process-group cleanup, workspace scans and journal comparison used on timeout.
+- Hand synchronous edit and ledger waits back to the multithreaded runtime so the receiver can run even with one worker. Keep the trial gate across execution and receipt recording. The [existing limits](./code-companion-rs/README.md#inspect-cancelled-or-delayed-work) on observation and delivery still apply.
+- An action may have completed before cancellation arrived while saving its ledger entry. Keep the execution receipt and cancellation signal separate. A missing finish remains unknown. Require affirmative evidence on both sides of a link that the call finished in its own revision without an observed cancellation. Retain older checksums without inventing missing values.
+
+### Code / Doc Changes
+
+Changed [dispatch and command handling](./code-companion-rs/crates/cc-cli/src/server.rs), [ordinary observation](./code-companion-rs/crates/cc-cli/src/task/linux.rs), its [interface](./code-companion-rs/crates/cc-cli/src/task.rs), [trial validation](./code-companion-rs/crates/cc-cli/src/trial.rs), [publication](./code-companion-rs/crates/cc-cli/src/trial/linux/versions.rs), [trial history](./code-companion-rs/crates/cc-cli/src/trial/history.rs) and [shared operation records](./code-companion-rs/crates/cc-storage/src/observation.rs). Appended one cancellation regression to the [Rust integration file](./code-companion-rs/crates/cc-cli/tests/integration_tests.rs) for every target. It checks the untouched file, absent undo entry, explicit error and a successful subsequent write. Existing tests and workflows remain unchanged. Added the [reproduction guide and fixtures](./evaluation/cancellation/), CLI guidance and handoff updates.
+
+### Bugs Found & Fixed
+
+[Round 32 writes](./evaluation/cancellation/evidence/round32-windows.json) still published ordinary and trial edits and executed a queued undo after cancellation. [Three earlier undo cases](./evaluation/cancellation/evidence/round32-undo.json) restored files despite cancellation before validation. [Both cancelled commands](./evaluation/cancellation/evidence/round32-commands.json) kept running. [Three ambiguous associations](./evaluation/cancellation/evidence/round32-association.json) were accepted. The old format also lacks the new fields. Missing observations are distinct from proven incorrect effects.
+
+The first revision still accepted [older trial evidence](./evaluation/cancellation/evidence/initial-legacy.json) while rejecting the equivalent ordinary history. One completion check now covers both. With one runtime worker the blocking checkpoint also prevented the server from reading cancellation. The [original ten-second wait](./evaluation/cancellation/evidence/worker-before.txt) expired on the intermediate build. Allowing another worker to receive messages resolved this without extending any timeout.
+
+### Verification Evidence
+
+Local Linux x86-64 working tree on `integrate` at `e6fb6db`. [Source hashes](./evaluation/cancellation/evidence/sources.sha256) identify the local changes. The release SHA-256 is `0e631f562f4eff689f635b40442437fe4fdc17156f3629ac55514b2b61e3c2d9`. Temporary builds have separate digests.
+
+| Exercise | Result |
+|---|---|
+| [Workspace](./evaluation/cancellation/evidence/workspace.txt) | 287 passed, 0 failed, 0 ignored, 0 filtered. Clippy with warnings denied, release build and Ruff passed. |
+| [Rust integration comparison](./evaluation/cancellation/evidence/harness.txt) | Round 32 failed the new test with an allowed write. The revised release passed all six tests. The standalone comparison links Cargo's test-profile libraries to avoid accidentally selecting the build helper's separate Serde dependency. |
+| [Writes](./evaluation/cancellation/evidence/release-windows.json) and [undo](./evaluation/cancellation/evidence/release-undo.json) | 17 and 7 cases. Confirmed separate operations across sessions despite reusing a transport ID. Checked file bytes, journal, ledger, start and finish revisions. A process kill can leave bytes without a receipt. |
+| [Commands](./evaluation/cancellation/evidence/release-commands.json) | Four real isolated commands. Two were stopped on opposite sides of an edit. After restart, undo recovered the changed file and refused an untouched target. The two normal completions remained attached to revision 1 after revision 3 had already completed a request. |
+| [Associations](./evaluation/cancellation/evidence/release-association.json) and [older records](./evaluation/cancellation/evidence/release-legacy.json) | Five association and two mixed-version cases. Clean links work. Both kinds of legacy history remain readable but cannot establish cancellation evidence. |
+| [Repeated results](./evaluation/cancellation/evidence/repeated.txt) | All 35 release summaries agreed for one and four workers on Btrfs and four workers on tmpfs. These repeats are the same cases. |
+| [Lost replies](./evaluation/cancellation/evidence/reply.json) | Two paused processes killed after durable completion and before responding. New sessions retained the original outcomes. A pending trial refused two further proposals. |
+| [Negative controls](./evaluation/cancellation/evidence/controls.json) | A disposable build disconnected cancellation and bypassed the common completion rule. All five suites detected the injected faults. No such switch exists in the product. |
+| [Earlier first move](./evaluation/cancellation/evidence/fixed-detach.json), [second move](./evaluation/cancellation/evidence/fixed-publish.json) and [late saves](./evaluation/cancellation/evidence/late.json) | 24 coordinated schedules and six release cases passed again. |
+| [Task links](./evaluation/cancellation/evidence/links.txt), [workspace](./evaluation/cancellation/evidence/work.txt), [trial](./evaluation/cancellation/evidence/live.txt), [goal](./evaluation/cancellation/evidence/goal.txt) and [observer](./evaluation/cancellation/evidence/observer.txt) | 12, 10, 11, 9 and 5 checks passed. [TodoMVC](./evaluation/cancellation/evidence/selected.json), [ordinary copy](./evaluation/cancellation/evidence/todo.json), [switching](./evaluation/cancellation/evidence/after.json), [older compatibility](./evaluation/cancellation/evidence/compatibility.json), [faults](./evaluation/cancellation/evidence/faults.json), [stop case](./evaluation/cancellation/evidence/stop.json) and [16 smoke checks](./evaluation/cancellation/evidence/e2e.txt) passed. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#cancellation-and-late-results). Signal sampling cannot detect every cancellation or establish client delivery. We did not establish general deduplication, preemption of every tool or reliable owner identity. No new HTTP cancellation, macOS, Windows, distro, remote CI or main-baseline Verify result. [Earlier OAuth failures](./evaluation/verification_review/evidence/verify.txt) remain visible. Next investigate retries after lost acknowledgements across clients and revisions.
+
+---
+
+## Round 34 (2026-12-28) — Trial operation keys and retries
+
+### Trigger / Goal
+
+Can a client safely retry a write or undo after losing a reply, even once another operation has made that action possible again? Can it deliberately request an identical edit later?
+
+### Options & Decisions
+
+- Separate transport IDs, matching arguments, a client request key and a person's intent. Only a cooperating client can keep the same key across deliveries. No inference of owner approval, delivery or success.
+- Require a key on writes and undo only in trials created with `--require-operation-key`. Reset preserves this requirement and changes the trial ID. Existing workflows remain available. Refuse a request carrying the marker outside guarded mode.
+- Spend the key on reservation, including when the selected-file check later rejects the edit. Persist the outcome separately. Refuse replay with a reference to the first attempt. A missing reply can still mean that no request arrived. Never automatically substitute a new key.
+
+### Code / Doc Changes
+
+- CLI, trial capture, status, history, version checks and MCP dispatch now support the [one-use operation contract](./code-companion-rs/README.md#protect-a-trial-against-repeated-writes-and-undo). Persist the reservation under the trial lock before dispatch. Check history, ledger, retained versions and capacity. The key depends on trial, baseline, revision and the last reserved operation. It grants no additional rights.
+- Storage adds optional operation key and reference fields. The old observation fixture supplies absent values. Existing assertions, CI and timeouts are unchanged. Ordinary task reports identify the prior matching tool and arguments for the same origin and leave intent unknown.
+- Added [a Rust stdio regression](./code-companion-rs/crates/cc-cli/tests/round34_retry.rs) and [local comparison scripts](./evaluation/retry/). The alternate Rust path checks explicit refusal where Linux trials are unavailable.
+
+### Bugs Found & Fixed
+
+- A lost write response followed by undo permitted the same write again. A lost undo response could remove a newer proposal. A pending proposal or the last 500 undo records cannot identify these repeats. [Both the old and disabled builds](./evaluation/retry/evidence/controls.json) changed the copy and journal in all five scenarios. [The guarded build](./evaluation/retry/evidence/reply-lost.json) refused each and retained the first outcome.
+- A repeated ordinary write still replaced independent bytes in the two-client example. Two undos recovered them in this test. That remains a limitation. No product claim of general deduplication, authenticated intent or exactly-once execution.
+- The first local Python invocation lacked the pinned TodoMVC checkout. With the fixture supplied the complete suite ran. The reference test checks that the first reservation is identified even if an existing rule also prevents publication.
+
+### Verification Evidence
+
+Local Linux stdio on the uncommitted workspace over `e6fb6db`. [Reproduction commands](./evaluation/retry/README.md#reproduce), [source hashes](./evaluation/retry/evidence/sources.sha256) and [evidence hashes](./evaluation/retry/SHA256SUMS) identify the material tested.
+
+| Check | Result |
+|---|---|
+| [Rust workspace](./evaluation/retry/evidence/workspace.txt) | `cargo clippy --offline --workspace --all-targets --locked -- -D warnings` and release build passed. `cargo test --workspace --locked --offline --no-fail-fast` passed 288, failed 0, ignored 0, filtered 0. [Same Rust test](./evaluation/retry/evidence/harness.txt) failed on the disabled server and passed on release. |
+| [One worker](./evaluation/retry/evidence/one.txt) and [four workers](./evaluation/retry/evidence/checks.txt) | Each passed 12 new tests plus the same 12 link cases. The [negative controls](./evaluation/retry/evidence/controls.json) failed all 12 new tests by assertion while the links passed. |
+| [Expiry](./evaluation/retry/evidence/aged.txt) | 501 pairs, 500 retained journal entries, restart, first key refused, fresh repeat successful. 1,004 calls through that point. Following a further legitimate undo, disabling refusal allowed the expired write on that aged trial. |
+| Earlier timing regressions | 35 [release cases](./evaluation/retry/evidence/release-windows.json) across writes, commands, undo, associations and mixed histories. [Two earlier lost replies](./evaluation/retry/evidence/prior-reply.json), 24 coordinated [detach](./evaluation/retry/evidence/fixed-detach.json) and [publication](./evaluation/retry/evidence/fixed-publish.json) schedules and [six late saves](./evaluation/retry/evidence/late.json) passed. |
+| Other regressions | [Links](./evaluation/retry/evidence/links.txt) 12, [ordinary tasks](./evaluation/retry/evidence/work.txt) 10, [trials](./evaluation/retry/evidence/live.txt) 11, [goal](./evaluation/retry/evidence/goal.txt) 9, [observer](./evaluation/retry/evidence/observer.txt) 5 and [smoke](./evaluation/retry/evidence/e2e.txt) 16 passed. [TodoMVC](./evaluation/retry/evidence/selected.json), workspace switching, older compatibility, faults and [the expected stop refusal](./evaluation/retry/evidence/stop.json) passed. Repeated link runs count once. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#trial-operation-keys-and-retries). Test ordinary concurrent edits next. A client that automatically takes a new key, rollback of all same-account evidence, power failure, full-capacity performance and independent owner confirmation remain unresolved. No new HTTP, third-party client, macOS, Windows, distro, remote CI or main-baseline Verify result. Preserve both [historical OAuth failures](./evaluation/verification_review/evidence/verify.txt). No symbolic inference or learning was enabled.
+
+---
+
+## Round 35 (2026-12-28) — Ordinary concurrent editing and undo
+
+### Trigger / Goal
+
+Exercise ordinary edits and undo under two servers, an independent writer, task revisions and restart. Compare the actual saved bytes and recovery with what the ledger and journal say.
+
+### Options & Decisions
+
+- Use a nonblocking advisory workspace edit lock for cooperating text writes, replacements and undo. It spans checkpoint selection, mutation and journal updates. Reject contention so a waiting operation cannot silently apply to a later state. Even unrelated files under that root contend. Reads remain available. Other editors, commands, screenshot capture, separate workspace state directories and older servers do not participate.
+- Bind the cached text edit to its persisted journal ID. Identical content can recur under a different edit. Check the shared pending record before testing current bytes. Recheck checkpoint restore after taking its lock and before checkout or removal. These checks leave a final window before filesystem mutation.
+- Keep task observation optional and passive. A ledger match cannot establish that independent work survived. No inference of authority or intent. Keep all failing cases visible.
+
+### Code / Doc Changes
+
+- [MCP server](./code-companion-rs/crates/cc-cli/src/server.rs), [text undo](./code-companion-rs/crates/cc-tools/src/editor.rs) and [checkpoint restore](./code-companion-rs/crates/cc-storage/src/checkpoint.rs) gained the checks above. Added two real stdio tests in [integration_tests.rs](./code-companion-rs/crates/cc-cli/tests/integration_tests.rs). No existing tests, timeouts or CI steps changed.
+- Added a [local Linux matrix](./evaluation/concurrent_workspace/) and [user warning](./code-companion-rs/README.md#concurrent-edits-and-undo). In initial development two overlap checks expected an error for a second undo. Round 11 explicitly requires successful “Nothing to undo”. The corrected new test verifies that message, unmodified journal, no write receipt and unchanged file. No earlier assertion was removed.
+
+### Bugs Found & Fixed
+
+- A second text mutation could finish while the first had already captured its starting state. The first then overwrote the second or undid it with misleading history. Three overlapping schedules now refuse the competing action, and actual recovery works.
+- One server could undo another server's latest record when the bytes cycled back to an earlier value. Four scenarios now refuse stale cached undo and recover the intervening bytes after restart.
+- A queued restore could overwrite or remove an independent save made while waiting for the checkpoint. Four targeted and untargeted cases now refuse and preserve the pending record, including on retry.
+- **Still broken.** All six saves immediately before mutation can be lost. Three late saves through an existing open file have no remaining link after checkpoint checkout or deletion. All nine failed despite matching activity records. The check of the writer's own flushed data succeeded. Undo through a fresh server did not recover those bytes.
+
+### Verification Evidence
+
+Local Linux on uncommitted `integrate` over `e6fb6db`. [Commands and conditions](./evaluation/concurrent_workspace/README.md#reproduction), [source hashes](./evaluation/concurrent_workspace/evidence/sources.sha256), [manifest](./evaluation/concurrent_workspace/SHA256SUMS).
+
+| Check | Result |
+|---|---|
+| [Before](./evaluation/concurrent_workspace/evidence/before.json) and [after](./evaluation/concurrent_workspace/evidence/after.json) | 9 passed and 20 failed before. 20 passed and 9 failed after. Both exited 1. No runner errors. [One and four workers](./evaluation/concurrent_workspace/evidence/repeat.txt) gave identical revised case reports. |
+| [Current release](./evaluation/concurrent_workspace/evidence/current-clients-release.json) and [temporary scheduling copy](./evaluation/concurrent_workspace/evidence/current-clients-probe.json) | All eight queued and stale cases and all three two-server cases passed. The matching old cases all failed. The pause is confined to disposable builds. |
+| [Current late writes](./evaluation/concurrent_workspace/evidence/current-races-release.json) and [last pre-mutation checks](./evaluation/concurrent_workspace/evidence/current-races-probe.json) | 9/12 and 0/6 respectively. Retain these red checks separately from the Rust totals. |
+| [Workspace](./evaluation/concurrent_workspace/evidence/workspace.txt) | Strict Clippy and release build passed. `cargo test --workspace --locked --offline --no-fail-fast` exited 0 with 290 passed, 0 failed, 0 ignored, 0 filtered. [Full integration file](./evaluation/concurrent_workspace/evidence/harness.txt) failed both new tests on Round 34, with the other six passing. All eight passed on the revised release. |
+| Regressions | [24 retries and links](./evaluation/concurrent_workspace/evidence/checks.txt), [10 workspace](./evaluation/concurrent_workspace/evidence/work.txt), [11 trial](./evaluation/concurrent_workspace/evidence/live.txt), 35 cancellation and delayed-operation cases across five scripts, [16 smoke checks](./evaluation/concurrent_workspace/evidence/e2e.txt), [TodoMVC](./evaluation/concurrent_workspace/evidence/todo.json) and [workspace switching](./evaluation/concurrent_workspace/evidence/switch.json) passed. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#ordinary-concurrent-editing-and-undo). Preserve the independent-writer failures and require evidence of recoverability before expanding the guarantee. No new macOS, Windows, distro, remote CI, power-loss, hostile same-account or main-baseline Verify evidence. Both historical OAuth failures remain visible. No symbolic inference or learning was enabled.
+
+---
+
+## Round 36 (2026-12-29) — Recovering independent saves
+
+### Trigger / Goal
+
+Reproduce Round 35's nine losses, evaluate retaining the actual displaced file outside the served project, and test independent recovery after closing the writer and restarting. Preserve both direct-path failures and the older local build.
+
+### Options & Decisions
+
+- Kept the [recovery backend](./evaluation/workspace_recovery/retain.rs) confined to temporary Linux builds. It checks permissions and identity, retains displaced files in an owner-only sibling directory, refuses unsupported storage and avoids replacing a competing path. A byte copy cannot capture future saves. Moving the file makes later saves invisible at its former path.
+- [Offline extraction](./evaluation/workspace_recovery/rescue.py) creates a new private file. It never writes into the project. A laboratory operator knows the slot number. No production discovery, trusted review or recovery UI exists.
+- Retain failing criteria. A private export cannot turn a failed direct-path check green. Reject promotion of this backend.
+
+### Code / Doc Changes
+
+- [Production MCP dispatch](./code-companion-rs/crates/cc-cli/src/server.rs) now returns a tool error when a text editor operation fails, independent of message wording. The [new Rust regression](./code-companion-rs/crates/cc-cli/tests/integration_tests.rs) writes to a directory and exercises three replacement tools against invalid UTF-8. It checks the original bytes and directory, four error receipts, zero recorded writes and no undo journal. No existing assertion, CI step, timeout or permission changed.
+- Added [the lab and reproduction guide](./evaluation/workspace_recovery/). The original workspace race scripts, Round 34 backup and earlier manifests are unchanged. Saved matching pre-change Rust sources and executable under ignored `target/round35`.
+
+### Bugs Found & Fixed
+
+- All four file tools could report success because only messages starting with the exact text `Error:` triggered an error for ordinary failures. The regressions produced “Error reading” and “Error writing” instead. The corrected dispatch checks the editor's result.
+- The prototype rolled back six final-moment conflicts, including removal of newly created files. However, whole-file write, line replacement and in-memory restore now also leave late saves on the previous file. Six saves needed private extraction. The deployed algorithm was left unchanged.
+- An [injected out-of-space error](./evaluation/workspace_recovery/evidence/partial.json) before publication rolled back. After publication, the lab logged an error with no write although the file changed. The original was extractable. This remains an open failure. A test setup error initially rejected the cross-device case name. The corrected test exercised two real devices.
+
+### Verification Evidence
+
+Local Linux stdio on uncommitted `integrate` over `e6fb6db`. [Commands](./evaluation/workspace_recovery/README.md#reproduce), [source hashes](./evaluation/workspace_recovery/evidence/sources.sha256) and [manifest](./evaluation/workspace_recovery/SHA256SUMS).
+
+| Check | Result |
+|---|---|
+| [Rust workspace](./evaluation/workspace_recovery/evidence/workspace.txt) | Strict Clippy and release build passed. 291 passed, 0 failed, 0 ignored, 0 filtered. [Full integration comparison](./evaluation/workspace_recovery/evidence/harness.txt) failed the new test on Round 35 and passed all nine on the revised executable. |
+| [Product before](./evaluation/workspace_recovery/evidence/baseline.json) and [after](./evaluation/workspace_recovery/evidence/product.json) | Both 20/29. All six pre-mutation and three late-handle saves still lost. |
+| [Lab comparison](./evaluation/workspace_recovery/evidence/comparison.json) | 23/29. All eleven cooperating or waiting cases, six pre-mutation cases and six current-path saves passed. All six old-handle saves failed direct visibility. |
+| [Offline recovery](./evaluation/workspace_recovery/evidence/extract-plain.json) | Six late saves exported with exact bytes after restart, with no project or journal changes. Six ordinary path saves remained visible. [Pre-mutation retest](./evaluation/workspace_recovery/evidence/extract-probe.json) verified all six refusals. |
+| [Additional checks](./evaluation/workspace_recovery/evidence/probe-checks.json) | 25 passed, including two killed processes, permissions, competing paths, cross-device refusal and archive capacity. [Controls](./evaluation/workspace_recovery/evidence/controls.json) detected 21 faulty server cases and four faulty extractions. These overlap the six late saves. Separate injected storage errors passed 1 of 2. |
+| [Ordinary observation](./evaluation/workspace_recovery/evidence/ordinary.txt) and [end to end](./evaluation/workspace_recovery/evidence/smoke.txt) | 10 and 16 checks passed on the revised release. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#recovering-independent-saves). Next establish truthful partial outcomes before extending recovery. A bounded admission check cannot cap growth by an independent open writer. No evidence of power-failure safety, hostile same-account resistance, arbitrary workspace metadata support or owner confirmation. No new remote CI, distro, macOS, Windows or main-baseline Verify result. No deployment or promotion.
+
+---
+
+## Round 37 (2026-12-29) — Partial operations and restart
+
+### Trigger / Goal
+
+Reproduce the missing receipt in Round 36. Report changes that precede errors and recover without silently replacing independent work. Keep the unmodified direct-path criteria.
+
+### Options & Decisions
+
+- Separate a client reply, recorded file effects, task evidence and undo availability. An error may follow a completed write. A failed or absent activity log cannot support a later claim about completion.
+- Use a typed publication receipt for a backend that knows exactly what it installed or removed. Never attribute an external edit from a before and after comparison on an error path. Keep the private retention backend confined to temporary builds.
+- Keep partially restored batches inspectable. Preserve the receipts for completed files and stop on an unconfirmed journal update. A new session may retry pending files only under the existing history, path and content checks.
+
+### Code / Doc Changes
+
+- [MCP server](./code-companion-rs/crates/cc-cli/src/server.rs) reports partial errors in the first text block and in `_meta["code-companion/completion"]`. It checks journal append and undo acknowledgement, marks the exact cached text record, retains earlier batch receipts and preserves failed command output. Text edits, screenshots and observed command changes share journal failure handling. [Core](./code-companion-rs/crates/cc-core/src/error.rs) and [editor](./code-companion-rs/crates/cc-tools/src/editor.rs) can carry proof of a published change through an I/O error. Only the laboratory backend creates such proof today.
+- [Status classification](./code-companion-rs/crates/cc-storage/src/ledger.rs) uses existing records. [Linux task observations](./code-companion-rs/crates/cc-cli/src/task/linux.rs) show the count only on a matching receipt. Unknown and partial operations cannot establish a clean link. The count describes observations, with no grant of authority.
+- Added [two Rust tests](./code-companion-rs/crates/cc-cli/tests/integration_tests.rs), [failure experiments and reproduction commands](./evaluation/partial_operations/README.md) and [user guidance](./code-companion-rs/README.md#if-an-operation-stops-partway-through). Existing tests, permissions, CI and timeouts remain unchanged. The ignored local backup under `code-companion-rs/target/round36` matches the previous source manifest.
+
+### Bugs Found & Fixed
+
+- A real journal failure returned success after changing a file. The same session can still undo the tested edit after storage repair. A restarted session without the record refuses. Conversely, loss of the activity log after a journaled write leaves task evidence unknown and targeted undo available.
+- A nested repository blocked the second restore after a successful first restore. The old server discarded the earlier receipt. After the correction a restart retried the pending file and preserved independent work on the first one.
+- A failing pytest command left changes, an error entry and a successful MCP response. The [intermediate reproduction](./evaluation/partial_operations/evidence/pre-command.json) caught it. When an unsuccessful command has observed writes the final reply reports a partial error with exit code and output.
+- The experimental backend lost receipts on finalization failure and could create a new file before checking an interrupted archive. The lab now checks the archive first and passes proof only after installation. Four initial negative controls were masked by existing files. The corrected test first stows any existing destination separately and verifies that the attempted creation is refused. Rollback tests also check the competing bytes directly.
+
+### Verification Evidence
+
+Local Linux only. [Commands](./evaluation/partial_operations/README.md#reproduce) and [source hashes](./evaluation/partial_operations/evidence/sources.sha256) accompany the evidence. Earlier exploratory runs included a stale dependency during documentation testing and a cache copy that collided with compilation. Rebuilt and repeated the affected checks. The totals overlap across suites.
+
+| Check | Result |
+|---|---|
+| [Clippy, release and full workspace](./evaluation/partial_operations/evidence/workspace.txt) | 293 passed, 0 failed, 0 ignored, 0 filtered. [Same integration file](./evaluation/partial_operations/evidence/harness.txt) on saved release 9 passed and 2 failed, revised release 11 passed. |
+| [Real release failures](./evaluation/partial_operations/evidence/confirmed.json) | 4/4 on revised release, [0/4 before](./evaluation/partial_operations/evidence/round36.json). |
+| [Original publication check](./evaluation/partial_operations/evidence/partial.json) and [undo acknowledgement](./evaluation/partial_operations/evidence/history.json) | 2/2 and 4/4 in lab. Rebuilding the old probe reproduced [1/2](./evaluation/partial_operations/evidence/reproduced.json) and [0/4](./evaluation/partial_operations/evidence/reproduced-history.json). |
+| [One worker](./evaluation/partial_operations/evidence/operations-1.json) and [four workers](./evaluation/partial_operations/evidence/operations-4.json) | Identical 36/36 results. Six routes each with installation error, rollback, competing creation, later independent drift and two process kill points across revisions. [Negative controls](./evaluation/partial_operations/evidence/controls.json) caught 12 missing receipts, 24 unsafe creations and 6 destructive rollbacks. |
+| [Direct visibility](./evaluation/partial_operations/evidence/product.json) | Product 20/29, including six pre-mutation losses and three old-handle losses. [Prototype](./evaluation/partial_operations/evidence/comparison.json) 23/29, losing direct visibility for six old-handle saves. Both exited 1. |
+| [Earlier lab checks](./evaluation/partial_operations/evidence/probe-checks.json) | 25 passed. [Six saves exported](./evaluation/partial_operations/evidence/extract-plain.json) and [six pre-mutation conflicts refused](./evaluation/partial_operations/evidence/extract-probe.json). Private exports cannot replace direct visibility. |
+| Local release regressions | 35 across timing, undo, commands, association and legacy history. [Workspace](./evaluation/partial_operations/evidence/ordinary.txt) 10 passed. [End to end](./evaluation/partial_operations/evidence/smoke.txt) 16 passed. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#partial-operations-and-restart). The fixture knows the archive slot. General discovery, durable operation binding, power-loss behavior, stale journal ambiguity, screenshot-specific failures, storage limits and trusted confirmation remain unproved. No new macOS, Windows, distro, remote CI or main-baseline Verify result. No deployment or promotion.
+
+---
+
+## Round 38 (2026-12-29) — Durable operation IDs and restart discovery
+
+### Trigger / Goal
+
+Bind each private recovery record in the disposable backend to one durable pre-mutation operation ID and prove restart discovery without assuming a known archive slot. Cover two identical attempts, lost replies, conflicting ledger and journal data, missing or damaged records, and interruption during final marker creation and directory sync. Keep direct-path checks visibly separate and never replay automatically.
+
+### Options & Decisions
+
+- Add optional, backward-compatible `operation_id` and `undo_operations` fields to `PersistedEditRecord` in `undo_journal.json` (omitted when absent, leaving `PersistedFileMutation` and `LedgerEntry`'s 15-field hash chain untouched so older binaries such as Round 32 remain compatible). Sync the parent directory on Unix after atomic journal rename.
+- Cross-check `undo_journal.json` read-only in Linux `task status` without breaking partial-error (`EntryStatus::Error`), rollover, legacy or same-session unjournaled undo histories. Downgrade conflicting or damaged allowed mutations to `completion: "unknown"` with `journal_conflict: true` and withhold clean task links.
+- Replace chained Python string-patching with a self-contained disposable lab backend ([retain.rs](./evaluation/restart_discovery/retain.rs)) compiled only into temporary copies. Verify the durable `(task_id, operation_id)` directly in `task.json` before moving the live path, name private records `retained/<operation_id>/`, and require bidirectional settlement across `task.json`, `activity.jsonl` and `undo_journal.json` before unfreezing subsequent mutations so a visible `done` marker alone never proves durable completion.
+- Keep offline discovery ([discover.py](./evaluation/restart_discovery/discover.py)) strictly read-only during `inspect` and explicit owner-only outside the workspace during `extract <base> <operation_id>`. Reject numeric slot indices and damaged records.
+
+### Code / Doc Changes
+
+- [Checkpoint / undo journal](./code-companion-rs/crates/cc-storage/src/checkpoint.rs): added optional `operation_id` and `undo_operations` to `PersistedEditRecord`, `append_for_operation`, `mark_file_undone_for_operation`, `mark_latest_file_undone_for_operation`, Unix parent directory `sync_all()`, and unit test `undo_journal_binds_operation_ids_while_omitting_empty_fields`.
+- [MCP server](./code-companion-rs/crates/cc-cli/src/server.rs) and [trial undo](./code-companion-rs/crates/cc-cli/src/trial.rs): bound request-local `operation_id` before dispatch (staying `None` when attached `--observe-task` fails `begin`) and threaded it into `UndoJournal` writes and undo acknowledgements.
+- [Linux task observer](./code-companion-rs/crates/cc-cli/src/task/linux.rs): added read-only `journal()` and `journal_conflicts()` cross-checks in `observed_calls()`.
+- [Integration tests](./code-companion-rs/crates/cc-cli/tests/integration_tests.rs): added `undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits` and `conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown`.
+- Added [evaluation/restart_discovery](./evaluation/restart_discovery/) (`retain.rs`, `build.py`, `discover.py`, `harness.py`, `previous.py`, `finalization.py`, `discovery.py`, `controls.py`, `recover.py`, `compare.py`, `README.md`, evidence and checksums) and updated [README.md](./code-companion-rs/README.md#if-an-operation-stops-partway-through). Saved matching pre-change Round 37 sources and binary under ignored `code-companion-rs/target/round37`.
+
+### Bugs Found & Fixed
+
+- Rebuilding the Round 37 lab probe ([round37-gaps.json](./evaluation/restart_discovery/evidence/round37-gaps.json)) reproduced sequential unbound slots (`0`, `1`, `2`) with identical metadata across repeated writes and confirmed `rescue.py` reported `complete: true` from a visible `done` marker even after deleting `undo_journal.json`.
+- Initial Round 38 `retain.rs` only audited archive directories still present under `retained/`. The new `discovery.py` suite caught two reverse-direction gaps: deleting `retained/<op_bad>` (`missing-dir`) and appending a phantom `undo_journal.json` record referencing a failed zero-write operation (`phantom-journal`) both bypassed the post-restart creation freeze. Added `verify_reverse_settlement` checking `trace.calls` and `undo_journal.json` back against `retained/` and verified both cases plus negative controls.
+- Initial `discover.py` only set `conflict = True` on a missing `ledger_hash` when an archive record existed; moved the missing-ledger conflict check ahead of the archive-present branch so unbound or non-displacing operations with missing ledger entries also set `conflict: true`.
+- Initial `marker-trust` control still ran `load_verified_ledger` / `load_verified_journal` before skipping settlement; scoped the control cleanly so all six `dirsync-enospc` routes, all six ledger/journal conflicts, `missing-dir` and clean `dirsync-kill` (without open-handle modification) detect a visible-marker-only bypass.
+
+### Verification Evidence
+
+Local Fedora Linux x86-64 on uncommitted `integrate` over `e6fb6db` (`CC=/usr/bin/gcc CXX=/usr/bin/g++`, release SHA-256 `24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4`). [Commands](./evaluation/restart_discovery/README.md#reproduce), [source hashes](./evaluation/restart_discovery/evidence/sources.sha256) and [manifest](./evaluation/restart_discovery/SHA256SUMS).
+
+| Check | Result |
+|---|---|
+| [Clippy, release and full workspace](./evaluation/restart_discovery/evidence/workspace.txt) | 0 clippy warnings (`-D warnings`), release build succeeded, 296 passed, 0 failed, 0 ignored, 0 filtered. [Integration comparison](./evaluation/restart_discovery/evidence/harness.txt) failed both new Round 38 tests on saved Round 37 release (`11 passed; 2 failed`) and passed `13/13` on revised release. |
+| [Round 37 baseline gap check](./evaluation/restart_discovery/evidence/round37-gaps.json) | Confirmed Round 37 sequential slots `["0", "1", "2"]` lacked `operation` binding and `rescue.py` reported `complete: true` despite missing `undo_journal.json`. |
+| [Marker & dirsync finalization (1w)](./evaluation/restart_discovery/evidence/finalization-1.json) and [(4w)](./evaluation/restart_discovery/evidence/finalization-4.json) | Identical 36/36 outcomes at 1 and 4 workers across 6 routes × 6 scenarios (`marker-enospc`, `marker-kill`, `dirsync-enospc`, `dirsync-kill`, `rollback`, `compete`), verifying visible `done` markers on `dirsync-*` stay `settled: false` and freeze retries. |
+| [Slot-free restart discovery](./evaluation/restart_discovery/evidence/discovery.json) | 23/23 passed (3 identical-attempt flows, 3 lost-reply flows, 6 ledger/journal conflicts, 9 damaged/missing/symlink-export cases with healthy sibling extraction, mid-session missing durable task binding, clean `dirsync` kill). Inspection preserved exact project and history manifests. |
+| [Slot-free offline recovery](./evaluation/restart_discovery/evidence/recover-plain.json) and [pre-mutation refusals](./evaluation/restart_discovery/evidence/recover-probe.json) | 18/18 independent-writer schedules passed; all six `after-handle` saves discovered and exported by `operation_id` without slot indices. |
+| [Negative controls](./evaluation/restart_discovery/evidence/controls.json) | Caught `marker-trust` (`6/6` `dirsync-enospc` finalization + `8` discovery bypasses), `disabled` (`12` missing receipts + `24` incomplete-archive bypasses), `rollback-fault` (`6` competing-path overwrites), `unbound` (`23/23` discovery failures), and faulty `discover.py` (`visible_marker` and `symlink_damage`). |
+| [Direct visibility (product)](./evaluation/restart_discovery/evidence/product.json) and [(prototype)](./evaluation/restart_discovery/evidence/comparison.json) | Product 20/29 (exit 1; 6 pre-mutation + 3 old-handle losses). Prototype 23/29 (exit 1; 6 old-handle direct-visibility losses). Kept visibly red. |
+| Local release regressions | [Partial release failures](./evaluation/restart_discovery/evidence/release-partial.json) 4/4, `cancellation` 35 cases across all 5 suites, [workspace task](./evaluation/restart_discovery/evidence/ordinary.txt) 10/10, [end-to-end smoke](./evaluation/restart_discovery/evidence/smoke.txt) 16/16 passed. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#durable-operation-ids-and-restart-discovery). Durable pre-mutation operation IDs and slot-free restart discovery are demonstrated only on the two synthetic Linux fixture paths in temporary lab builds. Independent writers without direct-path regression, bounded open-writer disk growth, excluded-data privacy, arbitrary workspace paths/metadata, power-loss safety, non-Linux targets, remote CI, main-baseline Verify (with both historical OAuth failures preserved) and protected owner confirmation remain unresolved. No deployment or promotion.
+
+---
+
+## Round 39 (2026-12-29) — Active independent writers
+
+### Trigger / Goal
+
+The release loses an independent save in 9 of 29 ordinary concurrency cases: six saves between the final check and the write, and three saves through a file handle opened before the operation. Test in the lab whether a Linux file lease can turn both into a refusal that leaves the independent bytes at the original path. Keep the product, the 29 original cases and the Round 38 evidence unchanged.
+
+### Options & Decisions
+
+- Use a read lease on the file about to be displaced. It needs no cooperation from the editor, fails while any writer is open and is broken by the next writer. Other options (advisory locks, polling file descriptors) either need cooperating editors or leave the window open.
+- Build one layer over the Round 38 backend instead of a new backend. Open the target read-only, because the server's own writable handle would defeat the lease. Check for a break before the first move and after publication. On a break, unpublish, put the original path back and discard the prepared record, all before releasing the lease.
+- Keep the guard lab-only. The shipped editor writes in place by opening the file for writing, which would break its own lease. A product version needs the two-move publication, with its effects on links, permissions and labels, so it is a separate decision.
+- Do not re-run the 29 cases. They assume the mutation proceeds, so a refusal would only fail their setup. Add a separate 18-schedule matrix.
+
+### Code / Doc Changes
+
+- Added [evaluation/active_writer](./evaluation/active_writer/) with `build.py`, `matrix.py`, `controls.py`, evidence, checksums and a [README](./evaluation/active_writer/README.md). No shipped crate, existing evaluation directory or test changed. Saved the unchanged Round 38 sources and release under ignored `code-companion-rs/target/round38`.
+
+### Bugs Found & Fixed
+
+- The first matrix run failed 4 of 18 schedules with "refusal left an archive". The routes that begin with a setup write legitimately hold a settled archive record. The check was wrong, not the guard. It now compares the archive listing before and after the operation.
+- The first control run expected the wrong failing assertion for the `open-at-pause` controls ("unsafe operation accepted"). The save loss is detected earlier, as "independent save lost". Corrected the expected signature. The outcome was always the same loss.
+
+### Verification Evidence
+
+Local Fedora Linux, lab builds from the Round 38 sources with release SHA-256 `24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4`. [Commands](./evaluation/active_writer/README.md#reproduce), [source hashes](./evaluation/active_writer/evidence/sources.sha256) and [manifest](./evaluation/active_writer/SHA256SUMS). No Rust change, so the 296-test workspace result from Round 38 stands and was not re-run.
+
+| Check | Result |
+|---|---|
+| [Lease build](./evaluation/active_writer/evidence/lease.json) | 18/18: `handle` 6, `open-at-pause` 6, `after-path` 6. Original inode and bytes kept, no write receipt, journal and archive unchanged on every refusal |
+| Repeats | [5 of 5 runs](./evaluation/active_writer/evidence/lease-repeat.txt), [one worker](./evaluation/active_writer/evidence/lease-workers-1.json), [four workers](./evaluation/active_writer/evidence/lease-workers-4.json), [tmpfs](./evaluation/active_writer/evidence/lease-tmp.json) as well as btrfs |
+| [Negative controls](./evaluation/active_writer/evidence/controls.json) | No lease: 6 `handle` changes and 6 `open-at-pause` losses. Lease never checked for a break: 6 `open-at-pause` losses, `handle` still refused |
+| Probe | A same-account process holding a read-only descriptor reopened a displaced file for writing through `/proc/self/fd` in a `0700` directory. Mode `0400` refused it. Not sealed in the lab |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#active-independent-writers). The guard is lab-only on two synthetic file names, two filesystems and one local account. Not covered: a writer inside the unlocked part of its own `open` call, atomic-rename editors, other owners, unsupported filesystems, bounded growth through a held handle, excluded-data privacy, power loss, other platforms, remote CI, main-baseline Verify (both historical OAuth failures preserved) and protected owner confirmation. No deployment or promotion.
+
+---
+
+## Round 40 (2026-12-29) — Active-writer product decision
+
+### Trigger / Goal
+
+Decide whether active-writer refusal via Linux `F_SETLEASE` can be offered in the shipped product. Test a general-path, non-retaining publication path that never opens the leased inode for writing, clear editor-facing refusal messages, more filesystems and file owners, unmodified 29-case compatibility, and direct measurement of the unprotected VFS `open()` window. Keep shipped crates and prior evaluation evidence unchanged unless the evidence supports shipping.
+
+### Options & Decisions
+
+- **Decision: Hold — do not offer active-writer refusal in the shipped product.** Keep all shipped crates (`code-companion-rs/crates/**`) and the Round 38 release binary (`24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4`) unchanged.
+- Build a standalone disposable product-candidate lease guard ([guard.rs](./evaluation/writer_decision/guard.rs)) over arbitrary workspace-relative paths using `<workspace>/.code-companion/staging/` (`0700`, same filesystem) and two-move `RenameFlags::NOREPLACE` without permanent private retention, wired across all six ordinary write and single-file undo routes in temporary server copies only.
+- Measure the unprotected VFS `open()` window directly with a barrier-synchronized single-writer probe ([window_probe.c](./evaluation/writer_decision/window_probe.c)) comparing non-retaining unsealed (`retain=false, seal=false`), pre-unlock `fchmod(0400)` sealed (`retain=false, seal=true`), and private-retaining (`retain=true`) modes across `O_RDWR` and `O_WRONLY|O_CREAT|O_TRUNC` on `tmpfs` and `btrfs`.
+- Re-run the unmodified 29-case `evaluation/concurrent_workspace` matrix against both the candidate (`compat.py`) and the untouched shipped release (`product.json`) to separate idle-handle blocking from shipped losses.
+
+### Code / Doc Changes
+
+- Added [evaluation/writer_decision](./evaluation/writer_decision/) (`guard.rs`, `build.py`, `schedules.py`, `compat.py`, `environments.py`, `window_probe.c`, `window.py`, `controls.py`, [README](./evaluation/writer_decision/README.md), `evidence/*`, and `SHA256SUMS`).
+- Removed leftover Round 39 temporary build directory marker (`/tmp/r39lab`) and fixed a literal `\u00b7` escape on the Round 39 line of `PRODUCT_PLAN.md`. No shipped crate, prior evaluation directory, or preserved backup (`target/round30`–`round38`) was altered.
+
+### Bugs Found & Fixed
+
+- Initial `compat.py` checked for `'initial\n' != 'proposed\n'` on `races.py` setup failure; `races.py` uses `'owner text\n'` and `'proposal\n'`. Updated the assertion to match `races.py:115`.
+- Initial `environments.py` `other-owner` subtest executed `$lab/candidate` directly after dropping to mapped UID `2`, hitting `EACCES` traversing the `0700` host-owned `$lab` directory. Bind-mounting `$lab/candidate` inside the private `0755` namespace `tmpfs` fixed execution cleanly so `owned.txt` succeeded and `foreign.txt` exercised real kernel `F_SETLEASE` `EACCES` (13).
+- Initial `controls.py` expected 18 failures for `self-break`; because `undo` and `restart` run a setup `write_file` on existing `src/module.py` before opening `handle` or `mmap-write`, `self-break` also catches those 4 setup writes (`22` total `Self-break conflict` failures across all 5 timings). Updated `EXPECTED["self-break"]` accordingly.
+
+### Verification Evidence
+
+Local Fedora Linux x86-64 on uncommitted `integrate` over `e6fb6db` (`CC=/usr/bin/gcc CXX=/usr/bin/g++`, unchanged shipped release SHA-256 `24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4`). [Commands](./evaluation/writer_decision/README.md#reproduce), [source hashes](./evaluation/writer_decision/evidence/sources.sha256), and [manifest](./evaluation/writer_decision/SHA256SUMS). No Rust crate changed, so the Round 38 296-test workspace count stands.
+
+| Check | Result |
+|---|---|
+| [Candidate schedules (1w)](./evaluation/writer_decision/evidence/schedules-1.json) & [(4w)](./evaluation/writer_decision/evidence/schedules-4.json) | Identical 30/30 across 6 routes × 5 timings (`handle`, closed-fd writable `mmap-write`, `open-at-pause`, `atomic-rename`, `after-path`) on nested `src/module.py` and `src/created.py`. Zero leftover staging files. |
+| [Negative controls](./evaluation/writer_decision/evidence/controls.json) | `self-break`: 22/30 failed (`Self-break conflict` proving in-place write conflicts with own read lease); `no-lease`: 18/30 failed (`handle` 6, `mmap-write` 6, `open-at-pause` 6, while `atomic-rename` 6/6 stayed protected via inode identity); `no-break-check`: 6/30 failed (`open-at-pause` 6). |
+| [Unmodified 29-case compatibility](./evaluation/writer_decision/evidence/compat.json) | 11/29 on candidate (`clients` 11/11 passed; `races` 0/18 blocked at setup because `races.py` opens an idle `r+b` descriptor before edits). |
+| [Filesystems, mounts & owners](./evaluation/writer_decision/evidence/environments.json) | `btrfs` & `tmpfs` ok; kernel `overlayfs` & FUSE `fuse-overlayfs` caught same-mount writers but reproduced the **underlying `upperdir` open-writer blind spot** (edits proceeded without refusal and lost the underlying writer's save from the merged view); same-mount other owner `EACCES` (13), same-owner `procfs` `EINVAL` (22), hard link (`nlink=2`) and bind mount (`NO_XDEV`) refused cleanly. |
+| [Unprotected `open()` window & `ENOENT`](./evaluation/writer_decision/evidence/window.json) | `tmpfs` (25k/case) + `btrfs` (10k/case): `O_RDWR` hit 1,147–7,289 transient `ENOENT`s; `retain=false, seal=false` lost **13** saves silently (`st_nlink == 0`), `retain=false, seal=true` (`fchmod(0400)` before `F_GETLEASE`/`F_UNLCK`) still lost **11** saves; `retain=true` had **0** unlinked losses (15 displaced recoverable hits). Latency (1k samples): `tmpfs` 2.44→10.39 µs p50, `btrfs` 14.04→36.05 µs p50. |
+| [Shipped product baseline](./evaluation/writer_decision/evidence/product.json) & prior manifests | Product unchanged at 20/29 (exit 1; 6 pre-mutation + 3 old-handle losses). `sources.sha256`, `writer_decision`, `active_writer`, `restart_discovery`, and `stage0` `SHA256SUMS` all verified. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#active-writer-product-decision). Recorded the Hold decision against shipping active-writer refusal alone, documenting all five measured blockers (`open()` window silent loss without retention, two-move `ENOENT` contention gap, `overlayfs`/`fuse-overlayfs` underlying-writer blind spots, non-owner/non-lease/hard-link refusals, and idle-handle editor blocking) and fixed the Round 39 header/bullet formatting. Next: bounded open-writer storage (including `/proc/self/fd` sealing and byte quotas), excluded-data privacy across general paths, and independently protected owner confirmation. No deployment or promotion.
+
+---
+
+## Round 41 (2026-12-29) — Bounded open-writer storage and excluded-data privacy
+
+### Trigger / Goal
+
+Address bounded open-writer storage (including `/proc/self/fd` read-to-write sealing via `0400`, per-file/total archive byte and block quotas, and active-writer detection on displaced files) and excluded-data / secret-content privacy across general workspace paths in the experimental recovery lab, while preserving the untouched release, backups, and direct-path checks.
+
+### Options & Decisions
+
+- Keep all shipped Rust crates (`code-companion-rs/crates/**`) and the Round 38 release binary (`24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4`) unchanged. Build a standalone disposable lab suite under [evaluation/bounded_retention](./evaluation/bounded_retention/).
+- Seal displaced files immediately after Move 1 with `fchmod(0400)` (schema-2 `info` stores `original_mode` and 4-tuple inode identity `[dev, ino, uid, gid]`), restoring `original_mode` on pre-publish rollback to the live path and keeping `0400` if a competing arrival wins the live path. This blocks `/proc/self/fd` upgrades from `O_RDONLY` and `O_PATH` descriptors while keeping pre-displacement `O_RDWR` saves (`after-handle`) offline-recoverable once closed.
+- Enforce `MAX_FILE_BYTES = 1 MiB`, `MAX_SLOTS = 8`, and `MAX_ARCHIVE_BYTES = 4 MiB` using `max(st_size, st_blocks * 512)` (catching both dense writes and sparse `ftruncate` bombs before reading bytes into RAM), and probe displaced `old` files with non-destructive `F_SETLEASE` (`F_RDLCK` -> `F_UNLCK`) to detect still-open `O_RDWR` fds or writable `MAP_SHARED` mappings (`writer_open: true`). Isolate healthy bounded siblings so one runaway open writer freezes new edits and blocks oversized extraction without blocking extraction of clean siblings.
+- Lift the two-filename restriction to general nested workspace paths traversed via `openat2` (`BENEATH | NO_SYMLINKS | NO_XDEV`), while refusing private retention (0 archive entries) for protected config/VCS dirs, `CHECKPOINT_EXCLUDES` (`dist`, `build`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `*.pyc`, etc.), nested Git repos (`<subdir>/.git`), protected secret filenames (preserving `.env.{example,sample,template,dist}`), binary/NUL data, and secret-bearing `before`/`after` contents. Detect post-displacement secret writes in `discover.py` without echoing secret substrings.
+
+### Code / Doc Changes
+
+- Added [evaluation/bounded_retention](./evaluation/bounded_retention/) (`retain.rs`, `build.py`, `discover.py`, `sealing.py`, `quotas.py`, `privacy.py`, `recover.py`, `compare.py`, `controls.py`, [README](./evaluation/bounded_retention/README.md), `evidence/*`, and `SHA256SUMS`). No shipped crate, prior evaluation directory, or preserved backup (`target/round30`–`round38`) was altered.
+
+### Bugs Found & Fixed
+
+- Initial `retain.rs` checked `effective_bytes <= 256` on the `done` marker; on 4 KiB-page filesystems (`tmpfs`), a 40-byte file occupies `st_blocks = 8` (`4,096` bytes). Switched `info`/`done` reads to bounded logical length (`read_bounded_file`) while still adding their allocated `effective_bytes` to total archive usage.
+- Initial `discover.py` initialized `archive_state` to `"missing"` instead of `"none"` for non-displacing or cleanly refused operations (`expects_archive == False`), which caused a clean pre-mutation byte-quota refusal in `quotas.py` to set `frozen: true`. Changed the default to `"none"`, setting `"missing"` only when `archive_rec is None and expects_archive`.
+- The `leaky` negative control caught a real masked test in initial `privacy.py`: writing `"attempted overwrite\n"` into `.js`, `.rs`, and `.py` files triggered `tree-sitter` syntax rejection before reaching `retain.rs`, masking five `CHECKPOINT_EXCLUDES`/nested-Git checks. Switching `privacy.py` to valid per-extension syntax unmasked all 11 cases (`8` excluded/nested-Git + `3` secret-content), confirming `retain.rs` genuinely enforces every privacy boundary on `probe` and leaks all 11 on `leaky`.
+
+### Verification Evidence
+
+Local Fedora Linux x86-64 on uncommitted `integrate` over `e6fb6db` (`CC=/usr/bin/gcc CXX=/usr/bin/g++`, unchanged shipped release SHA-256 `24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4`). [Commands](./evaluation/bounded_retention/README.md#reproduce), [source hashes](./evaluation/bounded_retention/evidence/sources.sha256), and [manifest](./evaluation/bounded_retention/SHA256SUMS). No Rust crate changed, so the Round 38 296-test workspace count stands.
+
+| Check | Result |
+|---|---|
+| [Sealing & `/proc/self/fd` (1w)](./evaluation/bounded_retention/evidence/sealing-1.json) & [(4w)](./evaluation/bounded_retention/evidence/sealing-4.json) | Identical 18/18: 12 route × descriptor checks (`O_RDONLY` & `O_PATH` `/proc/self/fd` `O_WRONLY`/`O_RDWR` and direct `O_WRONLY` refused `EACCES`), 4 live modes preserved (`0600`/`0640`/`0644`/`0755`), 2 rollback-mode checks (live restore regains `0755`; competing-arrival retained copy stays `0400`). |
+| [Quotas & open-writer growth](./evaluation/bounded_retention/evidence/quotas.json) | 7/7: 4 × 900 KiB admitted & 5th refused at 4 MiB total cap; held `O_RDWR` fd & closed-fd writable `mmap` detected (`writer_open: true`) until closed/unmapped; dense `> 1 MiB` write & 64 MiB sparse `ftruncate` bomb caught while healthy sibling extracts; 5-slot aggregate growth `> 4 MiB` (`4,198,400` B) caught; real 4 MiB `tmpfs` mount (`unshare -Ur -m`) hard-stopped held `O_RDWR` writer at `ENOSPC` (`4,042,752` B) with live file intact. |
+| [General paths & privacy](./evaluation/bounded_retention/evidence/privacy.json) | 20/20: 4 allowed nested/template paths (`src/core/engine.py`, `docs/api/index.md`, `.env.example`, `config/.env.sample`) sealed & extracted; 8 `CHECKPOINT_EXCLUDES`/nested-Git paths & 4 protected secret paths refused (0 archive entries); 3 `before`/`after` secret-content edits refused (0 entries, 0 echoed secrets); post-displacement secret write blocked at `inspect`/`extract`. |
+| [Offline recovery (plain)](./evaluation/bounded_retention/evidence/recover-plain.json) & [(probe)](./evaluation/bounded_retention/evidence/recover-probe.json) | 18/18 independent-writer schedules passed; all 6 `after-handle` saves extracted from `0400`-sealed retained inodes after writers closed. |
+| [Negative controls](./evaluation/bounded_retention/evidence/controls.json) | `unsealed`: 17/18 failed (`/proc/self/fd` `O_RDONLY` & `O_PATH` upgrades succeeded); `unbounded`: 2/7 failed (5th 900 KiB & open-writer edits accepted); `leaky`: 11/20 failed (all 8 excluded/nested-Git paths & 3 secret-content edits accepted); `faulty_discover`: all 4 faulty exports caught. |
+| [Direct visibility (prototype)](./evaluation/bounded_retention/evidence/comparison.json) & [(product)](./evaluation/bounded_retention/evidence/product.json) | Prototype 23/29 (exit 1; 6 old-handle direct-visibility losses). Product 20/29 (exit 1; 6 pre-mutation + 3 old-handle losses). All `SHA256SUMS` manifests verified. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#bounded-open-writer-storage-and-excluded-data-privacy). Recorded lab evidence for `0400` `/proc/self/fd` sealing, byte/block quotas, active-writer probing, sibling isolation, the shared-volume vs. quota-mount (`ENOSPC`) open-writer growth limit, and general-path excluded-data/secret privacy. Next: independently protected owner confirmation channel (terminal notes stay provisional with zero added authority). No deployment or promotion.
+
+---
+
+## Round 42 (2026-12-29) — Independent review and owner identity
+
+### Trigger / Goal
+
+Review the intervening work, verify its conclusions independently and continue the Stage 1 owner-channel experiment. Preserve earlier evidence and distinguish inherited failures from regressions.
+
+### Options & Decisions
+
+- Keep the operation IDs introduced in Round 38. Require evidence for each mutation and every file recorded by undo. An unrelated legacy record or an apparent history rollover cannot establish completion. Older unbound calls can now remain unknown.
+- Keep Rounds 39–41 experimental. The decision to withhold the lease guard remains sound. [The original wrapper](./evaluation/writer_decision/compat.py) credited zero cases in two groups after the first failure of each. [Individual replays](./evaluation/round42_review/evidence/compat-all.json) establish 18 setup failures but cannot show the effects of the saves those schedules were meant to reach.
+- Keep all owner answers provisional. The test driver can distinguish live processes and can automate the expected reviewer. A separate user identity remains unverified. No eligibility or permission change.
+
+### Code / Doc Changes
+
+- [Task status](./code-companion-rs/crates/cc-cli/src/task/linux.rs) validates version, sequence, undo flags and distinct bindings. The [server](./code-companion-rs/crates/cc-cli/src/server.rs) keeps command caches visible, checks the entire batch before undo, and leaves checkpoint-excluded caches untouched. A cache-only remainder blocks untargeted undo until the caller targets a specific older file. [Storage](./code-companion-rs/crates/cc-storage/src/checkpoint.rs) checks the recorded original against the checkpoint before a journal-backed restore or removal.
+- Added one Rust regression, [review experiments and instructions](./evaluation/round42_review/), and [recovery guidance](./code-companion-rs/README.md#undo-after-restart). Preserved tests, prior round directories, backups, timeouts, CI and execution restrictions. Only a disposable [permissions overlay](./evaluation/round42_review/permissions.py) changes the Round 41 algorithm.
+- The [source inventory](./evaluation/round42_review/evidence/sources.sha256) includes four nested Rust modules omitted from the previous inventory. Those files compared equal in the Round 37 and 38 backups and the current tree. The working tree contains no separate commits identifying individual contributors.
+
+### Bugs Found & Fixed
+
+- The [saved Round 38 build](./evaluation/round42_review/evidence/journal-before.json) returned completed for all eight damaged or insufficient history cases. It also accepted one matching path as sufficient for an entire batch. [Revised status](./evaluation/round42_review/evidence/audit.json) reports unknown in the eight cases. The [batch test](./evaluation/round42_review/evidence/batch.json) changes only the second digest and requires both affected operations to become unknown.
+- Both [Round 37](./evaluation/round42_review/evidence/preimage-round37.json) and [Round 38](./evaluation/round42_review/evidence/prior-before.json) removed pre-existing ignored and bytecode files that Git omitted. Both also restored despite a mismatched original digest. [Four checks](./evaluation/round42_review/evidence/preimage.json) now preserve live contents and pending records. Separately, pytest cache entries prevented both text files from being restored. The corrected batch recovered both and left four cache files alone.
+- Round 41 applied the initial mode on rollback even when it never sealed the displaced file. A replacement inode and an independent permission change both went from 0600 to 0644. [Before](./evaluation/round42_review/evidence/permissions-before.json) and [after](./evaluation/round42_review/evidence/permissions-after.json) show why the lab must track whether it changed the mode. A race remains between checking and changing permissions.
+
+### Verification Evidence
+
+Local Linux only. [Reproduction commands](./evaluation/round42_review/README.md#reproduce). Counts overlap. Preserved original failures, including tests on prior releases.
+
+| Check | Result |
+|---|---|
+| [Rust](./evaluation/round42_review/evidence/workspace.txt) | Clippy with warnings denied. 297 passed, zero failed, ignored or filtered. [Integration comparison](./evaluation/round42_review/evidence/harness.txt) detected both expected failures on Round 37, and passed 13/13 on the current release. |
+| [Discovery](./evaluation/round42_review/evidence/discovery.json) and [finalization](./evaluation/round42_review/evidence/finalization.json) | 23/23 and 36/36 in disposable builds. |
+| Rebuilt writer experiments | Round 39 passed 18/18. Round 40 passed 30/30 specialized schedules. Round 41 and its guarded overlay each passed 18 sealing, 20 privacy and 7 quota cases. No general safety claim. |
+| [Release regressions](./evaluation/round42_review/evidence/) | 4 partial-operation, 35 cancellation and timing, 10 ordinary workspace, 16 end-to-end checks passed. [Original concurrency](./evaluation/round42_review/evidence/product.json) remains 20/29, exit 1. |
+| [Peer checks](./evaluation/round42_review/evidence/process-1.json) | 19 outcomes repeated at both worker settings, including 17 disabled-check controls. The decline fixture initially sent the default choice. Corrected and reran. A worker changed the private marker and a scripted reviewer submitted a valid response. [Separate identities](./evaluation/round42_review/evidence/uid.txt) could not start under this host's process restrictions. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Stage 1 remains open](./PRODUCT_PLAN.md#independent-review-and-owner-identity). An independent reviewer needs protected state, trusted display, current task binding and evidence of human intent. The same-account experiment used a synthetic display and controlled context snapshots. Do not deploy the laboratory code. No power-loss, other OS, remote CI or main-baseline Verify result. No release, merge or promotion.
+
+---
+
+## Round 43 (2026-12-29) — One-use review and independent input
+
+### Trigger / Goal
+
+Continue independent owner confirmation and make the evidence standards explicit for future agents. Test whether a decision stays attached to one displayed request after concurrent collection, delays, lost replies and restarts. Distinguish resistance to a wrong sender from proof of a human choice.
+
+### Options & Decisions
+
+- Keep the experiment separate from the shipping product. Use one observed Linux task, a fixed preview goal and an isolated temporary reviewer. The launch driver controls the simulated display and the request pipe. It can answer without a human.
+- Consume each answer once, including refusal. Lost delivery or a reviewer restart leaves an unknown outcome. Do not persist a reusable grant, silently reissue a request or treat a reply as learning evidence. No shipping behavior, public interface or permissions changed.
+- Keep the account-isolation failure open. The reviewer signs a single response for a fresh verifier challenge. This tests message integrity under an assumed trusted launcher. It cannot prove user presence, independent enrollment or a trusted display.
+
+### Code / Doc Changes
+
+- [Experiment and reproduction](./evaluation/owner_confirmation/) cover the real stdio read and task history, separate input path, signed reply, live rechecks and disposable fault controls. No historical tests or held-out cases changed.
+- Added [standards for every agent](./AGENTS.md#standards-for-every-agent) and updated the handoff during the experiment. Require comparisons against disabled protections, reproducible evidence, separate reporting for blocked checks and accurate stage eligibility.
+
+### Bugs Found & Fixed
+
+- The first review processes intermittently failed with EEXIST because Node also opened the socket descriptor for error output. Move the inherited connection before Node starts. Preserve diagnostic failures.
+- [Two additional probes](./evaluation/owner_confirmation/evidence/before.json) exposed false provisional answers after the first 45 cases agreed. The driver accepted an unsigned status and confused a second valid request with the same scope for the original. Require signed choices and independently retain the request ID, key and original context at issue. A mismatched request leaves both real answers available.
+- A scripted caller on the display connection can still respond correctly. The [separate-user attempt](./evaluation/owner_confirmation/evidence/uid.txt) exited 1 before exercising the identity cases. The host denied newuidmap with NoNewPrivs set. No attempt was made to change host protections.
+
+### Verification Evidence
+
+Local Linux only, on the Round 42 release digest. See [requirements and commands](./evaluation/owner_confirmation/README.md#reproduce). Overlapping cases and repetitions do not increase the number of independent examples.
+
+| Check | Observed result |
+|---|---|
+| [One worker](./evaluation/owner_confirmation/evidence/checks-1.json) and [four workers](./evaluation/owner_confirmation/evidence/checks-4.json) | 58 expected outcomes per run, zero failed or omitted. Two runs at each setting produced [identical reports within each pair](./evaluation/owner_confirmation/evidence/repeats.txt). All case rows matched across settings. 56 paired controls include a retained-service comparison and a deliberately mounted fixture. The remaining two are the scripted response and refusal. |
+| Live evidence | All ten changes in both timing windows resulted in stale evidence. Both eight-collector checks returned one signed answer each. The queues use a single service. The lost-reply tests returned unknown on retry. |
+| [Access](./evaluation/owner_confirmation/evidence/access.json) | MCP and Verify could not access the private marker. A same-account script could read and modify it. The independent human check remains unverified. |
+| [Workspace](./evaluation/owner_confirmation/evidence/workspace.txt) | Clippy with warnings denied and 297 Rust tests passed. Zero failed, ignored or filtered. Python lint and format checks and Node syntax checks passed. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[One-use review and independent input](./PRODUCT_PLAN.md#one-use-review-and-independent-input) sets the next test for an independently launched, enrolled reviewer with protected human input. Stage 1 stays open. No evidence for a real protected display, durable recovery, power loss, other platforms, remote CI or main-baseline Verify. Ordinary concurrency was unchanged and was not rerun this round. The prior nine failures remain blockers. No release or promotion.
+
+---
+
+## Round 44 (2026-12-29) — Human confirmation on Android
+
+### Trigger / Goal
+
+Distinguish an automated answer from a person's decision. The owner identified Android as available for a later hands-on test. No phone or credentials were accessed.
+
+### Options & Decisions
+
+- Test the browser assumption directly. In [a fresh isolated Chromium session](./evaluation/protected_confirmation/evidence/browser.json) a virtual authenticator returned a valid signed assertion with both presence and user verification flags and zero human input. The test used a new test credential and a local page. It establishes no weakness in a separately enrolled physical key. The flags alone do not meet our criteria under automated enrollment.
+- Choose Android Protected Confirmation for a test of the actual words shown on a supported device. Preserve and decline have distinct protected statements. Dismissal carries no answer. The lab refuses a signature without a protected prompt and requires independent verification after the prompt. Only the fixed statement describes what someone would have confirmed.
+- Pair a temporary public key manually for one request. Neither the phone holder's identity nor a trusted launch boundary is established. Keep all answers provisional and disconnected from permissions, learning and actions.
+
+### Code / Doc Changes
+
+- [Android lab, verifier and reproduction](./evaluation/protected_confirmation/) use one real disposable Linux task with a fictional project and no edits. The signed [APK report](./evaluation/protected_confirmation/evidence/build.txt) covers the package signature and permission inventory. APK, signer fingerprint and Python environment live under ignored `code-companion-rs/target/round44`. Preserve them together. The ephemeral build signing key was discarded. An independently rebuilt package has a different signer.
+- The verifier uses current published Google roots and revocation data, certificate path validation, hardware confirmation enforcement, original signer, temporary phone key, challenge, exact message, freshness, one-time use and live state before and after verification. The test's private issuer is never an accepted public trust source.
+- Added a [private test procedure](./evaluation/protected_confirmation/README.md#hands-on-test) and refreshed the agent instructions. No shipping code, historical test or CI step changed.
+
+### Bugs Found & Fixed
+
+- The available Java compiler lacked the requested release profile. Compiled against Android's API 36 boot classes and lambda stubs with Java 8 source and target. Retained [compiler and signing tool warnings](./evaluation/protected_confirmation/evidence/build-warnings.txt). Tested the same statement generator on a JVM against the desktop verifier for both choices. Physical rendering remains untested.
+- Separate user mapping [failed again](./evaluation/protected_confirmation/evidence/uid.txt) with exit 1 before the identity cases. Keep this separate from all successful lab checks.
+
+### Verification Evidence
+
+[Commands and limits](./evaluation/protected_confirmation/README.md#reproduce). Counts overlap. All tests ran locally on Linux except the outstanding physical phone cases.
+
+| Check | Evidence |
+|---|---|
+| [One worker](./evaluation/protected_confirmation/evidence/phone-1.json) and [four workers](./evaluation/protected_confirmation/evidence/phone-4.json) | 30 expected lab outcomes per run, twice at each setting. 28 controls plus two synthetic choices. No failed or omitted cases in the completed matrix. [Repeat hashes](./evaluation/protected_confirmation/evidence/repeats.txt) matched within each pair. |
+| [Trust and refusal](./evaluation/protected_confirmation/evidence/public.json) | Loaded 3 published roots and 1,827 status entries at test time. A synthetic issuer accepted by its own control failed against public trust. The actual launcher refused a synthetic response file, cancellation and missing input. |
+| [Previous comparison](./evaluation/owner_confirmation/) | All 58 scripted outcomes reproduced byte for byte at both worker settings. |
+| [Workspace](./evaluation/protected_confirmation/evidence/workspace.txt) | Clippy with warnings denied. 297 Rust tests passed, zero failed, ignored or filtered. Python format and lint, shell and browser syntax and historical evidence checks passed. |
+| Real owner | Zero physical phone runs. No independent owner decision, eligibility change, protected desktop enrollment or human input demonstrated. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Evidence of a human choice](./PRODUCT_PLAN.md#evidence-of-a-human-choice) spells out the next hardware test, the distinction between device evidence and ownership and the restriction on hidden context. Stage 1 stays open. The prior nine independent-save failures remain unresolved and were not rerun. No new cross-platform, power-loss, remote CI or main-baseline Verify result. No push, release or promotion.
+
+---
+
+## Round 45 (2026-12-30) — Independent accounts and replay after rollback
+
+### Trigger / Goal
+
+Test whether a worker could pair a different device, replace the verifier or recover an old choice. Preserve the Round 44 APK for a privately controlled physical test. A claimed device model or an attached USB device is no evidence of human confirmation.
+
+### Options & Decisions
+
+- Keep the [host mapping failure](./evaluation/enrollment/evidence/host-uid.txt) visible. Linux denied newuidmap with NoNewPrivs set. Use an offline guest with independent kernel accounts instead of changing host privileges. Verify the Fedora package signatures before extracting them into a disposable directory. No system-wide installation.
+- Treat per-request phone pairing, long-term owner identity and human interaction separately. A scripted call from the expected reviewer identity can still provide an answer. The new experiment grants no authority and adds no product hook or learning signal.
+- A reviewer process that dies loses its pending request. Never recreate the request from a database or automatically repeat the action. Keep loss of a reply distinct from refusal.
+
+### Code / Doc Changes
+
+- [Round 45 guest and pairing lab](./evaluation/enrollment/) boots the local kernel with no attached host disk, network or USB device. The worker runs a real disposable stdio task read and revision. The earlier identity exercise runs on those observations. A separate pairing experiment checks synthetic phone keys, active revocation, restart, file access and rollback. No existing sources, tests, platform gates, permissions or timeouts changed.
+- The [live request experiment](./evaluation/enrollment/live_request.py) requires a fresh in-memory reservation before proceeding and closes inherited reviewer sockets in forked children. This is a cooperating test driver, never a production authorization path.
+
+### Bugs Found & Fixed
+
+- [The initial database experiment](./evaluation/enrollment/evidence/before.json) could replay a consumed approval after restoring both saved records. The live reviewer refused the old choice even after both copies were restored. Restarting the reviewer made the old request unknown. The [database-only comparison](./evaluation/enrollment/evidence/database-only.txt) remains red with exit 1.
+- A child could use a review connection inherited at fork. The disabled case paired a phone under the wrong identity. Closing the inherited copy stopped it. The worker could not open the actual guest state files or three verifier source files for writing.
+- Guest setup initially missed Python extension paths and later encountered a module name collision. Two same-name synthetic issuers also caused certificate verification failure. Fixed the paths and module name and issued distinct independently validated keys from a common test authority. No failed or partial startup was counted as a completed run.
+
+### Verification Evidence
+
+[Commands, inputs, versions and limitations](./evaluation/enrollment/README.md#reproduce). Local Linux only. The 1 and 4 settings apply to the Code Companion task runtime. They do not represent independent devices or a parallel reviewer count.
+
+| Check | Result |
+|---|---|
+| [One worker](./evaluation/enrollment/evidence/live1.json) and [four workers](./evaluation/enrollment/evidence/live4.json) | Identical case rows. 19 earlier identity outcomes including 17 controlled comparisons and 36 new paired outcomes per setting. No failed or omitted cases in those completed matrices. |
+| Double rollback | Database-only comparator failed as expected. The live-session checks rejected both choices after restoring both records, revocation, loss of delivery or reviewer death. Rollback of the entire guest memory remains untested. |
+| Scope | Release digest matched Round 42. Python lint and formatting, shell syntax, source and evidence manifests checked. No Rust code changed. The 297 Rust results and 9 ordinary save failures are previous evidence, not fresh runs. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Independent accounts and request lifetime](./PRODUCT_PLAN.md#independent-accounts-and-request-lifetime) records the distinction between a temporary reviewer session and a long-term owner. No physical choice, durable enrollment, separate trusted host, power-loss recovery, remote CI, cross-platform result or release. Stage 1 remains open.
+
+---
+
+## Round 46 (2026-12-30) — Physical phone availability
+
+### Trigger / Goal
+
+Determine whether the owner could start the Round 44 protected review on a physical phone. Only a positive capability check would allow this lab to proceed to a request.
+
+### Options & Decisions
+
+The owner reported the unavailable screen. Stop on this configuration. No debugging or settings change, weaker substitute or new phone is required. No decision was requested or inferred.
+
+### Code / Doc Changes
+
+Updated the handoff, agent instructions and plan. The lab APK, product, tests and permissions are unchanged.
+
+### Bugs Found & Fixed
+
+No implementation defect established. The availability result does not diagnose a particular hardware or configuration cause.
+
+### Verification Evidence
+
+The reported text matches the [false branch of the platform check](./evaluation/protected_confirmation/android/Review.java#L68-L71), which returns before key preparation. Verified the Round 44 package and evidence manifests locally. One owner-reported availability result, zero physical signed decisions. The protected choices, dismissal and owner identity remain unverified. No Rust or simulated matrix rerun for this documentation update.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Unavailable protected confirmation](./PRODUCT_PLAN.md#unavailable-protected-confirmation) keeps authentication separate from approval of exact text. Stage 1 remains open.
+
+---
+
+## Round 47 (2026-12-30) — Authentication per use on Android
+
+### Trigger / Goal
+
+Test a separate Android authentication path after the owner reported the protected-message API unavailable. Determine whether a per-use key can sign without a new system prompt and whether signed bytes alone establish what was displayed. No existing trust requirement can be removed to accommodate this phone.
+
+### Options & Decisions
+
+- Use the explicitly selected existing strong biometric or device screen lock through Android's system prompt. No silent method switch, credential entry field, network, file export, project access or application permission grant. The new app declares only Android's biometric permission.
+- Require two fresh prompted signatures, rejection of both immediate replays and three identified authentication-required errors on unprompted operations. An ambiguous provider failure remains inconclusive. Local hardware information is not independent attestation. Actual device authentication alone supplies no approval.
+- The mismatched-display comparison failed as expected at both worker settings. The verifier received identical signed bytes in two simulated display histories. It cannot tell which words were presented. Keep the protected-confirmation requirement intact and the Round 44 flow unavailable on the tested configuration.
+
+### Code / Doc Changes
+
+- Added [CC Auth Lab and reproduction](./evaluation/per_use_auth/), a separate Android package with a local authentication self-test. The user authorized USB transfer. The signed APK copied to Download as `CC-Auth-Lab-47.apk` and the SHA-256 matched on readback. Preserve ignored `code-companion-rs/target/round47` with its original signer fingerprint. No automatic installation or authentication.
+- Added a JVM matrix with disposable faulty source copies and a Linux task experiment with synthetic signatures. The distributed test package contains only the app and shared verification classes. No shipping code, older test or security setting changed.
+
+### Bugs Found & Fixed
+
+- A generic signing error could be mistaken for authentication enforcement. The lab separates specific authentication-required errors from unknown failures, and the result requires every expected observation. Android's documented and provider-specific representations of zero cached time are described in the [lab notes](./evaluation/per_use_auth/README.md#implementation-and-limits).
+- The [signature-only comparison](./evaluation/per_use_auth/evidence/comparison.txt) would accept different displayed text. No approval path was added. The display mismatch was modeled in a desktop fixture and never presented on the physical phone.
+
+### Verification Evidence
+
+[Reproduction steps](./evaluation/per_use_auth/README.md#reproduce). Repetitions and controls overlap.
+
+| Check | Observed result |
+|---|---|
+| [JVM](./evaluation/per_use_auth/evidence/matrix.json) | 28 outcomes in each of three identical runs. 24 paired controls plus four synthetic positive paths. Eight concurrent verifications accepted one use. No real Android hardware in these checks. |
+| [One worker](./evaluation/per_use_auth/evidence/display-1.json) and [four workers](./evaluation/per_use_auth/evidence/display-4.json) | Signature-only comparator exited 1 twice. File and revision changes both rejected. No approval, owner proof or learning. |
+| [Android package](./evaluation/per_use_auth/evidence/build.txt) | APK signature, permission list, test-class exclusion and USB readback checked. [Tool warnings](./evaluation/per_use_auth/evidence/build-warnings.txt) retained. No independent physical result at closeout. |
+| [Linux workspace](./evaluation/per_use_auth/evidence/workspace.txt) | Clippy with warnings denied and 297 Rust tests passed. Zero failed, ignored or filtered. Python lint, formatting, shell syntax and evidence manifests checked. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Authentication and visible intent](./PRODUCT_PLAN.md#authentication-and-visible-intent) keeps local sign-in evidence separate from approving exact wording. Stage 1 remains open. The ordinary editing matrix was not rerun. No new remote CI, other desktop platform, hardware attestation, durable owner enrollment or protected-display result. No release or promotion.
+
+---
+
+### Round 47 phone follow-up
+
+On 2026-12-30 the owner reported three successful runs using biometrics and three using the device password on the same phone. Each involved two prompts, for twelve reported completions. This supports repeatability of the prompted path on one configuration. The [final screen](./evaluation/per_use_auth/android/AuthLab.java#L245-L252) distinguishes enforced authentication on all three unprompted operations from an inconclusive failure reason. The report did not specify the exact final status. Do not count the unprompted probes as verified yet. Cancellation, independent identity and approval of exact text remain unverified. Rechecked the Round 47 evidence and package hashes. No code changes or new desktop test runs.
+
+**Follow-up confirmed on 2026-12-30.** The owner confirmed the exact final status for both methods. Across those six successful runs the app reported 12 verified prompted signatures and 18 unprompted operations requiring authentication. In two separate checks, cancelling the first prompt for each method never opened the second. These are owner-reported observations on one configuration. No independent recording, second-prompt cancellation, key attestation, identity or protected display is established.
+
+
+---
+
+## Round 48 (2026-12-30) — Independent choices and misleading displays
+
+### Trigger / Goal
+
+The owner [confirmed](#round-47-phone-follow-up) the exact phone status for both methods and reported that cancelling the first prompt did not open the second. Could two separately signed choices reveal a misleading description even with valid authentication? A match on an incorrect display falsifies the human-confirmation claim.
+
+### Options & Decisions
+
+Test a fixed request with neither answer selected. Compare action and consequence on separate scripted views. Leave the phone, protected path, Rust release and permissions unchanged. A local coordinator models both signers and prior pairing. No independent human or device participated in the new experiments.
+
+### Code / Doc Changes
+
+Added the [Round 48 lab](./evaluation/owner_intent/), [verifier](./evaluation/owner_intent/review.py), [fault comparisons](./evaluation/owner_intent/matrix.py), [offline browser](./evaluation/owner_intent/screens.cjs), [rendered checks](./evaluation/owner_intent/rendered.py) and [driver](./evaluation/owner_intent/run.sh). Updated the phone follow-up, plan and agent handoff. No product code, public API, CI or previous test changed.
+
+### Bugs Found & Fixed
+
+- The initial lab import resolved a similarly named older test helper. Selected the Round 44 helper explicitly before running. Counted no results for the startup failure.
+- A reported action alone missed a changed consequence. Asking for that consequence separately caught all 12 honest reports of a changed consequence. A screen could still return a different answer from its label in 12 cases. Both screens also returned the opposite action in four cases. **Human confirmation remains failed.** No approval is issued. The driver exits 1 after running both groups.
+- The coordinator cannot establish who owns a key, control both physical displays, or make the last file read and trust check atomic. Attestation data is synthetic. No Android certificate or new device result was obtained.
+
+### Verification Evidence
+
+[Reproduction commands and limits](./evaluation/owner_intent/README.md#reproduce) · [versions and release hash](./evaluation/owner_intent/evidence/versions.txt) · [checksums](./evaluation/owner_intent/SHA256SUMS). Per worker setting, with identical results at one and four service workers. Counts overlap.
+
+| Check | Observed result |
+|---|---|
+| [Final controls](./evaluation/owner_intent/evidence/matrix-1.json) and [repeat](./evaluation/owner_intent/evidence/matrix-4.json) | 108 paired cases. Each removed one check and reproduced the adverse outcome, then restored it. Concurrent consumption fell from eight to one. Real file or task revision changes prevented a match. |
+| [Display model](./evaluation/owner_intent/evidence/matrix-1.txt) | Six misleading matches in 20 modeled cases. Exit 1. |
+| [Chromium](./evaluation/owner_intent/evidence/rendered-1.json) and [repeat](./evaluation/owner_intent/evidence/rendered-4.json) | 40 cases. Four clean provisional matches, 20 refusals with disabled comparisons, 16 misleading matches. [Human confirmation failed](./evaluation/owner_intent/evidence/result.txt). No authority. |
+| [Linux workspace](./evaluation/owner_intent/evidence/workspace.txt) | Clippy with warnings denied. 297 passed, zero failed, ignored or filtered. Python lint and format, Node and shell syntax, 25 evaluation manifests and the Round 47 local artifact hashes checked. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Independent choices and visible consequences](./PRODUCT_PLAN.md#independent-choices-and-visible-consequences) records the limits and next experiment. Stage 1 remains open. The nine ordinary lost-save cases were not rerun. No remote CI, macOS, Windows, new physical test, promotion or release.
+
+---
+
+## Round 49 (2026-12-30) — Reviewer-originated preview and parallel work review
+
+### Trigger / Goal
+
+Can a reviewer outside the worker account originate a specific preview, preserve that request, refuse substitutions and survive cancellation without granting authority? Review six other experiments appearing in this checkout and independently verify the most promising changes.
+
+### Options & Decisions
+
+Use a disposable offline guest with distinct accounts for the original task, reviewer and worker. The privileged laboratory launcher manages the channels and can automate every participant. Test a single fictional line replacement and its alternative. Keep displayed text independent of worker output. The last task observation cannot guarantee future freshness. No physical display, human verification, durable enrollment or automatic action.
+
+### Code / Doc Changes
+
+Added [the preview experiment](./evaluation/reviewer_preview/), independent [parallel work assessment](./evaluation/reviewer_preview/REVIEW.md), patch checks and a new storage regression example. Updated the plan, this record and the checkpoint. No shipped sources, existing tests, prior evidence, workflows, permissions or timeouts changed.
+
+### Bugs Found & Fixed
+
+- Fixed guest runtime lookup, an empty-input read control and missing Git checkpoint support [during setup](./evaluation/reviewer_preview/README.md#failure-history). No credit for incomplete groups.
+- The scripted reviewer reached the same provisional outcome required of a legitimate reviewer. **Human confirmation failed.** No substantive approval follows. Private text pipes establish process separation only. Loss is simulated. Restart, a compromised launcher and a physical interaction remain untested.
+- The parallel [operation journal](./evaluation/capture_gaps/operations.rs#L188-L192) drops an unresolved entry at its history limit. The [reproducer](./evaluation/reviewer_preview/evidence/rollover.txt) stayed red. This is a separate candidate-level reporting issue. The ordinary editor's nine lost saves remain unresolved and were not rerun. The replay opt-out and patch conflicts also block adoption.
+
+### Verification Evidence
+
+[Commands and limits](./evaluation/reviewer_preview/README.md#reproduce) · [comparison commands](./evaluation/reviewer_preview/REVIEW.md#reproduce) · [sources](./evaluation/reviewer_preview/evidence/inputs.sha256) · [manifest](./evaluation/reviewer_preview/SHA256SUMS). Local Linux only. Counts overlap.
+
+| Check | Observed result |
+|---|---|
+| [One worker](./evaluation/reviewer_preview/evidence/final1.json) and [four](./evaluation/reviewer_preview/evidence/final4.json) | Each completed 93 write and undo pairs and left the original unchanged. Nine file access and 46 protocol comparisons reproduced the adverse result with protections removed and the expected result restored. One of eight concurrent completions survived versus eight with reservation disabled. Two provisional requests and a decline. |
+| [Separate human score](./evaluation/reviewer_preview/evidence/human.txt) | Exit 1. A script supplied the entire interaction. |
+| [Undo comparison](./evaluation/reviewer_preview/evidence/undo-1.txt) and [repeat](./evaluation/reviewer_preview/evidence/undo-4.txt) | Independently built per-file attribution patch 13/13, disabled validation 2/13 and release 0/13. Four prior regression groups and legacy interoperation passed. |
+| [Additional release tests](./evaluation/reviewer_preview/evidence/folders.json) | 10 plain-folder, 25 dirty Git and 10 rotation/snapshot cases passed at both settings. Some verify correct refusal. These do not establish non-Git verification support. |
+| [Capture candidate](./evaluation/reviewer_preview/evidence/rollover.txt) | Unfinished record recovered after 499 later entries and lost after 500. Exit 101. |
+| [Linux workspace](./evaluation/reviewer_preview/evidence/workspace.txt) | Clippy passed. Initially 288 passed, nine repository-boundary refusals. [Matched diagnostic](./evaluation/reviewer_preview/evidence/boundary.txt) reproduced refusal only with a Git marker above storage. Private temporary directory rerun 297 passed, zero failed, ignored or filtered. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Reviewer-originated preview](./PRODUCT_PLAN.md#reviewer-originated-preview) retains Stage 1, the need for human evidence and the next lifetime tests. Per-file undo is the first candidate recommended for separate integration testing. No combined build of the parallel labs, remote CI, macOS, Windows, phone retest, push, release or merge.
+
+---
+
+## Round 50 (2026-12-30) — Preview lifetime and interrupted work
+
+### Trigger / Goal
+
+Replace modeled loss in the reviewer-originated preview with real transport closure, process death, restart and changes after the last read. Test whether a delayed reply can resume an old request or be misreported as current.
+
+### Options & Decisions
+
+Use an offline Linux guest with separate accounts for the original, reviewer, worker and broker. Retain the Round 49 protocol and real release. The privileged test launcher can supply every choice, interrupt a process at an exact boundary and preserve live connections while replacing a controller. Treat each receipt as single-use. A preview describes a historical observation. It supplies no permission, human evidence or training data.
+
+### Code / Doc Changes
+
+Added [Round 50](./evaluation/preview_lifetime/) with separate [actors](./evaluation/preview_lifetime/actors.py), [channel checks](./evaluation/preview_lifetime/channel.py), [guest schedules](./evaluation/preview_lifetime/guest.py) and [scoring](./evaluation/preview_lifetime/score.py). Updated the plan and handoff. No application code, test, timeout, sandbox permission, workflow or prior experiment changed.
+
+### Bugs Found & Fixed
+
+- Complete packets survived sender loss. The disposable receiver rejected observable hangup and stale request identifiers even when the previous stage was restored. A lost acknowledgement could not consume a second observation. Controller crashes before and after consumption required a fresh request.
+- A final source check cannot ensure freshness through publication. Six late-change schedules [refuted the current-state claim](./evaluation/preview_lifetime/evidence/current.txt). Historical output remains safe only as a description of what was observed.
+- [Killing the actual binary after mutation](./evaluation/preview_lifetime/evidence/no-effect.txt) left changed bytes in the disposable copy with no write evidence or undo entry. Closing input allowed a write to finish even when closure preceded mutation. The lab refused all four interrupted proposals. Product recovery remains open.
+- [Human confirmation failed](./evaluation/preview_lifetime/evidence/human.txt). Software supplied both the request and the selection. No trusted display, durable owner enrollment, full-system rollback, power-loss or hostile supervisor claim follows.
+
+### Verification Evidence
+
+[Reproduction commands](./evaluation/preview_lifetime/README.md#reproduce) · [versions](./evaluation/preview_lifetime/evidence/versions.txt) · [checksums](./evaluation/preview_lifetime/SHA256SUMS). Local Linux only. One and four service workers, each run twice from fresh boot. Per-run counts overlap.
+
+| Check | Observed result |
+|---|---|
+| [One worker](./evaluation/preview_lifetime/evidence/final1.json), [four workers](./evaluation/preview_lifetime/evidence/final4.json) and [repeat comparison](./evaluation/preview_lifetime/evidence/repeat.txt) | 27 interruption schedules. All 18 queued responses were rejected on the dead channel and after retransmission through the replacement. Nine interrupted actors returned no packet. |
+| [Lifetime score](./evaluation/preview_lifetime/evidence/lifetime.txt) | 12 delivery controls, one lost acknowledgement and two controller replacements. All met expectations. Fresh scripted previews and explicit decline remained possible. |
+| Real MCP and saves | Four interrupted writes blocked. One pre-sample change blocked. Six later changes limited to historical observations. Separate human, current-state and no-effect comparisons each exited 1. |
+| [Linux workspace](./evaluation/preview_lifetime/evidence/workspace.txt) | Clippy with warnings denied. 297 passed, zero failed, ignored or filtered. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Preview lifetime and interrupted work](./PRODUCT_PLAN.md#preview-lifetime-and-interrupted-work) keeps Stage 1 open. Next test durable recovery with history rotation and later saves. The nine ordinary lost-save cases were not rerun. No new remote CI, macOS, Windows, phone, deployment, push or merge.
+
+---
+
+## Round 51 (2026-12-30) — Recovery of unfinished operations
+
+### Trigger / Goal
+
+Reproduce the release crash gap and the history loss at 500 later records. Require evidence before mutation, no replay or invented completion, preservation of later independent saves and refusal when history cannot be retained. Any unrecorded mutation after a rollback fails the stronger recovery claim.
+
+### Options & Decisions
+
+Tested the [prior capture prototype](./evaluation/capture_gaps/) and two isolated changes on local Linux. The revision retains pending, interrupted, partial and failed records. At capacity it reclaims only completed history without known capture problems. It refuses mutation when it cannot reserve a slot and reports uncertain effects when settlement fails. Restart detects abandoned work without assuming delivery. No automatic retry or restore.
+
+### Code / Doc Changes
+
+Added [the disposable lab and reproduction instructions](./evaluation/unfinished_recovery/README.md), [first patch](./evaluation/unfinished_recovery/evidence/first.patch), [revision](./evaluation/unfinished_recovery/recovery.patch), comparisons and [checksums](./evaluation/unfinished_recovery/SHA256SUMS). Refreshed this handoff, AGENTS.md and the product plan. No shipping code, previous experiment, test, timeout, permission or workflow changed.
+
+### Bugs Found & Fixed
+
+- The prior prototype evicted pending work, ignored reservation and finalization errors, accepted duplicate or late transitions and could undo over a later independent replacement matching older bytes. The revised experiment blocked these outcomes in the tested schedules.
+- The first patch incorrectly lumped recorded partial work together with abandoned operations. [Two Rust tests](./evaluation/unfinished_recovery/evidence/first-workspace.txt) failed alongside 300 passes. The missing undo journal explanation failed in both [one](./evaluation/unfinished_recovery/evidence/first-cap1.json) and [four](./evaluation/unfinished_recovery/evidence/first-cap4.json) worker capture runs, 29/30 each. The revision preserves local in-memory recovery and pending-file-only batch retry, and explains the journal gap on restart.
+- **Unfixed.** Restoring both the journal and the matching lock-file checksum erased evidence of the interrupted operation and admitted another mutation in [both runs](./evaluation/unfinished_recovery/evidence/score.txt). The later independent save survived. The digest shares the journal's failure domain. Repeated failures can fill all slots and the conservative undo refusal can strand unrelated work. No resolution path, migration, power-loss guarantee or full rollback protection.
+
+### Verification Evidence
+
+[Versions](./evaluation/unfinished_recovery/evidence/versions.txt) · [inputs](./evaluation/unfinished_recovery/evidence/inputs.sha256) · [executables](./evaluation/unfinished_recovery/evidence/binaries.txt). Ordinary stdio in disposable Linux projects. One and four Tokio workers. Counts overlap.
+
+| Check | Observed result |
+|---|---|
+| [Release](./evaluation/unfinished_recovery/evidence/release-kills1.jsonl) at [both worker counts](./evaluation/unfinished_recovery/evidence/release-kills4.jsonl) | Killing after writing left changed bytes without ledger or undo writes. Killing earlier left the file unchanged. |
+| [Storage controls](./evaluation/unfinished_recovery/evidence/storage.txt) | Original rollover lost the live pending row at 500. Duplicate and stale transition checks also failed. Both original examples exited 101. Revised examples exited 0. |
+| [One worker](./evaluation/unfinished_recovery/evidence/new1.json) and [four workers](./evaluation/unfinished_recovery/evidence/new4.json) | Six killed writers per run, two boundaries and three save conditions. One peer made 501 successful edits. Six incomplete calls survived restarts at 499, 500 and 501. All 18 observations per run preserved each target. Release calls stayed unknown. |
+| [Faults](./evaluation/unfinished_recovery/evidence/new-fault1.jsonl) and [late kills](./evaluation/unfinished_recovery/evidence/new-late4.json) | Prior control failed 14/14 fault checks at one worker. Revision passed 14/14 plus 3/3 late kills at each worker count. An allowed ledger row and undo entry existed before the final kill. A matching independent replacement survived stale undo in the revision. |
+| [Existing capture](./evaluation/unfinished_recovery/evidence/cap1.json) [comparisons](./evaluation/unfinished_recovery/evidence/cap4.json) and [workspace](./evaluation/unfinished_recovery/evidence/workspace.txt) | Revised capture 30/30 at each count. Clippy with warnings denied. Full revised Rust suite 302 passed, zero failed, ignored or filtered. Separate recovery score exited 1. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Recovery of unfinished operations](./PRODUCT_PLAN.md#recovery-of-unfinished-operations) retains Stage 1. Test an independent source of freshness and explicit resolution before adoption. Nine ordinary lost saves and the human confirmation blocker remain separate. No new remote CI, macOS, Windows, Android, deployment, push or merge.
+
+---
+
+## Round 52 (2026-12-30) — Four-agent integration review
+
+### Trigger / Goal
+
+Check all four submissions independently. Require an executable combined build, intact evidence, successful ordinary saves and no false claims of completion or human choice. Confirm the requested command timeout separately.
+
+### Options & Decisions
+
+Used a disposable copy of the on-disk sources. The writer patch alone applied to Round 51. After adding attribution it conflicted at server.rs line 673. The [assembler](./evaluation/parallel_review/assemble.py) preserved the adjacent fields from both patches. No application, workflow or agent submission edited. User service already had the requested 600-second command limit in the unit and live environment. No restart or configuration change was needed. Local tests did not use the remote server.
+
+### Code / Doc Changes
+
+Added [review scripts and evidence](./evaluation/parallel_review/), refreshed the handoff, checkpoint and plan. The local integration remains a lab comparison. No patches applied to the product.
+
+### Bugs Found & Fixed
+
+- Writers replaced the original inode. [A second editor](./evaluation/parallel_review/held.py) held a writable handle before the MCP edit. Its later save and fsync succeeded but the live path lacked those bytes. Default mode had zero links to the saved inode before close. Observed mode retained one link. The release preserved this schedule at both worker counts. The writer-only and combined builds failed both. This blocks adoption.
+- Confirmation controls still admit a scripted provisional result. The supplied scorer repeats the injection claim even with those capabilities set false in synthetic input. The original actor observations still support the human failure. Attribution confused an active concurrent undo with an abandoned one. Agent 4's current audit was reproducible but differed from its submitted checksum. Preserve that failure.
+- The acceptance test for excluded outputs stopped at its expectation that a normal write to dist/bundle.js succeed. A different test found unavailable checkpoint diagnostics and incomplete history reporting after rollover. Keep these failure cases intact. A refused edit does not validate subsequent undo behavior.
+
+### Verification Evidence
+
+[Reproduction](./evaluation/parallel_review/README.md#reproduction) · [builds and case outcomes](./evaluation/parallel_review/evidence/combined.json) · [submission checks](./evaluation/parallel_review/evidence/records.json) · [checksums](./evaluation/parallel_review/SHA256SUMS). Local Linux only. Counts below are per worker setting at 1 and 4 unless stated otherwise.
+
+| Check | Result |
+|---|---|
+| Agent source and submission inventories | 318 input entries matched across overlapping lists. 186/187 submission entries matched. Frozen acceptance requirements verified. |
+| Combined Rust | Clippy with warnings denied. One complete workspace run, 309 passed, zero failed, ignored or filtered. |
+| Combined behavior | Terminal goal input 16/16 and 24/24. Attribution 23/23. Offline recovery 18/18. Late kills 3/3. Joint rollback failed both runs. |
+| Ordinary matrix | 22/29. Six displaced saves and one concurrent-undo reporting error. Separate held-editor test failed. |
+| Executable acceptance | 19/21. Two failures, zero ignored, filtered or unverified cases. The separate 25-requirement table still needs an integrated assessment. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Parallel review](./PRODUCT_PLAN.md#parallel-integration-review) requires testing the default path before adoption. Stage 1 remains open. No independent human, full rollback, other OS or CI claim. No deployment or merge.
+
+---
+
+## Round 53 (2026-12-30) — External recovery evidence
+
+### Trigger / Goal
+
+Continue the coordinator recovery assignment while the parallel agents are away. Restoring a matching journal and local checksum had hidden a crashed writer. A fresh mutation after missing or conflicting history, replay, false completion or lost independent bytes disproves the narrow recovery claim.
+
+### Options & Decisions
+
+Built on the Round 51 candidate alone. A private external digest commits the root identity and local journal checksum. Acquire the external lock first and check at every operation. On disagreement keep reads available, refuse mutation and preserve evidence. No automatic replay, release of retained records or inferred owner decision.
+
+### Code / Doc Changes
+
+Added [the disposable experiment](./evaluation/external_recovery/README.md), [external digest](./evaluation/external_recovery/anchor.rs), [build overlay](./evaluation/external_recovery/stage.py), publication probe, tests and [checksums](./evaluation/external_recovery/SHA256SUMS). Refreshed handoff and plan. No changes to product Rust, workflow, sandbox, earlier tests or other agents’ folders.
+
+### Bugs Found & Fixed
+
+- Both original rollback runs admitted a write. Restoring only the workspace pair in the revision refused the next mutation at both worker counts. No lost operation was reconstructed. Returning the exact withheld files restored an incomplete operation in a fresh session. The older attachment remained blocked.
+- Initial restoration controls assumed a record on the older binary. Four setup errors remain recorded separately. Corrected comparisons reached actual mutations, which the older binary admitted.
+- **Unfixed.** A same-account host process could read, modify and create external state. Restoring journal, lock checksum and external digest together admitted a new write despite missing pending history. The independent save survived. No guarantee against rollback of all evidence, power loss or a compromised host. No product migration or safe release of pinned history.
+
+### Verification Evidence
+
+[Commands](./evaluation/external_recovery/README.md#reproduction) · [builds](./evaluation/external_recovery/evidence/builds.json) · [versions](./evaluation/external_recovery/evidence/versions.txt) · [aggregate score](./evaluation/external_recovery/evidence/score.txt). Local Linux at one and four Tokio workers. Each count below applies per setting unless stated otherwise.
+
+| Check | Observed result |
+|---|---|
+| Storage disagreement | [Prior](./evaluation/external_recovery/evidence/prior1.jsonl) 0/14. Revision [one](./evaluation/external_recovery/evidence/candidate1.jsonl) and [four](./evaluation/external_recovery/evidence/candidate4.jsonl) 14/14. |
+| Publication and explicit fixture restoration | [Eight kills](./evaluation/external_recovery/evidence/phase4.jsonl) with verified kernel lock contention and two subsequent sessions. Both [return orders](./evaluation/external_recovery/evidence/returned-lab1.jsonl) preserved the independent save. |
+| Prior compatibility | Existing capture 30/30, earlier faults 14/14, three late kills and 18 rotation observations over six interrupted operations after 499, 500 and 501 edits. Storage examples passed. |
+| Access and rollback | [MCP and Verify](./evaluation/external_recovery/evidence/isolation1.jsonl) were blocked from external state. Ordinary same-account access succeeded. [All-record rollback](./evaluation/external_recovery/evidence/all4.jsonl) failed. Aggregate exit 1. |
+| [Rust workspace](./evaluation/external_recovery/evidence/workspace.txt) | One complete candidate run. Clippy with warnings denied. 302 passed, zero failed, ignored or filtered. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[External recovery evidence](./PRODUCT_PLAN.md#external-recovery-evidence) keeps Stage 1 open. Test separation between the publisher account and a surviving witness next. The Round 52 regression, nine original lost saves and human confirmation remain independent blockers. No other OS, hosted CI, device, installation, push or merge.
+
+---
+
+## Round 54 (2026-12-30) — Separate recovery identities
+
+### Trigger / Goal
+
+Test whether another local worker can change recovery evidence when a separate operating system account holds it. A worker publication, re-enrollment, stale acceptance with surviving evidence, early dispatch, false success or lost independent save disproves the respective claim.
+
+### Options & Decisions
+
+Use an offline, diskless Linux guest. PID 1 enrolls a single root independently and supervises UID 1 for evidence, UID 2 for Rust MCP and UID 3 for an ordinary local worker. Only the server account may submit a successor. Require the previous generation and digest, current root binding, local journal agreement and a matching reply. Keep current work unavailable when evidence disagrees. Never reconstruct a missing choice, replay an interrupted edit or infer delivery.
+
+### Code / Doc Changes
+
+[Experiment and reproduction](./evaluation/recovery_witness/README.md), [Rust journal client](./evaluation/recovery_witness/anchor.rs), [service](./evaluation/recovery_witness/witness.py), [guest tests](./evaluation/recovery_witness/guest.py), [build identities](./evaluation/recovery_witness/evidence/builds.txt) and [checksums](./evaluation/recovery_witness/SHA256SUMS). Overlay only a staged Round 53 copy. No shipping changes, host identity changes, CI, phone, promotion, push or merge. Existing tests and parallel work preserved.
+
+### Bugs Found & Fixed
+
+- The server could rename its project under the guest's initial writable parent. Retained this control and put the project under a supervisor-owned 0755 parent. Neither unprivileged client could then perform any of eight direct filesystem actions.
+- [Trial ledger](./evaluation/recovery_witness/evidence/runs.json) retains two partial matrices and six interrupted attempts before final testing. Separated rename targets and listener credentials from file ownership. An unscheduled two-write race hit a refusal of unknown cause. The two controlled schedules require both successful queued edits and a separate explicit busy refusal when the editor lock is held. The initial checkpoint barrier never observed a waiter. The corrected fixture uses a server-owned lock and an existing file.
+- **Unfixed.** A different UID 2 process published without an associated local journal. Restoring the matching old journal, checksum and witness head hid the pending operation and admitted a new edit. On the host, the single guest endpoint and root are unavailable. Many tests encountered the history refusal before their intended checks. Host compatibility remains unproved. No fallback added.
+
+### Verification Evidence
+
+| Group | Result |
+|---|---|
+| [One worker](./evaluation/recovery_witness/evidence/final1.json) and [four workers](./evaluation/recovery_witness/evidence/final4.json) | Two fresh guests per setting in opposite order. Byte-identical reports per setting. Each produced 20 guarded outcomes, seven adverse controls and two failed broader claims. No ignored cases. |
+| [Crash and return](./evaluation/recovery_witness/README.md#evidence-to-require) | Killed service before replacement and after sync for both reservation and completion. Reservation loss prevented dispatch. Completion loss reported uncertainty with bytes present. Killing MCP left a pending reservation. Returning exact evidence allowed a new attachment to flag it incomplete and refuse undo. Independent worker save survived. |
+| [Lifecycle](./evaluation/recovery_witness/evidence/isolation.txt) | Real MCP write, undo, restarts, contention, unavailable evidence and changed identity exercised. The one-record store retained 104 bytes after 501 protocol updates. Scripted roles only. No power loss or full machine restore. |
+| [Controls](./evaluation/recovery_witness/evidence/controls.txt) and [readiness](./evaluation/recovery_witness/evidence/readiness.txt) | Both exit 1. The scoped isolation check exits 0. No stage advancement. |
+| [Full Rust suite](./evaluation/recovery_witness/evidence/workspace.txt) | Guarded overlay on host without provisioned witness. Clippy passed with warnings denied. 270 passed, 32 failed, zero ignored or filtered. Exit 101. No complete Rust suite inside guest. |
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Separate recovery identities](./PRODUCT_PLAN.md#separate-recovery-identities) records the next process and workspace binding experiment. Keep a surviving freshness reference independent of the restore set. Ordinary saves and owner decisions remain separate blockers.
+
+---
+
+## Round 55 (2027-01-01) — Independent follow-up review
+
+### Trigger / Goal
+
+Check the four reported completions after Round 54. Require live saves, accurate operation status and verdicts tied to actual observations. A lost independent save, a live writer called interrupted or an unsupported pass blocks adoption.
+
+### Options & Decisions
+
+Retain the four original submissions and follow-ups unchanged. Use the Round 52 assembler in private Linux copies with both incremental Rust patches. Run the new confirmation and acceptance tools separately against that combination. Keep Round 54's guest-only service out of this host comparison. No installation, shipping changes, phone, remote CI or promotion.
+
+### Code / Doc Changes
+
+Added [review and commands](./evaluation/followup_review/README.md), [combined results](./evaluation/followup_review/evidence/combined.json), independent checks and [manifest](./evaluation/followup_review/SHA256SUMS). Updated the handoff, checkpoint and plan.
+
+### Bugs Found & Fixed
+
+- The writer's instrumented build did not expose the default undo pause under the name expected by the attribution tests. Keep three timeouts per worker count unverified. A separate probe adds the named pause before default publication. All 15 unmodified tests then passed at both counts.
+- [Original lock replacement](./evaluation/followup_review/evidence/liveness.json) marked an active operation incomplete while its process held the original lock. The writer returned an error despite changing the bytes. Both controls with the original lock intact completed normally.
+- [Preview tools](./evaluation/followup_review/evidence/contract.json) showed why preservation alone is insufficient. Two of 16 cases used unavailable line replacement. Clean full-file proposals worked and pending proposals prevented a second write. Direct delete and remove still lost saves.
+- [Scoring comparisons](./evaluation/followup_review/evidence/scoring.json) found five synthetic acceptance cases with false credit and three confirmation cases with stale or shortened evidence labeled complete per worker count. No human decision was credited. These are counterexamples to reporting guarantees, not evidence of fabricated project results.
+
+### Verification Evidence
+
+All 243 new manifest entries matched. The original acceptance audit mismatch remains visible. [Full workspace](./evaluation/followup_review/evidence/workspace.txt) passed Clippy and 310 Rust tests with zero failed, ignored or filtered. At one and four workers independently, the combined build yielded the following results.
+
+| Area | Result at each setting |
+|---|---|
+| Writers | 4/12 live held saves, six displaced, two lost. Ordinary 23/29 and expanded 23/28. All 16 preview originals preserved. |
+| Confirmation | Goal 16/16 and 24/24, observer 20/20. Human claim failed. Separate scorer run 74/74 and 31/31 controls. |
+| Attribution | 3/3 overlapping, 8/8 ordinary, 15/15 with corrected pause and 23/23 per-file including rotation. Local pair rollback admitted mutation. |
+| Acceptance | 19/21 original and 1/6 diagnostics. Ordinary excluded write refused, nested repository metadata absent, tracked output absent from baseline, missing snapshot diagnostic and incomplete undo history unresolved. Nine scorer controls and four perturbations passed. |
+
+The separate 45-provider suite was not repeated. Its submitted one-worker combined rollover timeout remains unverified. No other OS, hosted CI, real owner or guest integration was tested here.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Follow-up integration review](./PRODUCT_PLAN.md#follow-up-integration-review) records the evidence boundaries and next checks. Stage 1 stays open.
+
+---
+
+## Round 56 (2027-01-01) — Supervised recovery
+
+### Trigger / Goal
+
+Round 54 admitted another publisher under the server account. Round 55 demonstrated false interruption after lock replacement. Require working concurrent projects and refusal of unauthorized or stale publication, including a child using an inherited connection. Retain the complete restore counterexample.
+
+### Options & Decisions
+
+Run a guest-only supervisor with a private registration channel and Linux pidfds. Bind each server to one enrollment before exec. Check kernel credentials on each fragment and the observed session lock identity before returning a head and before publication. Keep the original Round 54 Rust builds unmodified. No shipping changes or real user data.
+
+### Code / Doc Changes
+
+Added [guest, supervisor, scoring and commands](./evaluation/publisher_identity/README.md), [run inventory](./evaluation/publisher_identity/evidence/runs.json), [host groups](./evaluation/publisher_identity/evidence/workspace.txt) and [manifest](./evaluation/publisher_identity/SHA256SUMS). Updated the handoff, checkpoint and plan. The sharing branch includes the existing on-disk Rust work and prior evaluation material. Earlier local changes remain distinct from the Round 56 experiment.
+
+### Bugs Found & Fixed
+
+The first pause matched both projects. A Python bootstrap lacked codecs under the server account. A shell gate reached the real server. The monitor initially added a renamed path to its required identities, preventing completion when the original returned. It now retains the first held lock. Temporary storage exhaustion interrupted image assembly and left a Rust attempt without usable output. Preserved the five incomplete pilots and repeated both groups with disk-backed images.
+
+### Verification
+
+Four independent boots on Linux x86-64, twice at one and twice at four Tokio workers. Each pair matched byte for byte. Each boot had 21 narrow successes, seven intentionally adverse controls and one unresolved failure. With each new protection removed in turn, the sibling, wrong-root requester, child sender or dead publisher advanced a head, or a peer mislabeled live undo as interrupted. Restored checks refused those outcomes. Real writes, undo, restart, independent saves and reservation and settlement loss ran. Full restoration still admitted an edit. Scoped score exit 0. Controls and readiness exit 1.
+
+The complete host suite without enrollment exited 101 with 270 passed, 32 failed, 0 ignored and 0 filtered across 25 groups. Failed names matched Round 54. No provisioned full suite, post-check race guarantee, persistent anti-rollback, other OS, hosted CI, real human confirmation or product readiness claim. Keep the nine ordinary losses and Round 52 regression visible.
+
+### Updates Made to `PRODUCT_PLAN.md`
+
+[Supervised recovery publications](./PRODUCT_PLAN.md#supervised-recovery-publications) records the new comparisons and the next falsifiable checks. Stage 1 remains open.
 
 ---
 

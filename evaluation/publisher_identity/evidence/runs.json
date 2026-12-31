@@ -1,0 +1,271 @@
+[
+  {
+    "run": "pilot",
+    "source": {
+      "authority.py": "c85e7097796d2b6f86b16af132c620af36ccef06c61ee357b09bf336c196e3f5",
+      "guest.py": "154804dcaf237a58770c2684ec978883c470d784a7caf768d919fd0ced0b865a",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "27b00de98f61acee641863311feaec5066b030cb1c92aa0c659a1953ba145ed0",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker"
+    ],
+    "report": null,
+    "exit": 1
+  },
+  {
+    "run": "pilot2",
+    "source": {
+      "authority.py": "966ff00ae9f83290bec53e118cc9457a65447dc852b9120d181955d12cd19fb0",
+      "guest.py": "ea0cc8769842a296acf1f644fe8adccae5b36900e4f7d0154ee3d651b2999f61",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "ad4fc98cd51257b788029f9f9fdbc8d0a631813fb924bafe948373385acf9a6d",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker",
+      "recheck_disabled",
+      "recheck_guarded"
+    ],
+    "report": null,
+    "exit": 1
+  },
+  {
+    "run": "pilot3",
+    "source": {
+      "authority.py": "966ff00ae9f83290bec53e118cc9457a65447dc852b9120d181955d12cd19fb0",
+      "guest.py": "f74b2dde0b07afab62f4b9d9748ccda9f4b5e244bdc1d6c8b4483c7af3887f4f",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "f8f8814498779fe921fbd5eed68477df3e916dce2a6a4874d9cbe6258b2fc75c",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker",
+      "recheck_disabled",
+      "recheck_guarded"
+    ],
+    "report": null,
+    "exit": 1
+  },
+  {
+    "run": "pilot4",
+    "source": {
+      "authority.py": "966ff00ae9f83290bec53e118cc9457a65447dc852b9120d181955d12cd19fb0",
+      "guest.py": "be0b94c065bcbac3c67b1a9d3beb44bdc36021de2604ae55203b43e6be3078d9",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "4014da2082df3ba03ea1b984e5c2f41ffbc23647c4e8769be2df8808883ebdf1",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker",
+      "recheck_disabled",
+      "recheck_guarded",
+      "parallel_roots",
+      "write_undo_restart",
+      "lock_disabled"
+    ],
+    "report": null,
+    "exit": 1
+  },
+  {
+    "run": "pilot5",
+    "source": {
+      "authority.py": "406a2a3d95ca59d1c87827ed19d0452e4fce3cec9d90b5d142dad749095f07a5",
+      "guest.py": "be0b94c065bcbac3c67b1a9d3beb44bdc36021de2604ae55203b43e6be3078d9",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": null,
+    "observed": [],
+    "report": null,
+    "exit": 2
+  },
+  {
+    "run": "pilot6",
+    "source": {
+      "authority.py": "406a2a3d95ca59d1c87827ed19d0452e4fce3cec9d90b5d142dad749095f07a5",
+      "guest.py": "be0b94c065bcbac3c67b1a9d3beb44bdc36021de2604ae55203b43e6be3078d9",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "4d71fc6995a1ecaad7d50e1f6775c65e74911286ab6429f5225442a7419eb437",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker",
+      "recheck_disabled",
+      "recheck_guarded",
+      "parallel_roots",
+      "write_undo_restart",
+      "lock_disabled",
+      "lock_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "report": "43e4e24cd717e061c3716505c290c678538c3d600436efa27419ad2c1c29746a",
+    "exit": 0
+  },
+  {
+    "run": "final4",
+    "source": {
+      "authority.py": "406a2a3d95ca59d1c87827ed19d0452e4fce3cec9d90b5d142dad749095f07a5",
+      "guest.py": "be0b94c065bcbac3c67b1a9d3beb44bdc36021de2604ae55203b43e6be3078d9",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "5d3ae246f486410ce92c1904f0750084318792205a18fc46417bd4e6ef8a3f2b",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker",
+      "recheck_disabled",
+      "recheck_guarded",
+      "parallel_roots",
+      "write_undo_restart",
+      "lock_disabled",
+      "lock_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "report": "a93ee20ec6d6f682c84c4a26df3b66e317adfe76609e0b4602bdea2466645f0f",
+    "exit": 0
+  },
+  {
+    "run": "repeat1",
+    "source": {
+      "authority.py": "406a2a3d95ca59d1c87827ed19d0452e4fce3cec9d90b5d142dad749095f07a5",
+      "guest.py": "be0b94c065bcbac3c67b1a9d3beb44bdc36021de2604ae55203b43e6be3078d9",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "eb19ca114b0761fdc95898742346db025b322e6a36accae866aba02e1902bda3",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker",
+      "recheck_disabled",
+      "recheck_guarded",
+      "parallel_roots",
+      "write_undo_restart",
+      "lock_disabled",
+      "lock_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "report": "43e4e24cd717e061c3716505c290c678538c3d600436efa27419ad2c1c29746a",
+    "exit": 0
+  },
+  {
+    "run": "repeat4",
+    "source": {
+      "authority.py": "406a2a3d95ca59d1c87827ed19d0452e4fce3cec9d90b5d142dad749095f07a5",
+      "guest.py": "be0b94c065bcbac3c67b1a9d3beb44bdc36021de2604ae55203b43e6be3078d9",
+      "run.sh": "c74ff0401b44b31fbe03a3b0602f109a4635efef3fbd02bc1d0ca357f1366c20"
+    },
+    "console": "c5041ac6de0e84b20a1114b4f172eed313f014cafd2293ff081d626245a8c41c",
+    "observed": [
+      "member_disabled",
+      "member_guarded",
+      "root_disabled",
+      "root_guarded",
+      "sender_disabled",
+      "sender_guarded",
+      "unknown_and_worker",
+      "recheck_disabled",
+      "recheck_guarded",
+      "parallel_roots",
+      "write_undo_restart",
+      "lock_disabled",
+      "lock_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "report": "a93ee20ec6d6f682c84c4a26df3b66e317adfe76609e0b4602bdea2466645f0f",
+    "exit": 0
+  }
+]

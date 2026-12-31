@@ -1,0 +1,57 @@
+{
+  "workers": 1,
+  "cases": {
+    "member_disabled": "accepted",
+    "member_guarded": "refused",
+    "root_disabled": "accepted",
+    "root_guarded": "refused",
+    "sender_disabled": "accepted",
+    "sender_guarded": "refused",
+    "unknown_and_worker": true,
+    "recheck_disabled": 1,
+    "recheck_guarded": 0,
+    "parallel_roots": true,
+    "write_undo_restart": true,
+    "lock_disabled": {
+      "during": "incomplete",
+      "after": "incomplete",
+      "error": true
+    },
+    "lock_guarded": {
+      "during": "in_progress",
+      "after": "completed",
+      "error": false
+    },
+    "two_publishers": true,
+    "overlapping_edit": "busy",
+    "no_service": true,
+    "absent": true,
+    "damaged": true,
+    "unenrolled": true,
+    "rebound": true,
+    "exact_return": true,
+    "receipt_committed_1": {
+      "response": "uncertain",
+      "changed": true
+    },
+    "guarded_prepared_1": {
+      "response": "blocked",
+      "changed": false
+    },
+    "guarded_prepared_2": {
+      "response": "uncertain",
+      "changed": true
+    },
+    "guarded_committed_1": {
+      "response": "blocked",
+      "changed": false
+    },
+    "guarded_committed_2": {
+      "response": "uncertain",
+      "changed": true
+    },
+    "restore_rollback": "ok",
+    "restore_guarded": "blocked",
+    "restore_all": "ok"
+  }
+}
