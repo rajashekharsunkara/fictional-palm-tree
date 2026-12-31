@@ -117,6 +117,10 @@ pub enum TunnelArg {
 
 #[derive(Debug, Clone, Args)]
 pub struct ServeArgs {
+    /// Explicitly associate this local stdio session with a task created by task start.
+    #[arg(long)]
+    pub observe_task: Option<String>,
+
     /// MCP transport protocol (stdio or http).
     #[arg(long, value_enum, default_value_t = TransportArg::Stdio)]
     pub transport: TransportArg,
@@ -218,6 +222,16 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Commands {
+    /// Observe ordinary local tool activity without granting permissions.
+    Task {
+        #[command(subcommand)]
+        action: TaskAction,
+    },
+    /// Isolated single-output trials on Linux. No changes to the source project.
+    Trial {
+        #[command(subcommand)]
+        action: TrialAction,
+    },
     /// Run the MCP server (explicit alias for the default command).
     Serve(ServeArgs),
 
@@ -353,6 +367,39 @@ pub enum Commands {
     Service {
         #[command(subcommand)]
         action: ServiceAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TrialAction {
+    /// Capture one selected non-sensitive text output into a new private copy.
+    Create {
+        #[arg(long)]
+        root: PathBuf,
+        /// Relative file under dist/ or build/.
+        #[arg(long)]
+        output: String,
+        /// Require a one-use MCP operation key for every write and undo. Requires a compatible client.
+        #[arg(long)]
+        require_operation_key: bool,
+    },
+    /// Start or resume the restricted stdio MCP server for a private copy.
+    Serve { id: String },
+    /// Create a fresh trial from the saved baseline, keeping the old trial intact.
+    Reset { id: String },
+    /// Inspect observed activity. Optionally compare the selected original again.
+    Status {
+        id: String,
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Record a provisional note locally, or forget it. Never grants permission.
+    Goal {
+        id: String,
+        #[arg(long, required_unless_present = "clear")]
+        root: Option<PathBuf>,
+        #[arg(long, conflicts_with = "root")]
+        clear: bool,
     },
 }
 
@@ -493,4 +540,50 @@ pub enum HookAction {
     },
     /// Scan agent config directories for unexpected or unsigned hooks.
     Scan,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TaskAction {
+    /// Start an observation for one existing, non-sensitive text file.
+    Start {
+        #[arg(long)]
+        file: String,
+        #[command(flatten)]
+        scope: TaskRoots,
+    },
+    /// Mark a change in task context without resetting the baseline or granting access.
+    Revise {
+        id: String,
+        #[arg(long)]
+        revision: u64,
+        #[command(flatten)]
+        scope: TaskRoots,
+    },
+    /// Associate the selected starting state with an existing disposable trial.
+    Link {
+        id: String,
+        #[arg(long)]
+        trial: String,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        trial_revision: u64,
+        #[command(flatten)]
+        scope: TaskRoots,
+    },
+    /// Inspect recorded attempts and recheck the selected file and activity logs.
+    Status {
+        id: String,
+        #[command(flatten)]
+        scope: TaskRoots,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+pub struct TaskRoots {
+    #[arg(long)]
+    pub root: PathBuf,
+    /// Bind this task to the same extra roots the server will be given.
+    #[arg(long = "allow-root")]
+    pub allow_roots: Vec<PathBuf>,
 }

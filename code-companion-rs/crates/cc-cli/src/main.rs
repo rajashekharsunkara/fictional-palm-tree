@@ -3,7 +3,9 @@ mod commands;
 mod http;
 mod oauth;
 mod server;
+mod task;
 mod tools;
+mod trial;
 
 use std::sync::Arc;
 
@@ -38,6 +40,15 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
         unsafe_no_sandbox: args.unsafe_no_sandbox,
     };
 
+    let observer = if let Some(id) = args.observe_task {
+        anyhow::ensure!(
+            args.transport == TransportArg::Stdio && !cfg.unsafe_no_sandbox,
+            "Task observation requires local stdio with sandboxing enabled"
+        );
+        Some(task::attach(&id, &cfg)?)
+    } else {
+        None
+    };
     tracing::info!(
         root = %workspace_root.display(),
         transport = ?args.transport,
@@ -48,7 +59,8 @@ async fn run_serve(args: ServeArgs) -> anyhow::Result<()> {
 
     match args.transport {
         TransportArg::Stdio => {
-            let server = CodeCompanionServer::new(cfg)?;
+            let mut server = CodeCompanionServer::new(cfg)?;
+            server.observer = observer;
             let running = server.serve(rmcp::transport::stdio()).await?;
             running.waiting().await?;
         }
@@ -124,7 +136,25 @@ async fn main() -> anyhow::Result<()> {
 
     let cli = Cli::parse();
 
+    anyhow::ensure!(
+        cli.serve.observe_task.is_none() || cli.command.is_none(),
+        "Use --observe-task on the server invocation only"
+    );
     let exit_code = match cli.command {
+        Some(Commands::Task { action }) => {
+            task::run(action)?;
+            0
+        }
+        Some(Commands::Trial { action }) => {
+            anyhow::ensure!(
+                cli.serve.profile != cli::ProfileArg::ReadOnly
+                    && cli.serve.tool_profile != cli::ToolProfileArg::Minimal
+                    && cli.serve.transport == TransportArg::Stdio,
+                "Trials require editable local stdio access"
+            );
+            trial::run(action).await?;
+            0
+        }
         None => {
             run_serve(cli.serve).await?;
             0

@@ -39,6 +39,19 @@ pub enum EntryStatus {
     Error,
 }
 
+impl EntryStatus {
+    /// Completion of the call, independent of delivery or durability.
+    /// Failure without a receipt is not evidence that nothing changed.
+    pub fn completion(self, recorded_writes: usize) -> &'static str {
+        match self {
+            Self::Allowed => "completed",
+            _ if recorded_writes > 0 => "partial",
+            Self::Blocked => "refused",
+            Self::Error => "unknown",
+        }
+    }
+}
+
 impl fmt::Display for EntryStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

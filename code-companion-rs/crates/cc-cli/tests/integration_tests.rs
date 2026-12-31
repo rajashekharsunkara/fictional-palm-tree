@@ -635,3 +635,530 @@ fn cli_subcommands_doctor_checkpoint_verify_hooks_and_report() {
         .unwrap();
     assert!(doctor.status.success());
 }
+
+#[test]
+fn cancelled_stdio_write_never_publishes_or_creates_undo() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let target = ws.path().join("target.txt");
+    std::fs::write(&target, "initial").unwrap();
+    let mut client =
+        StdioMcpClient::spawn(ws.path(), cfg.path(), &[], &[("TOKIO_WORKER_THREADS", "1")]);
+    let ledger = ActivityLedger::new(ws.path()).unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .read(true)
+        .open(ws.path().join(".code-companion/checkpoints.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let args = json!({"file_path":"target.txt","content":"proposal"});
+    client.send(&json!({"jsonrpc":"2.0","id":90,"method":"tools/call",
+        "params":{"name":"write_file","arguments":args}}));
+    client.notify("notifications/cancelled", json!({"requestId":90}));
+
+    // The ping cannot be received before the cancellation notification.
+    // Keep the checkpoint unavailable until that acknowledgement arrives.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let response = client.request("ping", json!({}));
+        assert!(response.get("result").is_some(), "{response}");
+        assert!(tx.send(client).is_ok());
+    });
+    let mut client = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("MCP receive loop blocked");
+    drop(lock);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let entries = loop {
+        let entries = ledger.read_entries().unwrap();
+        if !entries.is_empty() {
+            break entries;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "missing cancellation receipt"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(entries.len(), 1);
+    let entry = &entries[0];
+    assert_eq!(entry.tool, "write_file");
+    assert_eq!(entry.status, cc_storage::EntryStatus::Error);
+    assert!(entry
+        .reason
+        .as_deref()
+        .is_some_and(|s| s.contains("Cancelled")));
+    assert!(entry.files_written.is_empty());
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "initial");
+    assert!(!ws.path().join(".code-companion/undo_journal.json").exists());
+
+    let (msg, error) = client.call_tool("write_file", args);
+    assert!(!error, "{msg}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "proposal");
+    assert_eq!(ledger.verify_chain().unwrap(), 2);
+}
+
+#[test]
+fn stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let target = ws.path().join("draft.txt");
+    std::fs::write(&target, "original").unwrap();
+    let open = || StdioMcpClient::spawn(ws.path(), cfg.path(), &[], &[]);
+    let mut first = open();
+    let mut second = open();
+    let write = |client: &mut StdioMcpClient, text: &str| {
+        let (message, error) = client.call_tool(
+            "write_file",
+            json!({"file_path":"draft.txt", "content":text}),
+        );
+        assert!(!error, "{message}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), text);
+    };
+    write(&mut first, "same");
+    write(&mut second, "intervening");
+    write(&mut second, "same");
+    let journal = ws.path().join(".code-companion/undo_journal.json");
+    let before = std::fs::read(&journal).unwrap();
+    let args = json!({"file_path":"draft.txt"});
+    let (message, error) = first.call_tool("undo_last_edit", args.clone());
+    assert!(error && message.contains("shared undo history"), "{message}");
+    assert_eq!(std::fs::read(&journal).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "same");
+    drop(first);
+    drop(second);
+    let mut reopened = open();
+    let (message, error) = reopened.call_tool("undo_last_edit", args);
+    assert!(!error, "{message}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "intervening");
+    let ledger = ActivityLedger::new(ws.path()).unwrap();
+    assert_eq!(ledger.verify_chain().unwrap(), 5);
+    assert!(ledger.read_entries().unwrap()[3].files_written.is_empty());
+}
+
+#[test]
+fn ordinary_workspace_busy_refuses_mutation_and_keeps_undo() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let target = ws.path().join("draft.txt");
+    std::fs::write(&target, "original").unwrap();
+    let mut client = StdioMcpClient::spawn(ws.path(), cfg.path(), &[], &[]);
+    let write = json!({"file_path":"draft.txt","content":"saved"});
+    let args = json!({"file_path":"draft.txt"});
+    let (message, error) = client.call_tool("write_file", write);
+    assert!(!error, "{message}");
+    let journal = ws.path().join(".code-companion/undo_journal.json");
+    let before = std::fs::read(&journal).unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .read(true)
+        .open(ws.path().join(".code-companion/edit.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    for (tool, params) in [
+        ("write_file", json!({"file_path":"draft.txt","content":"lost"})),
+        ("replace_lines", json!({"file_path":"draft.txt","start_line":1,
+                                "end_line":1,"replacement_content":"lost"})),
+        ("undo_last_edit", args.clone()),
+    ] {
+        let (message, error) = client.call_tool(tool, params);
+        assert!(error && message.contains("in progress"), "{message}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "saved");
+        assert_eq!(std::fs::read(&journal).unwrap(), before);
+    }
+    assert!(!client.call_tool("view_file", args.clone()).1);
+    drop(lock);
+    let (message, error) = client.call_tool("undo_last_edit", args);
+    assert!(!error, "{message}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+    let ledger = ActivityLedger::new(ws.path()).unwrap();
+    assert_eq!(ledger.verify_chain().unwrap(), 6);
+    for entry in &ledger.read_entries().unwrap()[1..4] {
+        assert_eq!(entry.status, cc_storage::EntryStatus::Blocked);
+        assert!(entry.files_written.is_empty());
+    }
+}
+
+#[test]
+fn ordinary_editor_io_failures_never_report_success() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let blocked = ws.path().join("folder.txt");
+    std::fs::create_dir(&blocked).unwrap();
+    let unreadable = ws.path().join("invalid.py");
+    let bytes = [0xff, 0xfe, 0x41];
+    std::fs::write(&unreadable, bytes).unwrap();
+    let mut client = StdioMcpClient::spawn(ws.path(), cfg.path(), &[], &[]);
+    let mut unexpected = Vec::new();
+    for (tool, params) in [
+        (
+            "write_file",
+            json!({"file_path":"folder.txt","content":"x"}),
+        ),
+        (
+            "replace_content",
+            json!({"file_path":"invalid.py","target_content":"a","replacement_content":"b"}),
+        ),
+        (
+            "replace_lines",
+            json!({"file_path":"invalid.py","start_line":1,"end_line":1,"replacement_content":"b"}),
+        ),
+        (
+            "replace_symbol",
+            json!({"file_path":"invalid.py","symbol_name":"a","replacement_content":"b"}),
+        ),
+    ] {
+        let (message, error) = client.call_tool(tool, params);
+        assert!(message.contains("Error"), "{message}");
+        if !error {
+            unexpected.push(tool);
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "false editor successes {unexpected:?}"
+    );
+    assert!(blocked.is_dir());
+    assert_eq!(std::fs::read(unreadable).unwrap(), bytes);
+    assert!(!ws.path().join(".code-companion/undo_journal.json").exists());
+    let ledger = ActivityLedger::new(ws.path()).unwrap();
+    assert_eq!(ledger.verify_chain().unwrap(), 4);
+    for entry in ledger.read_entries().unwrap() {
+        assert_eq!(entry.status, cc_storage::EntryStatus::Error);
+        assert!(entry.files_written.is_empty());
+    }
+}
+
+#[test]
+fn failed_journal_append_reports_the_write_and_preserves_local_recovery() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let target = ws.path().join("draft.txt");
+    std::fs::write(&target, "original").unwrap();
+    let mut client = StdioMcpClient::spawn(ws.path(), cfg.path(), &[], &[]);
+    let journal = ws.path().join(".code-companion/undo_journal.json");
+    std::fs::create_dir(&journal).unwrap();
+    let reply = client.request(
+        "tools/call",
+        json!({"name":"write_file","arguments":{"file_path":"draft.txt","content":"changed"}}),
+    );
+    let result = &reply["result"];
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "changed");
+    assert_eq!(result["isError"], true, "missing partial error: {result}");
+    assert_eq!(result["_meta"]["code-companion/completion"], "partial");
+    let message = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+        message.contains("undo") && message.contains("retry"),
+        "{message}"
+    );
+    let ledger = ActivityLedger::new(ws.path()).unwrap();
+    let entries = ledger.read_entries().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].status, cc_storage::EntryStatus::Error);
+    let [change] = entries[0].files_written.as_slice() else {
+        panic!("expected one recorded change");
+    };
+    assert_eq!(change.path, "draft.txt");
+    assert_eq!(change.before_sha256, Some(cc_core::sha256_hex("original")));
+    assert_eq!(change.after_sha256, Some(cc_core::sha256_hex("changed")));
+    // No persisted record exists. This session still owns the in-memory copy.
+    std::fs::remove_dir(&journal).unwrap();
+    let (message, error) = client.call_tool("undo_last_edit", json!({"file_path":"draft.txt"}));
+    assert!(!error, "{message}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+    assert_eq!(ledger.verify_chain().unwrap(), 2);
+}
+
+#[test]
+fn interrupted_batch_undo_records_completed_files_and_retries_only_pending_files() {
+    use cc_storage::{CheckpointManager, PersistedFileMutation, UndoJournal};
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let first = ws.path().join("a.txt");
+    let second = ws.path().join("nested/b.txt");
+    std::fs::create_dir(ws.path().join("nested")).unwrap();
+    for path in [&first, &second] {
+        std::fs::write(path, "original").unwrap();
+    }
+    let checkpoint = CheckpointManager::new(ws.path())
+        .unwrap()
+        .ensure_pre_edit_checkpoint("before", Some("run_command"))
+        .unwrap();
+    let journal = UndoJournal::new(ws.path()).unwrap();
+    for path in [&first, &second] {
+        std::fs::write(path, "changed").unwrap();
+    }
+    journal
+        .append(
+            "local",
+            "run_command",
+            &checkpoint.id,
+            ["a.txt", "nested/b.txt"]
+                .into_iter()
+                .map(|path| PersistedFileMutation {
+                    path: path.into(),
+                    before_sha256: Some(cc_core::sha256_hex("original")),
+                    after_sha256: Some(cc_core::sha256_hex("changed")),
+                    undone: false,
+                })
+                .collect(),
+        )
+        .unwrap();
+    // A new repository boundary blocks the second file after validation.
+    let marker = ws.path().join("nested/.git");
+    std::fs::create_dir(&marker).unwrap();
+    let mut client = StdioMcpClient::spawn(ws.path(), cfg.path(), &[], &[]);
+    let reply = client.request(
+        "tools/call",
+        json!({"name":"undo_last_edit","arguments":{}}),
+    );
+    drop(client);
+    let result = &reply["result"];
+    assert_eq!(result["isError"], true, "{result}");
+    assert!(
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("nested git"),
+        "{result}"
+    );
+    assert_eq!(std::fs::read_to_string(&first).unwrap(), "original");
+    assert_eq!(std::fs::read_to_string(&second).unwrap(), "changed");
+    let pending = journal.latest_pending_record().unwrap().unwrap();
+    assert!(pending.files[0].undone && !pending.files[1].undone);
+    let ledger = ActivityLedger::new(ws.path()).unwrap();
+    let entries = ledger.read_entries().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].status, cc_storage::EntryStatus::Error);
+    assert_eq!(entries[0].files_written.len(), 1, "missing earlier restore");
+    let change = &entries[0].files_written[0];
+    assert_eq!(change.path, "a.txt");
+    assert_eq!(change.before_sha256, Some(cc_core::sha256_hex("changed")));
+    assert_eq!(change.after_sha256, Some(cc_core::sha256_hex("original")));
+    assert_eq!(result["_meta"]["code-companion/completion"], "partial");
+    assert!(result["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .starts_with("Partial operation. File changes observed: 1."));
+    std::fs::remove_dir(marker).unwrap();
+    std::fs::write(&first, "independent").unwrap();
+    let mut restarted = StdioMcpClient::spawn(ws.path(), cfg.path(), &[], &[]);
+    let (message, error) = restarted.call_tool("undo_last_edit", json!({}));
+    assert!(!error, "{message}");
+    assert_eq!(std::fs::read_to_string(&first).unwrap(), "independent");
+    assert_eq!(std::fs::read_to_string(&second).unwrap(), "original");
+    assert!(journal.latest_pending_record().unwrap().is_none());
+    assert_eq!(ledger.verify_chain().unwrap(), 2);
+    let entries = ledger.read_entries().unwrap();
+    assert_eq!(entries[1].files_written.len(), 1);
+    assert_eq!(entries[1].files_written[0].path, "nested/b.txt");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits() {
+    use cc_storage::UndoJournal;
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let target = ws.path().join("draft.txt");
+    std::fs::write(&target, "original").unwrap();
+
+    let start = Command::new(bin_path())
+        .args([
+            "task",
+            "start",
+            "--root",
+            ws.path().to_str().unwrap(),
+            "--file",
+            "draft.txt",
+        ])
+        .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
+        .output()
+        .unwrap();
+    assert!(
+        start.status.success(),
+        "{}",
+        String::from_utf8_lossy(&start.stderr)
+    );
+    let task_id = serde_json::from_slice::<Value>(&start.stdout).unwrap()["task"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    {
+        let mut client =
+            StdioMcpClient::spawn(ws.path(), cfg.path(), &["--observe-task", &task_id], &[]);
+        for _ in 0..2 {
+            let (msg, err) = client.call_tool(
+                "write_file",
+                json!({"file_path":"draft.txt","content":"same"}),
+            );
+            assert!(!err, "{msg}");
+            let (msg, err) = client.call_tool("undo_last_edit", json!({"file_path":"draft.txt"}));
+            assert!(!err, "{msg}");
+        }
+    }
+
+    let status_out = Command::new(bin_path())
+        .args([
+            "task",
+            "status",
+            &task_id,
+            "--root",
+            ws.path().to_str().unwrap(),
+        ])
+        .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
+        .output()
+        .unwrap();
+    assert!(
+        status_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&status_out.stderr)
+    );
+    let status: Value = serde_json::from_slice(&status_out.stdout).unwrap();
+    let calls = status["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), 4);
+    let op_ids: Vec<String> = calls
+        .iter()
+        .map(|c| c["operation"]["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        op_ids
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        4
+    );
+    for call in calls {
+        assert_eq!(call["completion"], "completed", "{call}");
+        assert!(call.get("journal_conflict").is_none(), "{call}");
+    }
+
+    let records = UndoJournal::new(ws.path()).unwrap().read_records().unwrap();
+    assert_eq!(records.len(), 2);
+    assert_eq!(
+        records[0].operation_id.as_deref(),
+        Some(op_ids[0].as_str()),
+        "missing first operation binding"
+    );
+    assert_eq!(
+        records[0].undo_operations,
+        vec![op_ids[1].clone()],
+        "missing first undo operation binding"
+    );
+    assert_eq!(
+        records[1].operation_id.as_deref(),
+        Some(op_ids[2].as_str()),
+        "missing second operation binding"
+    );
+    assert_eq!(
+        records[1].undo_operations,
+        vec![op_ids[3].clone()],
+        "missing second undo operation binding"
+    );
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown() {
+    let ws = TempDir::new().unwrap();
+    let cfg = TempDir::new().unwrap();
+    let target = ws.path().join("draft.txt");
+    std::fs::write(&target, "original").unwrap();
+
+    let start = Command::new(bin_path())
+        .args([
+            "task",
+            "start",
+            "--root",
+            ws.path().to_str().unwrap(),
+            "--file",
+            "draft.txt",
+        ])
+        .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
+        .output()
+        .unwrap();
+    assert!(
+        start.status.success(),
+        "{}",
+        String::from_utf8_lossy(&start.stderr)
+    );
+    let task_id = serde_json::from_slice::<Value>(&start.stdout).unwrap()["task"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let journal_path = ws.path().join(".code-companion/undo_journal.json");
+    let pre_undo = {
+        let mut client =
+            StdioMcpClient::spawn(ws.path(), cfg.path(), &["--observe-task", &task_id], &[]);
+        let (msg, err) = client.call_tool(
+            "write_file",
+            json!({"file_path":"draft.txt","content":"changed"}),
+        );
+        assert!(!err, "{msg}");
+        let snapshot = std::fs::read(&journal_path).unwrap();
+        let (msg, err) = client.call_tool("undo_last_edit", json!({"file_path":"draft.txt"}));
+        assert!(!err, "{msg}");
+        snapshot
+    };
+
+    let read_status = || -> Value {
+        let out = Command::new(bin_path())
+            .args([
+                "task",
+                "status",
+                &task_id,
+                "--root",
+                ws.path().to_str().unwrap(),
+            ])
+            .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+
+    let baseline = read_status();
+    assert_eq!(baseline["calls"][0]["completion"], "completed");
+    assert_eq!(baseline["calls"][1]["completion"], "completed");
+
+    // 1. Stale pre-undo journal contradicts the Allowed undo recorded in activity.jsonl.
+    std::fs::write(&journal_path, &pre_undo).unwrap();
+    let stale = read_status();
+    assert_eq!(stale["calls"][0]["completion"], "completed");
+    assert_eq!(
+        stale["calls"][1]["completion"],
+        "unknown",
+        "stale undo journal was not flagged as conflicting: {stale}"
+    );
+    assert_eq!(stale["calls"][1]["journal_conflict"], true);
+
+    // 2. Conflicting file digest in the bound journal record contradicts Call 0.
+    let mut tampered: Value = serde_json::from_slice(&pre_undo).unwrap();
+    tampered["records"][0]["files"][0]["after_sha256"] = json!("0".repeat(64));
+    std::fs::write(&journal_path, serde_json::to_vec(&tampered).unwrap()).unwrap();
+    let mismatch = read_status();
+    assert_eq!(
+        mismatch["calls"][0]["completion"],
+        "unknown",
+        "digest mismatch in undo journal was not flagged: {mismatch}"
+    );
+    assert_eq!(mismatch["calls"][0]["journal_conflict"], true);
+
+    // 3. Corrupt journal JSON downgrades both completed mutations to unknown.
+    std::fs::write(&journal_path, "{corrupt").unwrap();
+    let corrupt = read_status();
+    assert_eq!(corrupt["calls"][0]["completion"], "unknown");
+    assert_eq!(corrupt["calls"][0]["journal_conflict"], true);
+    assert_eq!(corrupt["calls"][1]["completion"], "unknown");
+    assert_eq!(corrupt["calls"][1]["journal_conflict"], true);
+
+    // Inspection must never alter project bytes or the activity chain.
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+    let ledger = ActivityLedger::new(ws.path()).unwrap();
+    assert_eq!(ledger.verify_chain().unwrap(), 2);
+}

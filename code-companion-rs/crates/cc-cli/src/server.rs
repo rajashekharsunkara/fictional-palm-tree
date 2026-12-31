@@ -3,6 +3,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
@@ -256,6 +257,35 @@ fn paths_match(a: &Path, b: &Path) -> bool {
     normalize_workspace_path(a) == normalize_workspace_path(b)
 }
 
+// Serialize cooperating text editors from checkpoint selection through journal
+// publication. Never wait and then apply a request against a newer workspace.
+fn try_workspace_edit(root: &Path) -> std::io::Result<std::fs::File> {
+    use std::{fs, io};
+    let state = root.join(cc_storage::STATE_DIR_NAME);
+    if !fs::symlink_metadata(&state)?.is_dir() {
+        return Err(io::Error::other("invalid state directory"));
+    }
+    let mut opts = fs::OpenOptions::new();
+    opts.create(true).read(true).write(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let lock = opts.open(state.join("edit.lock"))?;
+    if !lock.metadata()?.is_file() {
+        return Err(io::Error::other("invalid workspace edit lock"));
+    }
+    lock.try_lock()?;
+    Ok(lock)
+}
+
 fn disk_matches_expected_after(target_path: &Path, expected_after_sha256: Option<&str>) -> bool {
     match expected_after_sha256 {
         Some(expected) => match std::fs::symlink_metadata(target_path) {
@@ -264,7 +294,9 @@ fn disk_matches_expected_after(target_path: &Path, expected_after_sha256: Option
             }
             _ => false,
         },
-        None => std::fs::symlink_metadata(target_path).is_err(),
+        None => {
+            matches!(std::fs::symlink_metadata(target_path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        }
     }
 }
 
@@ -279,8 +311,11 @@ fn snapshot_screenshot_before(path: &Path) -> Option<Option<Vec<u8>>> {
     Some(Some(std::fs::read(path).ok()?))
 }
 
-type EgressValidatorFn =
-    Box<dyn Fn(&str, &[(String, String)], bool) -> Result<Vec<std::net::SocketAddr>, String> + Send + Sync>;
+type EgressValidatorFn = Box<
+    dyn Fn(&str, &[(String, String)], bool) -> Result<Vec<std::net::SocketAddr>, String>
+        + Send
+        + Sync,
+>;
 
 fn command_timeout_secs() -> u64 {
     std::env::var("CODE_COMPANION_COMMAND_TIMEOUT_SECS")
@@ -303,6 +338,59 @@ pub struct ToolExecutionOutput {
 }
 
 impl ToolExecutionOutput {
+    fn failed_change(
+        message: String,
+        path: String,
+        proof: Option<cc_core::error::PublishedChange>,
+    ) -> Self {
+        let mut failure = Self::err_text(message);
+        if let Some(proof) = proof {
+            failure.files_written.push(FileWriteRecord {
+                path,
+                before_sha256: Some(proof.before_sha256),
+                operation: if proof.after_sha256.is_some() {
+                    "partial_write"
+                } else {
+                    "partial_remove"
+                }
+                .into(),
+                after_sha256: proof.after_sha256,
+            });
+        }
+        failure
+    }
+
+    fn checkpoint_failure(path: &str, error: &cc_storage::StorageError) -> Self {
+        let proof = match error {
+            cc_storage::StorageError::Io(io) => cc_core::error::PublishedChange::from_io(io),
+            _ => None,
+        };
+        Self::failed_change(
+            format!("Single-file checkpoint restore failed for '{path}': {error}"),
+            path.into(),
+            proof,
+        )
+    }
+
+    fn journal_failed(mut self) -> Self {
+        let warning = if self.files_written.is_empty() {
+            "Could not confirm undo history. Inspect the file and history before retrying."
+        } else {
+            "File changes were observed, but undo history could not be confirmed. Inspect the files and history before retrying."
+        };
+        if !self.is_error {
+            self.content.clear();
+        }
+        self.content.insert(0, ContentBlock::text(warning));
+        self.reason = Some(match self.reason.take() {
+            Some(reason) => format!("{warning} {reason}"),
+            None => warning.into(),
+        });
+        self.is_error = true;
+        self.status = EntryStatus::Error;
+        self
+    }
+
     pub fn ok_text(text: impl Into<String>) -> Self {
         Self {
             content: vec![ContentBlock::text(text.into())],
@@ -515,15 +603,13 @@ impl SharedServerState {
 
     pub fn active_root_for(&self, client_id: &str, session_root: &RwLock<PathBuf>) -> PathBuf {
         if Self::is_persistent_client_id(client_id) {
-            if let Some(root) = self
+            return self
                 .client_roots
                 .read()
                 .expect("client_roots lock poisoned")
                 .get(client_id)
                 .cloned()
-            {
-                return root;
-            }
+                .unwrap_or_else(|| self.initial_root.clone());
         }
         session_root
             .read()
@@ -537,12 +623,13 @@ impl SharedServerState {
         session_root: &RwLock<PathBuf>,
         target: PathBuf,
     ) {
-        *session_root.write().expect("active_root lock poisoned") = target.clone();
         if Self::is_persistent_client_id(client_id) {
             self.client_roots
                 .write()
                 .expect("client_roots lock poisoned")
                 .insert(client_id.to_string(), target);
+        } else {
+            *session_root.write().expect("active_root lock poisoned") = target;
         }
     }
 
@@ -580,6 +667,12 @@ impl SharedServerState {
 /// Cloneable per-session MCP server handler implementing `rmcp::ServerHandler`.
 #[derive(Clone)]
 pub struct CodeCompanionServer {
+    pub trial: Option<Arc<crate::trial::Scope>>,
+    pub observer: Option<Arc<dyn crate::task::Observer>>,
+    // Set on a request-local clone only. The session remains free to switch.
+    bound_root: Option<PathBuf>,
+    request_cancel: CancellationToken,
+    pub(crate) operation_id: Option<String>,
     pub state: Arc<SharedServerState>,
     pub active_root: Arc<RwLock<PathBuf>>,
     pub undo: UndoHistory,
@@ -596,6 +689,11 @@ impl CodeCompanionServer {
     pub fn from_shared(state: Arc<SharedServerState>) -> Self {
         let initial_root = state.initial_root.clone();
         Self {
+            trial: None,
+            observer: None,
+            bound_root: None,
+            request_cancel: CancellationToken::new(),
+            operation_id: None,
             state,
             active_root: Arc::new(RwLock::new(initial_root)),
             undo: UndoHistory::new(),
@@ -606,7 +704,9 @@ impl CodeCompanionServer {
     }
 
     fn current_root_for(&self, client_id: &str) -> PathBuf {
-        self.state.active_root_for(client_id, &self.active_root)
+        self.bound_root
+            .clone()
+            .unwrap_or_else(|| self.state.active_root_for(client_id, &self.active_root))
     }
 
     fn current_policy_for(&self, client_id: &str) -> WorkspacePolicy {
@@ -635,7 +735,12 @@ impl CodeCompanionServer {
         self.current_handle_result_for(client_id).ok()
     }
 
-    fn record_checkpoint_for(&self, client_id: &str, label: &str, tool_name: &str) -> Option<String> {
+    fn record_checkpoint_for(
+        &self,
+        client_id: &str,
+        label: &str,
+        tool_name: &str,
+    ) -> Option<String> {
         let handle = self.current_handle_for(client_id)?;
         match handle
             .checkpoints
@@ -649,21 +754,38 @@ impl CodeCompanionServer {
         }
     }
 
+    fn finish_edit_for(
+        &self,
+        client_id: &str,
+        tool_name: &str,
+        checkpoint_id: Option<&str>,
+        out: ToolExecutionOutput,
+    ) -> ToolExecutionOutput {
+        // A disputed change is evidence, never a fresh ordinary undo entry.
+        if out.is_error
+            || self.record_undo_journal_for(client_id, tool_name, checkpoint_id, &out.files_written)
+        {
+            out
+        } else {
+            out.journal_failed()
+        }
+    }
+
     fn record_undo_journal_for(
         &self,
         client_id: &str,
         tool_name: &str,
         checkpoint_id: Option<&str>,
         files_written: &[FileWriteRecord],
-    ) {
-        let Some(cp_id) = checkpoint_id else {
-            return;
-        };
+    ) -> bool {
         if files_written.is_empty() {
-            return;
+            return true;
         }
+        let Some(cp_id) = checkpoint_id else {
+            return false;
+        };
         let Some(handle) = self.current_handle_for(client_id) else {
-            return;
+            return false;
         };
         let mutations: Vec<PersistedFileMutation> = files_written
             .iter()
@@ -674,28 +796,54 @@ impl CodeCompanionServer {
                 undone: false,
             })
             .collect();
-        if let Err(e) = handle
-            .undo_journal
-            .append(client_id, tool_name, cp_id, mutations)
-        {
-            tracing::warn!(tool = tool_name, error = %e, "Failed to append undo journal entry");
-        }
-    }
-
-    fn mark_undo_journal_file_undone_for(&self, client_id: &str, rel_path: &str) {
-        if let Some(handle) = self.current_handle_for(client_id) {
-            if let Err(e) = handle.undo_journal.mark_latest_file_undone(rel_path) {
-                tracing::warn!(path = rel_path, error = %e, "Failed to synchronize undo journal state");
+        match handle.undo_journal.append_for_operation(
+            self.operation_id.as_deref(),
+            client_id,
+            tool_name,
+            cp_id,
+            mutations,
+        ) {
+            Ok(record) => {
+                if self.trial.is_none()
+                    && matches!(
+                        tool_name,
+                        "write_file" | "replace_content" | "replace_lines" | "replace_symbol"
+                    )
+                {
+                    let root = handle.undo_journal.workspace_root();
+                    let undo = self.current_undo_for(client_id);
+                    for edit in files_written {
+                        undo.bind_journal_record(root, &root.join(&edit.path), record.id);
+                    }
+                }
+                true
+            }
+            Err(e) => {
+                tracing::warn!(tool = tool_name, error = %e, "Failed to append undo journal entry");
+                false
             }
         }
     }
 
-    fn log_entry_for(&self, client_id: &str, draft: LedgerEntryDraft) -> Result<(), String> {
-        let handle = self.current_handle_result_for(client_id)?;
-        handle.ledger.append(draft).map(|_| ()).map_err(|e| {
-            tracing::warn!(error = %e, "Failed to append activity ledger entry");
-            e.to_string()
+    fn mark_undo_journal_file_undone_for(&self, client_id: &str, rel_path: &str) -> bool {
+        self.current_handle_for(client_id).is_some_and(|handle| {
+            matches!(
+                handle
+                    .undo_journal
+                    .mark_latest_file_undone_for_operation(rel_path, self.operation_id.as_deref()),
+                Ok(true)
+            )
         })
+    }
+
+    fn log_entry_for(&self, client_id: &str, draft: LedgerEntryDraft) -> Result<String, String> {
+        let handle = self.current_handle_result_for(client_id)?;
+        tokio::task::block_in_place(|| handle.ledger.append(draft))
+            .map(|entry| entry.entry_hash)
+            .map_err(|e| {
+                tracing::warn!(error = %e, "Failed to append activity ledger entry");
+                e.to_string()
+            })
     }
 
     fn parse_args<T: DeserializeOwned>(args: Value) -> Result<T, String> {
@@ -770,11 +918,70 @@ impl CodeCompanionServer {
     }
 
     async fn dispatch_tool(&self, client_id: &str, name: &str, args: Value) -> ToolExecutionOutput {
+        let Some(scope) = &self.trial else {
+            return self.dispatch_authorized_tool(client_id, name, args).await;
+        };
+        let Some(handle) = self.current_handle_for(client_id) else {
+            return ToolExecutionOutput::err_text("Trial history unavailable");
+        };
+        let root = handle.undo_journal.workspace_root();
+        if let Err(e) = scope.validate(root, name, &args, &handle) {
+            return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
+        }
+        let expected = match name {
+            "write_file" => args["content"].as_str().map(|s| sha256_hex(s.as_bytes())),
+            "undo_last_edit" => Some(scope.baseline.clone()),
+            _ => None,
+        };
+        let result = self.dispatch_authorized_tool(client_id, name, args).await;
+        if let Some(hash) = expected {
+            if !result.is_error && scope.confirm(root, name, &hash, &handle).is_err() {
+                let mut failure = ToolExecutionOutput::err_text(
+                    "Trial file may have changed. Recovery could not be verified. Keep this copy and use trial reset.",
+                );
+                failure.files_written = result.files_written;
+                return failure;
+            }
+        }
+        result
+    }
+
+    async fn dispatch_authorized_tool(
+        &self,
+        client_id: &str,
+        name: &str,
+        args: Value,
+    ) -> ToolExecutionOutput {
         let policy = self.current_policy_for(client_id);
         let root = policy.workspace_root.clone();
         let undo = self.current_undo_for(client_id);
         let screenshot_undo = self.current_screenshot_undo_for(client_id);
         let blocked_ports = self.state.blocked_localhost_ports();
+
+        let _edit_lock = if self.trial.is_none()
+            && policy.permission_profile.can_write()
+            && matches!(
+                name,
+                "write_file"
+                    | "replace_content"
+                    | "replace_lines"
+                    | "replace_symbol"
+                    | "undo_last_edit"
+            ) {
+            match try_workspace_edit(&root) {
+                Ok(lock) => Some(lock),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    return ToolExecutionOutput::blocked_text("Another workspace edit is in progress. Inspect the result before retrying.");
+                }
+                Err(_) => {
+                    return ToolExecutionOutput::err_text(
+                        "Cannot lock workspace edits. No change attempted.",
+                    )
+                }
+            }
+        } else {
+            None
+        };
 
         match name {
             "get_current_workspace" => {
@@ -908,9 +1115,7 @@ impl CodeCompanionServer {
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
                 if params.max_results == 0 {
-                    return ToolExecutionOutput::err_text(
-                        "Error: max_results must be at least 1.",
-                    );
+                    return ToolExecutionOutput::err_text("Error: max_results must be at least 1.");
                 }
                 let dir_str = params.directory.as_deref().unwrap_or(".");
                 let search_dir = match policy.resolve_safe_path(dir_str, false) {
@@ -1036,11 +1241,11 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                let pre_cp = self.record_checkpoint_for(
-                    client_id,
-                    "pre replace_content",
-                    "replace_content",
-                );
+                let pre_cp =
+                    self.record_checkpoint_for(client_id, "pre replace_content", "replace_content");
+                if self.request_cancel.is_cancelled() {
+                    return ToolExecutionOutput::err_text("Cancelled before mutation.");
+                }
                 let edit = replace_content(
                     &root,
                     &target,
@@ -1054,13 +1259,7 @@ impl CodeCompanionServer {
                     screenshot_undo.mark_text_edit(&root);
                 }
                 let out = self.edit_to_output(&root, &target, edit);
-                self.record_undo_journal_for(
-                    client_id,
-                    "replace_content",
-                    pre_cp.as_deref(),
-                    &out.files_written,
-                );
-                out
+                self.finish_edit_for(client_id, name, pre_cp.as_deref(), out)
             }
 
             "replace_lines" => {
@@ -1080,11 +1279,11 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                let pre_cp = self.record_checkpoint_for(
-                    client_id,
-                    "pre replace_lines",
-                    "replace_lines",
-                );
+                let pre_cp =
+                    self.record_checkpoint_for(client_id, "pre replace_lines", "replace_lines");
+                if self.request_cancel.is_cancelled() {
+                    return ToolExecutionOutput::err_text("Cancelled before mutation.");
+                }
                 let edit = replace_lines(
                     &root,
                     &target,
@@ -1097,13 +1296,7 @@ impl CodeCompanionServer {
                     screenshot_undo.mark_text_edit(&root);
                 }
                 let out = self.edit_to_output(&root, &target, edit);
-                self.record_undo_journal_for(
-                    client_id,
-                    "replace_lines",
-                    pre_cp.as_deref(),
-                    &out.files_written,
-                );
-                out
+                self.finish_edit_for(client_id, name, pre_cp.as_deref(), out)
             }
 
             "replace_symbol" => {
@@ -1123,11 +1316,11 @@ impl CodeCompanionServer {
                         return ToolExecutionOutput::blocked_text(format!("Security Block: {e}"));
                     }
                 };
-                let pre_cp = self.record_checkpoint_for(
-                    client_id,
-                    "pre replace_symbol",
-                    "replace_symbol",
-                );
+                let pre_cp =
+                    self.record_checkpoint_for(client_id, "pre replace_symbol", "replace_symbol");
+                if self.request_cancel.is_cancelled() {
+                    return ToolExecutionOutput::err_text("Cancelled before mutation.");
+                }
                 let edit = replace_symbol(
                     &root,
                     &target,
@@ -1139,13 +1332,7 @@ impl CodeCompanionServer {
                     screenshot_undo.mark_text_edit(&root);
                 }
                 let out = self.edit_to_output(&root, &target, edit);
-                self.record_undo_journal_for(
-                    client_id,
-                    "replace_symbol",
-                    pre_cp.as_deref(),
-                    &out.files_written,
-                );
-                out
+                self.finish_edit_for(client_id, name, pre_cp.as_deref(), out)
             }
 
             "write_file" => {
@@ -1166,18 +1353,41 @@ impl CodeCompanionServer {
                     }
                 };
                 let pre_cp = self.record_checkpoint_for(client_id, "pre write_file", "write_file");
-                let edit = write_file(&root, &target, &params.content, Some(&undo));
-                if edit.changed {
-                    screenshot_undo.mark_text_edit(&root);
+                if self.request_cancel.is_cancelled() {
+                    return ToolExecutionOutput::err_text("Cancelled before mutation.");
                 }
-                let out = self.edit_to_output(&root, &target, edit);
-                self.record_undo_journal_for(
-                    client_id,
-                    "write_file",
-                    pre_cp.as_deref(),
-                    &out.files_written,
-                );
-                out
+                let out = if let Some(scope) = &self.trial {
+                    let captured = self.current_handle_for(client_id).and_then(|handle| {
+                        handle
+                            .checkpoints
+                            .matches_root_file(pre_cp.as_deref()?, &scope.name, &scope.baseline)
+                            .ok()
+                    });
+                    if captured != Some(true) || target != root.join(&scope.name) {
+                        return ToolExecutionOutput::err_text(
+                            "Trial capture failed. No edit attempted.",
+                        );
+                    }
+                    let mut out = ToolExecutionOutput::ok_text("Trial file written.");
+                    if let Err(err) = scope.write(
+                        &root,
+                        &params.content,
+                        &mut out.files_written,
+                        &self.request_cancel,
+                    ) {
+                        let mut failure = ToolExecutionOutput::err_text(format!("Trial write unconfirmed. Keep this copy and inspect versions before reset. {err}"));
+                        failure.files_written = out.files_written;
+                        return failure;
+                    }
+                    out
+                } else {
+                    let edit = write_file(&root, &target, &params.content, Some(&undo));
+                    if edit.changed {
+                        screenshot_undo.mark_text_edit(&root);
+                    }
+                    self.edit_to_output(&root, &target, edit)
+                };
+                self.finish_edit_for(client_id, name, pre_cp.as_deref(), out)
             }
 
             "undo_last_edit" => {
@@ -1203,6 +1413,31 @@ impl CodeCompanionServer {
                     None => None,
                 };
 
+                if let Some(scope) = &self.trial {
+                    let Some(handle) = self.current_handle_for(client_id) else {
+                        return ToolExecutionOutput::err_text("Trial history unavailable");
+                    };
+                    if target.as_ref() != Some(&root.join(&scope.name)) {
+                        return ToolExecutionOutput::blocked_text("Unexpected trial path");
+                    }
+                    let mut out = ToolExecutionOutput::ok_text("Trial edit undone.");
+                    if let Err(err) = scope.undo(
+                        &root,
+                        &handle,
+                        &mut out.files_written,
+                        &self.request_cancel,
+                        self.operation_id.as_deref(),
+                    ) {
+                        let mut failure = ToolExecutionOutput::err_text(format!("Trial undo unconfirmed. Keep this copy and inspect versions before reset. {err}"));
+                        failure.files_written = out.files_written;
+                        return failure;
+                    }
+                    return out;
+                }
+
+                if self.request_cancel.is_cancelled() {
+                    return ToolExecutionOutput::err_text("Cancelled before mutation.");
+                }
                 // 1a. Handle in-memory screenshot undo when targeting a tracked screenshot
                 //     in this workspace or when the most recent mutation in this workspace was a screenshot.
                 let prefer_screenshot_undo = match target.as_deref() {
@@ -1215,7 +1450,7 @@ impl CodeCompanionServer {
                             return ToolExecutionOutput::err_text(shot.message);
                         }
                         let rel = Self::make_display_rel(&root, &shot.path);
-                        self.mark_undo_journal_file_undone_for(client_id, &rel);
+                        let synced = self.mark_undo_journal_file_undone_for(client_id, &rel);
                         let mut result = ToolExecutionOutput::ok_text(shot.message);
                         result.files_written.push(FileWriteRecord {
                             path: rel,
@@ -1223,17 +1458,57 @@ impl CodeCompanionServer {
                             after_sha256: shot.after_sha256,
                             operation: "undo_screenshot".to_string(),
                         });
-                        return result;
+                        return if synced {
+                            result
+                        } else {
+                            result.journal_failed()
+                        };
                     }
                 }
 
                 // 1b. Try per-session in-memory undo scoped to `root`.
-                let mem = undo.undo_last_edit(&root, target.as_deref());
+                let mut confirmed_record = None;
+                let mem =
+                    undo.undo_last_edit_checked(&root, target.as_deref(), |path, expected| {
+                        let Some(handle) = self.current_handle_for(client_id) else {
+                            return false;
+                        };
+                        let rel = Self::make_display_rel(&root, path);
+                        confirmed_record = expected;
+                        handle
+                            .undo_journal
+                            .latest_pending_for_file(&rel)
+                            .is_ok_and(|pending| pending.map(|(record, _)| record.id) == expected)
+                            && !self.request_cancel.is_cancelled()
+                    });
+                if let Some(proof) = mem.published {
+                    let Some(path) = mem.path else {
+                        return ToolExecutionOutput::err_text(mem.message);
+                    };
+                    return ToolExecutionOutput::failed_change(
+                        mem.message,
+                        Self::make_display_rel(&root, &path),
+                        Some(proof),
+                    );
+                }
                 if mem.restored {
                     let mut result = ToolExecutionOutput::ok_text(mem.message);
                     if let Some(path) = mem.path {
                         let rel = Self::make_display_rel(&root, &path);
-                        self.mark_undo_journal_file_undone_for(client_id, &rel);
+                        // Never consume a newer record for the same path.
+                        let synced = match confirmed_record {
+                            None => true,
+                            Some(id) => self.current_handle_for(client_id).is_some_and(|handle| {
+                                matches!(
+                                    handle.undo_journal.mark_file_undone_for_operation(
+                                        id,
+                                        &rel,
+                                        self.operation_id.as_deref(),
+                                    ),
+                                    Ok(true)
+                                )
+                            }),
+                        };
                         result.files_written.push(FileWriteRecord {
                             path: rel,
                             before_sha256: mem
@@ -1246,6 +1521,9 @@ impl CodeCompanionServer {
                                 .map(|s| sha256_hex(s.as_bytes())),
                             operation: "undo".to_string(),
                         });
+                        if !synced {
+                            return result.journal_failed();
+                        }
                     }
                     return result;
                 }
@@ -1262,7 +1540,7 @@ impl CodeCompanionServer {
                             return ToolExecutionOutput::err_text(shot.message);
                         }
                         let rel = Self::make_display_rel(&root, &shot.path);
-                        self.mark_undo_journal_file_undone_for(client_id, &rel);
+                        let synced = self.mark_undo_journal_file_undone_for(client_id, &rel);
                         let mut result = ToolExecutionOutput::ok_text(shot.message);
                         result.files_written.push(FileWriteRecord {
                             path: rel,
@@ -1270,7 +1548,11 @@ impl CodeCompanionServer {
                             after_sha256: shot.after_sha256,
                             operation: "undo_screenshot".to_string(),
                         });
-                        return result;
+                        return if synced {
+                            result
+                        } else {
+                            result.journal_failed()
+                        };
                     }
                 }
 
@@ -1318,6 +1600,14 @@ impl CodeCompanionServer {
                         }
                     };
 
+                    if observed_command_cache(&record.tool, &mutation.path) {
+                        return ToolExecutionOutput::err_text(
+                            "This command cache is excluded from checkpoints. No change attempted.",
+                        );
+                    }
+                    if self.request_cancel.is_cancelled() {
+                        return ToolExecutionOutput::err_text("Cancelled before mutation.");
+                    }
                     if !disk_matches_expected_after(&target_path, mutation.after_sha256.as_deref())
                     {
                         return ToolExecutionOutput::err_text(format!(
@@ -1326,15 +1616,30 @@ impl CodeCompanionServer {
                     }
 
                     let before_sha = cc_storage::sha256_file(&target_path).ok();
-                    return match handle
-                        .checkpoints
-                        .restore_single_file(&record.checkpoint_id, &rel)
-                    {
+                    return match handle.checkpoints.restore_journal_file_checked(
+                        &record.checkpoint_id,
+                        &mutation,
+                        |file| {
+                            !self.request_cancel.is_cancelled()
+                                && disk_matches_expected_after(
+                                    file,
+                                    mutation.after_sha256.as_deref(),
+                                )
+                        },
+                    ) {
                         Ok(summary) => {
-                            if let Err(e) = handle.undo_journal.mark_file_undone(record.id, &rel) {
-                                tracing::warn!(path = %rel, error = %e, "Failed to mark undo journal entry undone");
-                            }
+                            let synced = matches!(
+                                handle.undo_journal.mark_file_undone_for_operation(
+                                    record.id,
+                                    &rel,
+                                    self.operation_id.as_deref(),
+                                ),
+                                Ok(true)
+                            );
                             if !summary.restored && !summary.removed {
+                                if !synced {
+                                    return ToolExecutionOutput::ok_text("").journal_failed();
+                                }
                                 return ToolExecutionOutput::ok_text(format!(
                                     "Nothing to undo for '{rel}' (file already matches pre-edit checkpoint {}).",
                                     summary.checkpoint_id
@@ -1364,11 +1669,13 @@ impl CodeCompanionServer {
                                     "checkpoint_single_restore".to_string()
                                 },
                             });
-                            result
+                            if synced {
+                                result
+                            } else {
+                                result.journal_failed()
+                            }
                         }
-                        Err(e) => ToolExecutionOutput::err_text(format!(
-                            "Single-file checkpoint restore failed for '{rel}': {e}"
-                        )),
+                        Err(e) => ToolExecutionOutput::checkpoint_failure(&rel, &e),
                     };
                 }
 
@@ -1411,6 +1718,27 @@ impl CodeCompanionServer {
                     validated_files.push((f, abs));
                 }
 
+                // Preserve all observations and validate the entire batch above.
+                // Excluded caches have no checkpoint bytes to restore. Never
+                // infer a deletion or mark their observations undone.
+                let observed = validated_files.len();
+                validated_files.retain(|(f, _)| !observed_command_cache(&record.tool, &f.path));
+                let caches = observed - validated_files.len();
+                if validated_files.is_empty() {
+                    return ToolExecutionOutput::err_text(
+                        "Only excluded command caches remain. No change attempted. Target a specific file to undo an earlier edit.",
+                    );
+                }
+                let cache_note = if caches == 0 {
+                    String::new()
+                } else {
+                    format!(" Left {caches} checkpoint-excluded cache file(s) untouched.")
+                };
+
+                // Check again at each file. Preserve earlier receipts on interruption.
+                if self.request_cancel.is_cancelled() {
+                    return ToolExecutionOutput::err_text("Cancelled before mutation.");
+                }
                 let mut restored_paths = Vec::new();
                 let mut removed_paths = Vec::new();
                 let mut files_written = Vec::new();
@@ -1418,23 +1746,24 @@ impl CodeCompanionServer {
 
                 for (f, abs) in validated_files {
                     let before_sha = cc_storage::sha256_file(&abs).ok();
-                    let summary = match handle
-                        .checkpoints
-                        .restore_single_file(&record.checkpoint_id, &f.path)
-                    {
+                    let summary = match handle.checkpoints.restore_journal_file_checked(
+                        &record.checkpoint_id,
+                        f,
+                        |file| {
+                            !self.request_cancel.is_cancelled()
+                                && disk_matches_expected_after(file, f.after_sha256.as_deref())
+                        },
+                    ) {
                         Ok(s) => s,
                         Err(e) => {
-                            return ToolExecutionOutput::err_text(format!(
-                                "Single-file checkpoint restore failed for '{}': {e}",
-                                f.path
-                            ));
+                            let mut failure = ToolExecutionOutput::checkpoint_failure(&f.path, &e);
+                            files_written.append(&mut failure.files_written);
+                            failure.files_written = files_written;
+                            return failure;
                         }
                     };
                     if backup_checkpoint_id.is_none() {
                         backup_checkpoint_id = summary.backup_checkpoint_id.clone();
-                    }
-                    if let Err(e) = handle.undo_journal.mark_file_undone(record.id, &f.path) {
-                        tracing::warn!(path = %f.path, error = %e, "Failed to mark undo journal entry undone");
                     }
                     if summary.removed {
                         removed_paths.push(f.path.clone());
@@ -1453,11 +1782,23 @@ impl CodeCompanionServer {
                             operation: "checkpoint_single_restore".to_string(),
                         });
                     }
+                    if !matches!(
+                        handle.undo_journal.mark_file_undone_for_operation(
+                            record.id,
+                            &f.path,
+                            self.operation_id.as_deref(),
+                        ),
+                        Ok(true)
+                    ) {
+                        let mut failure = ToolExecutionOutput::ok_text("");
+                        failure.files_written = files_written;
+                        return failure.journal_failed();
+                    }
                 }
 
                 if restored_paths.is_empty() && removed_paths.is_empty() {
                     return ToolExecutionOutput::ok_text(format!(
-                        "Nothing to undo (files already match pre-edit checkpoint {}).",
+                        "Nothing to undo (files already match pre-edit checkpoint {}).{cache_note}",
                         record.checkpoint_id
                     ));
                 }
@@ -1466,7 +1807,7 @@ impl CodeCompanionServer {
                     .map(|id| format!(" (pre-restore backup: {id})"))
                     .unwrap_or_default();
                 let mut result = ToolExecutionOutput::ok_text(format!(
-                    "In-memory undo empty; reverted {} edit from pre-edit shadow-git checkpoint {}: {} restored, {} removed{backup_note}.",
+                    "In-memory undo empty; reverted {} edit from pre-edit shadow-git checkpoint {}: {} restored, {} removed{backup_note}.{cache_note}",
                     record.tool,
                     record.checkpoint_id,
                     restored_paths.len(),
@@ -1569,7 +1910,8 @@ impl CodeCompanionServer {
                     Ok(p) => p,
                     Err(e) => return ToolExecutionOutput::err_text(e),
                 };
-                self.exec_governed_command(client_id, name, &policy, &params).await
+                self.exec_governed_command(client_id, name, &policy, &params)
+                    .await
             }
 
             "web_search" => {
@@ -1702,17 +2044,16 @@ impl CodeCompanionServer {
                     allow_localhost: policy.allow_localhost,
                 };
                 let text = custom_fetch_page(&params.url, opts, Some(validator.as_ref())).await;
-                let mut result = if text.starts_with("Error:")
-                    || text.starts_with("Error fetching '")
-                {
-                    if text.contains("Security Block:") {
-                        ToolExecutionOutput::blocked_text(text)
+                let mut result =
+                    if text.starts_with("Error:") || text.starts_with("Error fetching '") {
+                        if text.contains("Security Block:") {
+                            ToolExecutionOutput::blocked_text(text)
+                        } else {
+                            ToolExecutionOutput::err_text(text)
+                        }
                     } else {
-                        ToolExecutionOutput::err_text(text)
-                    }
-                } else {
-                    ToolExecutionOutput::ok_text(text)
-                };
+                        ToolExecutionOutput::ok_text(text)
+                    };
                 result.egress_url = Some(params.url);
                 result
             }
@@ -1778,7 +2119,9 @@ impl CodeCompanionServer {
                     None => (None, None),
                 };
 
-                let screenshot_before = screenshot_out.as_deref().and_then(snapshot_screenshot_before);
+                let screenshot_before = screenshot_out
+                    .as_deref()
+                    .and_then(snapshot_screenshot_before);
                 let validator = self.build_egress_validator(&policy);
                 let opts = BrowserOptions {
                     wait_ms: params.wait_ms,
@@ -1833,15 +2176,9 @@ impl CodeCompanionServer {
                         after_sha256,
                         operation: "screenshot".to_string(),
                     });
-                    self.record_undo_journal_for(
-                        client_id,
-                        "inspect_browser_page",
-                        pre_cp.as_deref(),
-                        &files_written,
-                    );
                 }
 
-                ToolExecutionOutput {
+                let out = ToolExecutionOutput {
                     content,
                     is_error: false,
                     status: EntryStatus::Allowed,
@@ -1850,7 +2187,8 @@ impl CodeCompanionServer {
                     files_written,
                     command_argv: None,
                     egress_url,
-                }
+                };
+                self.finish_edit_for(client_id, name, pre_cp.as_deref(), out)
             }
 
             _ => ToolExecutionOutput::err_text(format!("Unknown tool: '{name}'")),
@@ -1863,24 +2201,26 @@ impl CodeCompanionServer {
         target: &Path,
         edit: cc_tools::editor::EditOutcome,
     ) -> ToolExecutionOutput {
-        if edit.blocked_by_syntax || (!edit.changed && edit.message.starts_with("Error:")) {
-            return ToolExecutionOutput::err_text(edit.message);
+        if edit.blocked_by_syntax || !edit.changed {
+            return ToolExecutionOutput::failed_change(
+                edit.message,
+                Self::make_display_rel(root, target),
+                edit.published,
+            );
         }
         let mut out = ToolExecutionOutput::ok_text(edit.message);
-        if edit.changed {
-            out.files_written.push(FileWriteRecord {
-                path: Self::make_display_rel(root, target),
-                before_sha256: edit
-                    .before_content
-                    .as_deref()
-                    .map(|s| sha256_hex(s.as_bytes())),
-                after_sha256: edit
-                    .after_content
-                    .as_deref()
-                    .map(|s| sha256_hex(s.as_bytes())),
-                operation: edit.operation,
-            });
-        }
+        out.files_written.push(FileWriteRecord {
+            path: Self::make_display_rel(root, target),
+            before_sha256: edit
+                .before_content
+                .as_deref()
+                .map(|s| sha256_hex(s.as_bytes())),
+            after_sha256: edit
+                .after_content
+                .as_deref()
+                .map(|s| sha256_hex(s.as_bytes())),
+            operation: edit.operation,
+        });
         out
     }
 
@@ -1957,13 +2297,14 @@ impl CodeCompanionServer {
         let exec_args: Vec<String> = hardened_argv.iter().skip(1).cloned().collect();
 
         let pre_cp = if policy.permission_profile.can_write() {
-            self.record_checkpoint_for(client_id, &format!("pre {tool_name}"), tool_name)
+            tokio::task::block_in_place(|| {
+                self.record_checkpoint_for(client_id, &format!("pre {tool_name}"), tool_name)
+            })
         } else {
             None
         };
 
-        let before_digests: BTreeMap<String, String> =
-            snapshot_workspace_digests(root).unwrap_or_default();
+        let before_digests = snapshot_workspace_digests(root);
         let before_text_digests: BTreeMap<String, String> = snapshot_text_digests(root);
         // Must run BEFORE CleanRoomSession::prepare so `.code-companion/sandbox_{home,tmp}` exist.
         let scrubbed_env = build_scrubbed_env(root);
@@ -2056,6 +2397,9 @@ impl CodeCompanionServer {
             }
         }
 
+        if self.request_cancel.is_cancelled() {
+            return ToolExecutionOutput::err_text("Cancelled before command launch.");
+        }
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
@@ -2088,11 +2432,19 @@ impl CodeCompanionServer {
             buf
         });
 
-        let wait_res =
-            tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()).await;
+        // Cancel through the same process-group cleanup and workspace scan
+        // as a timeout. Dropping the whole handler here would lose undo data.
+        let wait_res = tokio::select! {
+            biased;
+            _ = self.request_cancel.cancelled() => Err("Command cancelled. Inspect partial effects.".to_owned()),
+            result = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()) =>
+                result.map_err(|_| format!(
+                    "Error: Command timed out after {timeout_secs} seconds (override with CODE_COMPANION_COMMAND_TIMEOUT_SECS)."
+                )),
+        };
 
         let mut out = match wait_res {
-            Err(_) => {
+            Err(timeout_msg) => {
                 #[cfg(unix)]
                 if let Some(pid) = child_pid {
                     // Kill the entire process group so grandchildren (e.g., background sleep) die immediately.
@@ -2104,9 +2456,6 @@ impl CodeCompanionServer {
                 let _ = child.wait().await;
                 stdout_task.abort();
                 stderr_task.abort();
-                let timeout_msg = format!(
-                    "Error: Command timed out after {timeout_secs} seconds (override with CODE_COMPANION_COMMAND_TIMEOUT_SECS)."
-                );
                 if let Some(ref session) = cleanroom_session {
                     let hits = session.scan_workspace_writes(&before_text_digests);
                     if !hits.is_empty() {
@@ -2188,17 +2537,60 @@ impl CodeCompanionServer {
 
         drop(cleanroom_session);
 
-        let after_digests: BTreeMap<String, String> =
-            snapshot_workspace_digests(root).unwrap_or_default();
-        let files_written = diff_workspace_digests(&before_digests, &after_digests);
-        if !files_written.is_empty() {
-            self.record_undo_journal_for(client_id, tool_name, pre_cp.as_deref(), &files_written);
-        }
-
+        let files_written = match (before_digests, snapshot_workspace_digests(root)) {
+            (Ok(before), Ok(after)) => diff_workspace_digests(&before, &after),
+            _ => {
+                // A failed sample must never become an empty tree and fabricated undo records.
+                let warning = "Workspace comparison incomplete. Command effects are unknown.";
+                tracing::warn!("{warning}");
+                out.reason = Some(match out.reason.take() {
+                    Some(reason) => format!("{reason} {warning}"),
+                    None => warning.to_string(),
+                });
+                out.content.push(ContentBlock::text(warning));
+                Vec::new()
+            }
+        };
         out.command_argv = Some(hardened_argv);
         out.files_written = files_written;
+        if out
+            .files_written
+            .iter()
+            .any(|w| observed_command_cache(tool_name, &w.path))
+        {
+            out.content.push(ContentBlock::text(
+                "Command cache changes are logged. Checkpoint undo leaves those caches untouched.",
+            ));
+        }
+        // A failed command may still have left changes. Keep its output and
+        // journal those observations while signalling partial completion.
+        if !out.files_written.is_empty() && out.status == EntryStatus::Error {
+            out.is_error = true;
+        }
+        if !out.files_written.is_empty()
+            && !tokio::task::block_in_place(|| {
+                self.record_undo_journal_for(
+                    client_id,
+                    tool_name,
+                    pre_cp.as_deref(),
+                    &out.files_written,
+                )
+            })
+        {
+            return out.journal_failed();
+        }
         out
     }
+}
+
+// Only command observations of known checkpoint-excluded caches qualify.
+// Keep the regular path policy and all digest checks for every other file.
+fn observed_command_cache(tool: &str, path: &str) -> bool {
+    matches!(tool, "run_command" | "run_safe_command")
+        && (path.ends_with(".pyc")
+            || path
+                .split('/')
+                .any(|part| matches!(part, ".pytest_cache" | ".ruff_cache" | ".mypy_cache")))
 }
 
 fn is_security_block_output(text: &str) -> bool {
@@ -2379,6 +2771,16 @@ fn parse_headers_json(raw: Option<&str>) -> Result<Vec<(String, String)>, String
 
 impl ServerHandler for CodeCompanionServer {
     fn get_info(&self) -> ServerConfig {
+        if let Some(scope) = &self.trial {
+            return ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+                .with_server_info(Implementation::new("Code-Companion", env!("CARGO_PKG_VERSION")))
+                .with_instructions(format!(
+                    "Disposable copy of {} only. Supply this filename to every tool. One pending edit at a time. No original changes or behavior verification.{}",
+                    scope.name, if scope.require_operation_key {
+                        " Read first. For each new write or undo, echo the latest successful result's _meta code-companion/operation key in request _meta. Keep the original key on retries. Never automatically retry with a fresh key."
+                    } else { "" }
+                ));
+        }
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new(
                 "Code-Companion",
@@ -2397,7 +2799,10 @@ impl ServerHandler for CodeCompanionServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListToolsResult, McpError>> + Send + '_ {
-        let tools = tools_for_profile(self.state.tool_profile_arg);
+        let mut tools = tools_for_profile(self.state.tool_profile_arg);
+        if let Some(scope) = &self.trial {
+            tools.retain(|tool| scope.allows(&tool.name));
+        }
         std::future::ready(Ok(ListToolsResult {
             tools,
             ..Default::default()
@@ -2407,6 +2812,7 @@ impl ServerHandler for CodeCompanionServer {
     fn get_tool(&self, name: &str) -> Option<Tool> {
         tools_for_profile(self.state.tool_profile_arg)
             .into_iter()
+            .filter(|t| self.trial.as_ref().is_none_or(|s| s.allows(&t.name)))
             .find(|t| t.name.as_ref() == name)
     }
 
@@ -2430,25 +2836,114 @@ impl ServerHandler for CodeCompanionServer {
             .or_else(current_http_client_id)
             .unwrap_or_else(|| self.client_id.clone());
 
-        let outcome = if !ToolProfile::Full.allows_tool(&name) {
+        let origin = self.current_root_for(&client_id);
+        let mut call = self.clone();
+        call.bound_root = Some(origin.clone());
+        call.request_cancel = context.ct;
+        let supplied = context.meta.get(crate::trial::OPERATION_KEY);
+
+        let args = request
+            .arguments
+            .map(Value::Object)
+            .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+        // One attempt spans dispatch, ledger append and the final observation.
+        let _guard = match &self.trial {
+            Some(scope) => Some(scope.gate.lock().await),
+            None => None,
+        };
+        let attempt = if let Some(scope) = &self.trial {
+            match scope.begin(
+                &self.state.initial_root,
+                &self.session_id,
+                &client_id,
+                &name,
+                &args,
+                supplied,
+            ) {
+                Ok(attempt) => attempt,
+                Err(_) => {
+                    let message = "Trial history unavailable or full. No operation attempted. Inspect the trial or reset.";
+                    let error = CallToolResult::error(vec![ContentBlock::text(message)]);
+                    return Ok(CallToolResponse::Complete(error));
+                }
+            }
+        } else {
+            None
+        };
+
+        let observed = self.observer.as_ref().and_then(|observer| {
+            match observer.begin(&origin, &self.session_id, &client_id, &name, &args) {
+                Ok(id) => Some((observer, id)),
+                Err(_) => {
+                    tracing::warn!(
+                        "Task observation unavailable. Tool still governed by ordinary policy."
+                    );
+                    None
+                }
+            }
+        });
+        call.operation_id = if let Some(ref a) = attempt {
+            Some(a.id.clone())
+        } else if let Some((_, ref id)) = observed {
+            Some(id.clone())
+        } else if self.observer.is_none() {
+            Some(uuid::Uuid::new_v4().to_string())
+        } else {
+            // Observation was requested at launch but failed to record begin;
+            // never mint an unrecorded ID that looks observed.
+            None
+        };
+        // Even a cancelled request queued behind the trial gate gets its own
+        // attempt. Never let it reach dispatch once its turn arrives.
+        let mut outcome = if call.request_cancel.is_cancelled() {
+            ToolExecutionOutput::err_text("Cancelled before dispatch.")
+        } else if let Some(reason) = attempt.as_ref().and_then(|a| a.refusal.as_ref()) {
+            ToolExecutionOutput::blocked_text(reason.clone())
+        } else if supplied.is_some()
+            && !self.trial.as_ref().is_some_and(|s| s.require_operation_key)
+        {
+            ToolExecutionOutput::blocked_text("Operation keys require a guarded trial.")
+        } else if !ToolProfile::Full.allows_tool(&name) {
             ToolExecutionOutput::err_text(format!("Unknown tool '{name}'."))
         } else if !tool_profile.allows_tool(&name) {
             ToolExecutionOutput::blocked_text(format!(
                 "Security Block: Tool '{name}' is not enabled under tool profile '{tool_profile}'."
             ))
+        } else if matches!(
+            name.as_str(),
+            "write_file"
+                | "replace_content"
+                | "replace_lines"
+                | "replace_symbol"
+                | "undo_last_edit"
+        ) {
+            // These handlers do synchronous filesystem and Git work. Hand the
+            // runtime worker back while waiting for locks, even with a single
+            // worker. Keep the future, trial gate and receipts in this request.
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current()
+                    .block_on(call.dispatch_tool(&client_id, &name, args))
+            })
         } else {
-            let args = request
-                .arguments
-                .map(Value::Object)
-                .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-            self.dispatch_tool(&client_id, &name, args).await
+            call.dispatch_tool(&client_id, &name, args).await
         };
 
+        // Once a mutation has started, finish journaling its effects even if
+        // the peer has stopped waiting. Never discard the file receipts.
+        if call.request_cancel.is_cancelled() && outcome.status == EntryStatus::Allowed {
+            let msg = "Cancellation observed after dispatch. Inspect effects before retrying.";
+            outcome.status = EntryStatus::Error;
+            outcome.is_error = true;
+            outcome.reason = Some(msg.into());
+            outcome.content = vec![ContentBlock::text(msg)];
+        }
         let (mut final_content, secrets_scrubbed) = Self::scrub_output_content(outcome.content);
         let duration_ms = started.elapsed().as_millis() as u64;
         let mut is_error = outcome.is_error;
+        let recorded_writes = outcome.files_written.len();
+        let file_success = !is_error && recorded_writes > 0 && outcome.command_argv.is_none();
 
-        if let Err(ledger_err) = self.log_entry_for(
+        let ledger = call.log_entry_for(
             &client_id,
             LedgerEntryDraft {
                 timestamp: None,
@@ -2465,9 +2960,13 @@ impl ServerHandler for CodeCompanionServer {
                 secrets_scrubbed,
                 duration_ms,
             },
-        ) {
+        );
+        if let Err(ref ledger_err) = ledger {
             let (scrubbed_err, _) =
                 scrub_secrets(&format!("Activity ledger write failed: {ledger_err}"));
+            if file_success {
+                final_content.clear();
+            }
             if let Some(first_text) = final_content.first().and_then(|b| b.as_text()) {
                 let combined = format!("{scrubbed_err}\n\n{}", first_text.text);
                 final_content[0] = ContentBlock::text(combined);
@@ -2477,11 +2976,76 @@ impl ServerHandler for CodeCompanionServer {
             is_error = true;
         }
 
+        if let Some((observer, id)) = observed {
+            if observer
+                .finish(
+                    &id,
+                    outcome.status,
+                    ledger.as_ref().ok().cloned(),
+                    &call.request_cancel,
+                )
+                .is_err()
+            {
+                tracing::warn!(
+                    "Task observation incomplete. Inspect the task before relying on the result."
+                );
+            }
+        }
+
+        if let (Some(scope), Some(attempt)) = (&self.trial, attempt) {
+            if scope
+                .finish(
+                    &self.state.initial_root,
+                    &attempt.id,
+                    outcome.status,
+                    ledger.ok(),
+                    &call.request_cancel,
+                )
+                .is_err()
+            {
+                let message = "Trial outcome recording failed. Effects are uncertain. Inspect before retrying.";
+                final_content.insert(0, ContentBlock::text(message));
+                is_error = true;
+            }
+        }
+        // Some clients display only the first text block and discard MCP metadata.
+        if is_error && recorded_writes > 0 {
+            let warning = format!("Partial operation. File changes observed: {recorded_writes}. Inspect the files and undo history before retrying.");
+            if let Some(first) = final_content.first().and_then(|b| b.as_text()) {
+                final_content[0] = ContentBlock::text(format!("{warning}\n\n{}", first.text));
+            } else {
+                final_content.insert(0, ContentBlock::text(warning));
+            }
+        }
         let result = if is_error {
             CallToolResult::error(final_content)
         } else {
             CallToolResult::success(final_content)
         };
+        let mut result = result;
+        if is_error {
+            let status = if outcome.status == EntryStatus::Allowed {
+                EntryStatus::Error
+            } else {
+                outcome.status
+            };
+            result.meta.get_or_insert_with(Default::default).insert(
+                "code-companion/completion".into(),
+                status.completion(recorded_writes).into(),
+            );
+        } else {
+            if let Some(key) = self
+                .trial
+                .as_ref()
+                .filter(|s| s.require_operation_key)
+                .and_then(|s| s.next_operation_key(&self.state.initial_root).ok())
+            {
+                result
+                    .meta
+                    .get_or_insert_with(Default::default)
+                    .insert(crate::trial::OPERATION_KEY.into(), key.into());
+            }
+        }
         Ok(CallToolResponse::Complete(result))
     }
 }
@@ -2490,6 +3054,37 @@ impl ServerHandler for CodeCompanionServer {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_new_authenticated_client_starts_at_the_initial_root_even_on_a_reused_session() {
+        let a = tempdir().unwrap();
+        let b = tempdir().unwrap();
+        let state = SharedServerState::new(ServerRuntimeConfig {
+            workspace_root: a.path().to_owned(),
+            profile: ProfileArg::ReadOnly,
+            tool_profile: ToolProfileArg::Full,
+            allow_interpreters: false,
+            allow_roots: vec![b.path().to_owned()],
+            strict_domains: true,
+            allow_domains: vec![],
+            allow_localhost: false,
+            browser_allow_localhost: false,
+            browser_allow_external: false,
+            bound_http_port: None,
+            allow_network: false,
+            unsafe_no_sandbox: false,
+        })
+        .unwrap();
+        let start = state.initial_root.clone();
+        let other = state.initial_extra_roots[0].clone();
+        let session = RwLock::new(start.clone());
+        state.set_active_root_for("client-a", &session, other.clone());
+        assert_eq!(state.active_root_for("client-a", &session), other);
+        assert_eq!(state.active_root_for("default", &session), start);
+        state.set_active_root_for("default", &session, other.clone());
+        assert_eq!(state.active_root_for("default", &session), other);
+        assert_eq!(state.active_root_for("client-b", &session), start);
+    }
 
     #[test]
     fn screenshot_undo_isolates_workspaces_and_blocks_external_modifications() {

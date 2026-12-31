@@ -450,6 +450,25 @@ impl CheckpointManager {
         })
     }
 
+    /// Confirm a selected top-level file was actually captured, including its exact bytes.
+    pub fn matches_root_file(
+        &self,
+        id: &str,
+        name: &str,
+        expected_sha256: &str,
+    ) -> Result<bool, StorageError> {
+        if name.starts_with(['-', '.'])
+            || name.contains(['/', '\\', ':'])
+            || !is_safe_workspace_rel_path(name)
+        {
+            return Err(StorageError::InvalidInput("invalid root filename".into()));
+        }
+        let commit = self.resolve_commit_id(id)?;
+        let blob = format!("{commit}:{name}");
+        let output = self.run_git_checked(&self.index_file, ["cat-file", "blob", &blob])?;
+        Ok(crate::sha256_hex(&output.stdout) == expected_sha256)
+    }
+
     /// Restores (or removes, if absent in `id`) a single relative file path from checkpoint `id`
     /// without modifying any other file in the workspace. Automatically creates a pre-restore
     /// backup checkpoint first.
@@ -457,6 +476,38 @@ impl CheckpointManager {
         &self,
         id: &str,
         rel_path: &str,
+    ) -> Result<FileRestoreSummary, StorageError> {
+        self.restore_single_file_checked(id, rel_path, |_| true)
+    }
+
+    /// The caller's earlier check may predate a long wait for the checkpoint lock.
+    /// Check again after acquiring it and after preparing the backup and index.
+    pub fn restore_single_file_checked(
+        &self,
+        id: &str,
+        rel_path: &str,
+        matches: impl Fn(&Path) -> bool,
+    ) -> Result<FileRestoreSummary, StorageError> {
+        self.restore_file_inner(id, rel_path, None, matches)
+    }
+
+    /// Undo only when the pre-edit checkpoint agrees with this journal entry.
+    /// A file omitted by Git ignore rules is not evidence of creation.
+    pub fn restore_journal_file_checked(
+        &self,
+        id: &str,
+        mutation: &PersistedFileMutation,
+        matches: impl Fn(&Path) -> bool,
+    ) -> Result<FileRestoreSummary, StorageError> {
+        self.restore_file_inner(id, &mutation.path, Some(mutation), matches)
+    }
+
+    fn restore_file_inner(
+        &self,
+        id: &str,
+        rel_path: &str,
+        mutation: Option<&PersistedFileMutation>,
+        matches: impl Fn(&Path) -> bool,
     ) -> Result<FileRestoreSummary, StorageError> {
         let _guard = self
             .lock
@@ -476,6 +527,17 @@ impl CheckpointManager {
             )));
         }
 
+        let full_path = self.workspace_root.join(&normalized);
+        let validate = || {
+            if matches(&full_path) {
+                Ok(())
+            } else {
+                Err(StorageError::InvalidInput(format!(
+                    "file changed while preparing undo: {normalized:?}"
+                )))
+            }
+        };
+        validate()?;
         let backup_checkpoint_id = self
             .create_checkpoint_locked(
                 PRE_RESTORE_BACKUP_LABEL,
@@ -495,9 +557,25 @@ impl CheckpointManager {
             .into_iter()
             .any(|p| p == normalized);
 
+        if let Some(change) = mutation {
+            let agrees = match (existed_in_checkpoint, change.before_sha256.as_deref()) {
+                (false, None) => true,
+                (true, Some(expected)) => {
+                    let object = format!("{commit_id}:{normalized}");
+                    let output = self.run_git_checked(&tmp_index, ["cat-file", "blob", &object])?;
+                    crate::sha256_hex(&output.stdout) == expected
+                }
+                _ => false,
+            };
+            if !agrees {
+                return Err(StorageError::InvalidInput(format!(
+                    "checkpoint cannot confirm original contents of '{normalized}'. File left untouched."
+                )));
+            }
+        }
+
         let mut restored = false;
         let mut removed = false;
-        let full_path = self.workspace_root.join(&normalized);
 
         if existed_in_checkpoint {
             if let Ok(meta) = fs::symlink_metadata(&full_path) {
@@ -509,11 +587,19 @@ impl CheckpointManager {
             }
             let diff_out = self.run_git_checked(
                 &tmp_index,
-                ["diff", "--name-only", "--no-renames", "-z", "--", &normalized],
+                [
+                    "diff",
+                    "--name-only",
+                    "--no-renames",
+                    "-z",
+                    "--",
+                    &normalized,
+                ],
             )?;
             let needs_restore = !split_nul(&diff_out.stdout).is_empty()
                 || fs::symlink_metadata(&full_path).is_err();
             if needs_restore {
+                validate()?;
                 self.checkout_index_paths(&tmp_index, std::slice::from_ref(&normalized))?;
                 restored = true;
             }
@@ -523,6 +609,7 @@ impl CheckpointManager {
                     "refusing to remove directory: {normalized:?}"
                 )));
             }
+            validate()?;
             fs::remove_file(&full_path)?;
             removed = true;
             if let Some(parent) = Path::new(&normalized).parent() {
@@ -953,6 +1040,10 @@ pub struct PersistedFileMutation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersistedEditRecord {
     pub id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undo_operations: Vec<String>,
     pub timestamp: String,
     pub client_id: String,
     pub tool: String,
@@ -1019,6 +1110,18 @@ impl UndoJournal {
         checkpoint_id: &str,
         files: Vec<PersistedFileMutation>,
     ) -> Result<PersistedEditRecord, StorageError> {
+        self.append_for_operation(None, client_id, tool, checkpoint_id, files)
+    }
+
+    /// Appends a new edit record optionally bound to a durable `operation_id`.
+    pub fn append_for_operation(
+        &self,
+        operation_id: Option<&str>,
+        client_id: &str,
+        tool: &str,
+        checkpoint_id: &str,
+        files: Vec<PersistedFileMutation>,
+    ) -> Result<PersistedEditRecord, StorageError> {
         let normalized_files: Vec<PersistedFileMutation> = files
             .into_iter()
             .filter_map(|mut f| {
@@ -1055,6 +1158,8 @@ impl UndoJournal {
         let undone = normalized_files.iter().all(|f| f.undone);
         let record = PersistedEditRecord {
             id,
+            operation_id: operation_id.map(ToOwned::to_owned),
+            undo_operations: Vec::new(),
             timestamp: Utc::now().to_rfc3339(),
             client_id: client_id.to_string(),
             tool: tool.to_string(),
@@ -1139,6 +1244,16 @@ impl UndoJournal {
         record_id: u64,
         rel_path: &str,
     ) -> Result<bool, StorageError> {
+        self.mark_file_undone_for_operation(record_id, rel_path, None)
+    }
+
+    /// Marks `rel_path` as undone inside record `record_id`, recording `operation_id` when given.
+    pub fn mark_file_undone_for_operation(
+        &self,
+        record_id: u64,
+        rel_path: &str,
+        operation_id: Option<&str>,
+    ) -> Result<bool, StorageError> {
         let target = normalize_journal_rel_path(rel_path);
         if target.is_empty() {
             return Ok(false);
@@ -1159,6 +1274,11 @@ impl UndoJournal {
             }
             if changed {
                 record.undone = record.files.iter().all(|f| f.undone);
+                if let Some(op) = operation_id {
+                    if !record.undo_operations.iter().any(|existing| existing == op) {
+                        record.undo_operations.push(op.to_string());
+                    }
+                }
             }
         }
         if changed {
@@ -1170,6 +1290,15 @@ impl UndoJournal {
     /// Marks the latest un-undone mutation matching `rel_path` as undone (used to keep the
     /// persistent journal synchronized with in-memory text/screenshot undo).
     pub fn mark_latest_file_undone(&self, rel_path: &str) -> Result<bool, StorageError> {
+        self.mark_latest_file_undone_for_operation(rel_path, None)
+    }
+
+    /// Marks the latest un-undone mutation matching `rel_path` as undone, recording `operation_id`.
+    pub fn mark_latest_file_undone_for_operation(
+        &self,
+        rel_path: &str,
+        operation_id: Option<&str>,
+    ) -> Result<bool, StorageError> {
         let target = normalize_journal_rel_path(rel_path);
         if target.is_empty() {
             return Ok(false);
@@ -1193,6 +1322,11 @@ impl UndoJournal {
             {
                 file.undone = true;
                 record.undone = record.files.iter().all(|f| f.undone);
+                if let Some(op) = operation_id {
+                    if !record.undo_operations.iter().any(|existing| existing == op) {
+                        record.undo_operations.push(op.to_string());
+                    }
+                }
                 changed = true;
                 break;
             }
@@ -1281,6 +1415,10 @@ impl UndoJournal {
             return Err(StorageError::Io(err));
         }
         let _ = set_owner_only_permissions(&self.journal_path);
+        #[cfg(unix)]
+        if let Some(parent) = self.journal_path.parent() {
+            fs::File::open(parent)?.sync_all()?;
+        }
         Ok(())
     }
 }
@@ -1297,6 +1435,39 @@ fn normalize_journal_rel_path(path: &str) -> String {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn journal_restore_requires_matching_pre_edit_bytes_or_confirmed_creation() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join(".gitignore"), "ignored.txt\n").unwrap();
+        for path in ["ignored.txt", "kept.txt"] {
+            fs::write(root.join(path), "original").unwrap();
+        }
+        let mgr = CheckpointManager::new(root).unwrap();
+        let cp = mgr
+            .ensure_pre_edit_checkpoint("before", Some("write_file"))
+            .unwrap();
+        for (name, before) in [
+            ("ignored.txt", Some("original")),
+            ("kept.txt", Some("wrong")),
+            ("kept.txt", None),
+        ] {
+            let target = root.join(name);
+            fs::write(&target, "current").unwrap();
+            let mutation = PersistedFileMutation {
+                path: name.into(),
+                before_sha256: before.map(|s| crate::sha256_hex(s.as_bytes())),
+                after_sha256: Some(crate::sha256_hex(b"current")),
+                undone: false,
+            };
+            let err = mgr
+                .restore_journal_file_checked(&cp.id, &mutation, |_| true)
+                .unwrap_err();
+            assert!(err.to_string().contains("cannot confirm original"), "{err}");
+            assert_eq!(fs::read_to_string(target).unwrap(), "current");
+        }
+    }
 
     #[test]
     fn works_in_non_git_workspace_and_is_idempotent() {
@@ -1814,5 +1985,54 @@ mod tests {
 
         assert!(journal.mark_record_undone(rec1.id).unwrap());
         assert!(journal.latest_pending_record().unwrap().is_none());
+    }
+
+    #[test]
+    fn undo_journal_binds_operation_ids_while_omitting_empty_fields() {
+        let dir = tempdir().unwrap();
+        let journal = UndoJournal::new(dir.path()).unwrap();
+
+        let legacy = journal
+            .append(
+                "client-1",
+                "write_file",
+                "cp1",
+                vec![PersistedFileMutation {
+                    path: "a.txt".into(),
+                    before_sha256: Some("b1".into()),
+                    after_sha256: Some("a1".into()),
+                    undone: false,
+                }],
+            )
+            .unwrap();
+        let raw_legacy = fs::read_to_string(journal.path()).unwrap();
+        assert!(!raw_legacy.contains("operation_id"));
+        assert!(!raw_legacy.contains("undo_operations"));
+        assert_eq!(legacy.operation_id, None);
+        assert!(legacy.undo_operations.is_empty());
+
+        let bound = journal
+            .append_for_operation(
+                Some("op-write-1"),
+                "client-1",
+                "write_file",
+                "cp2",
+                vec![PersistedFileMutation {
+                    path: "a.txt".into(),
+                    before_sha256: Some("a1".into()),
+                    after_sha256: Some("a2".into()),
+                    undone: false,
+                }],
+            )
+            .unwrap();
+        assert_eq!(bound.operation_id.as_deref(), Some("op-write-1"));
+        assert!(
+            journal
+                .mark_file_undone_for_operation(bound.id, "a.txt", Some("op-undo-1"))
+                .unwrap()
+        );
+        let records = journal.read_records().unwrap();
+        assert_eq!(records[1].operation_id.as_deref(), Some("op-write-1"));
+        assert_eq!(records[1].undo_operations, vec!["op-undo-1"]);
     }
 }

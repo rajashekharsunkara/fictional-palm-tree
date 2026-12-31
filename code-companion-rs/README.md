@@ -168,6 +168,143 @@ code-companion service print --os macos --tunnel cloudflared --root /path/to/rep
 code-companion service print --os windows --tunnel none --root C:\path\to\repo
 ```
 
+### Observe ordinary workspace activity on Linux (experimental)
+
+Use this when you want a local record of what happened during ordinary work. **Edits here affect your actual project.** For a disposable copy use [a trial](#preview-one-generated-file-on-linux-experimental).
+
+```bash
+code-companion task start --root /path/to/project --file src/template.js
+# Set TASK_ID to the task field from the returned JSON.
+code-companion serve --root /path/to/project --observe-task "$TASK_ID"
+# Inspect from another terminal or after closing the client.
+code-companion task status "$TASK_ID" --root /path/to/project
+```
+
+Use the second command as the local MCP client's stdio launch command. Each client must opt in separately. Repeat the same `--allow-root` arguments in the same order on all three commands if extra workspaces are needed. Task IDs confer no access. The server still applies its own permissions. HTTP and unsandboxed sessions cannot attach. Linux with `openat2` is required.
+
+Choose an existing non-sensitive UTF-8 file of at most 1 MiB under the primary root. Use a plain relative path without hidden components, links or nested repositories. Keep the private config folder outside repositories and all allowed workspaces. The folder `tasks/<id>` keeps the relative file name, digests, timing, session and operation IDs, tool names and recorded results. The normal activity ledger remains separate. Close attached sessions before removing the private record.
+
+The observer samples the same primary file even when a call runs in another workspace. Each call's `origin` identifies its starting root. `roots` lists the primary and extra root identities in order. A change between samples has unknown authorship. `overlaps` includes unfinished earlier calls. `ledger_matched` checks the referenced activity entry for a declared root. It can be false for a switched subdirectory, a damaged log or a log over 16 MiB.
+
+Coverage is always partial. At 512 calls or 4 MiB, start another task. After attachment, an observation failure warns on stderr while ordinary tools keep their normal behavior. A missed start leaves a gap marker if storage is available. A missing finish stays unresolved. Check current files before retrying. The report never confirms a goal, proves delivery or verifies application behavior.
+
+### Concurrent edits and undo
+
+**Avoid saving the same file from another editor during an ordinary edit or undo.** An external save can still be lost between the final check and the write. An editor with the old file open can also save to a file that undo has already removed or replaced. Finish or save outstanding work in a separate copy before testing concurrent work. Check the file on disk before closing a buffer that contains an independent change.
+
+Cooperating Code Companion servers using one workspace state directory now refuse overlapping text writes, replacements and undo. The lock covers the workspace, including edits to different files. Wait for the other operation, inspect the result and decide whether the requested change still applies. Reads remain available. If a server reports stale undo history, inspect the latest edit before reopening. Undo after restart can act on another session's most recent edit.
+
+The lock is independent of task observation. External editors, commands, older servers and other workspace roots can bypass it. An activity receipt describes the recorded operation. It cannot establish that every intervening save survived.
+
+### If an operation stops partway through
+
+If a tool reports **Partial operation**, stop automatic retries. Save any unsaved buffers separately and compare the files, activity log and undo history. A command can leave changes even when its tests failed. Check its exit code and output. Command receipts compare workspace snapshots and may include changes made by another program.
+
+- If recording undo failed, keep the original session open. An in-memory undo may still be available for a text edit after storage is repaired. A restarted session needs a valid matching record. Never edit the journal by hand to force a retry.
+- If a batch undo stopped, inspect which files were already restored. A retry uses the remaining pending entries, subject to fresh file checks. If marking a restore failed, the journal itself can be stale. Preserve the current files separately before deciding how to proceed.
+- If the activity log was unavailable, the tool can report a partial change even though task status cannot confirm it later. Missing records give no assurance that the workspace is unchanged.
+
+For dispatched errors, MCP clients can read `_meta["code-companion/completion"]`. Linux `task status` also shows `completion` and, when a matching activity record is available, `recorded_writes`. Persisted records in `undo_journal.json` record their originating `operation_id` and any `undo_operations` that reverted them; if `undo_journal.json` is damaged, missing after an allowed write, or contradicts the activity record, `task status` sets `journal_conflict: true` and downgrades `completion` to `unknown` (also preventing a clean task link). A failed call with observed changes is `partial`. A blocked call without recorded writes is `refused`. Other failures without writes or missing evidence are `unknown`. A matched allowed call without journal conflicts is `completed`. These labels describe tool execution only. Always check verification and cancellation separately.
+
+### Undo after restart
+
+Restart undo compares the file on disk with the recorded result and checks the recorded original against the checkpoint. If Git omitted an existing file, its original bytes may never have been captured. Undo refuses when the checkpoint is missing those bytes or has a different digest. Keep your own backup of ignored files. An in-memory undo can have information the checkpoint lacks.
+
+Command changes inside `.pytest_cache`, `.ruff_cache`, `.mypy_cache` and files ending in `.pyc` stay visible in the activity log and journal. Batch undo still checks for conflicting changes, leaves those caches untouched and reports the count. The cache entries stay marked as unchanged by undo. When only cache entries remain in that batch, specify the file for any earlier edit you intend to undo.
+
+Linux task status requires an individual operation match for each confirmed mutation. Legacy or rotated journals can leave old calls marked `unknown` even when the change actually succeeded. A successful in-memory recovery without a matching journal entry also remains unconfirmed in later observations. A journal conflict does not authorize repair.
+
+### Inspect cancelled or delayed work
+
+A task revision applies to subsequent observations. Changing it does not stop an earlier call. Each operation keeps its starting `revision`. Its outcome records `finish_revision` when the server saves the result and `cancellation_observed` when it samples the request signal. Earlier histories can lack these fields. Missing fields leave those facts unknown.
+
+When cancelling, inspect the file, the activity log and undo history before retrying. A queued edit can be stopped before it runs. An edit already underway can finish, and stopping a command can leave partial changes. An activity entry can show `allowed` for a completed action while the outcome records a later cancellation. An error can also follow a completed change. A closed input stream allows outstanding responses to finish. It is unsafe to assume that a missing reply means nothing changed.
+
+Use `task status` for ordinary work. For a disposable trial, close the server and use `trial status`. An unfinished operation remains unresolved. A cancelled observation, an operation that spans revisions or missing completion evidence prevents a reliable task link. Preserve the old records and start fresh observations if needed. A reused client request number does not identify an operation across sessions.
+
+### Preview one generated file on Linux (experimental)
+
+Ordinary checkpoints exclude `dist/` and `build/`. Direct edits there can lose undo coverage after a restart. To try a change without editing the project, select one non-sensitive file yourself.
+
+```bash
+code-companion trial create --root /path/to/project --output dist/template.js
+# Use capture.id from the JSON response as TRIAL_ID.
+code-companion trial serve "$TRIAL_ID"
+# To start a new copy from the original bytes, keeping the previous one intact
+code-companion trial reset "$TRIAL_ID"
+```
+
+Configure the local MCP client to launch the `trial serve` command over stdio. Use the same ID to resume. Supply `file_path` with the returned basename (here `template.js`) to `view_file`, `write_file` and `undo_last_edit`. One server can open a trial at a time. Undo the pending change before proposing another. If the file changed elsewhere or history is incomplete, preserve that copy and use `trial reset` for a new ID. No command execution tool, workspace switching, project verification or automatic application is available in a trial.
+
+Linux must provide `openat2` and Git. Select a regular UTF-8 file of at most 1 MiB ending in `.js`, `.mjs`, `.css`, `.html` or `.txt`. Use plain relative paths under `dist/` or `build/`. Protected paths, links, nested repositories, mount crossings and recognized secret patterns are refused. Detection is incomplete. Only select content you would share with the client.
+
+Use a trusted private config folder outside repositories. The reported directory under `trials/<id>` retains the original bytes, working copy and history on disk until you remove it after closing the server. Keep it outside other agents' access. The lock coordinates trial servers. A process with your filesystem privileges can still change private state. Avoid editing it concurrently. A successful undo establishes file recovery only.
+
+**If another editor saves during a trial**, check both `work/` and `versions/` in that trial's private directory. Close any editors that still have those files open. A trial write or undo moves the previous file into `versions/`, checks it, then installs the new file only if the name is still free. The working file can be briefly absent. A crash can leave it absent, with both versions saved. A late save through an open file can change a retained copy. The server can report an error after installing a change. Review the files before deciding which edits to keep. Run `trial reset` for a separate clean copy. Reset leaves the previous trial alone.
+
+Keep `versions.log` and `versions/` together. Status, linking, opening a trial and further edits recheck this local evidence. A mismatch requires investigation. Each trial allows up to 64 MiB of displaced files and 2,048 versions. The limit excludes temporary files and changes by other programs. This requires a Linux filesystem supporting no-replacement renames and directory sync. Ordinary workspace edits still use their existing write and undo paths.
+
+
+#### Protect a trial against repeated writes and undo
+
+Use this option with a client that can preserve MCP request metadata across retries.
+
+```bash
+code-companion trial create --root /path/to/project --output dist/template.js --require-operation-key
+```
+
+Start the trial server as above. Call `view_file` and save `result._meta["code-companion/operation"]`. With the server closed you can also obtain `next_operation_key` from `trial status`. For each new write or undo, put the current key in the **parameters** of `tools/call` alongside `arguments`. Replace the placeholder with the actual key.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "write_file",
+    "arguments": {"file_path": "template.js", "content": "proposed text"},
+    "_meta": {"code-companion/operation": "<current key>"}
+  }
+}
+```
+
+Save the successful result's next key for a **new** action. After a missing reply, keep the original key with the original request. Never automatically fetch a fresh key to retry. A request that never arrived may still execute. A reserved key is spent even if the action later fails. A repeat is refused and can point back to the original attempt in status. Inspect the copy and history before deciding to start another action. If there is no next key, check for missing evidence, independent edits or a full trial.
+
+Keys apply to one trial and task revision. Reset keeps the requirement and starts a new trial. A key carries no permission and provides no proof of who sent the request. Existing trials and ordinary workspaces have no automatic retry prevention. They refuse requests carrying this operation marker. Ordinary task status can show `previous_matching_arguments` and `repeat_intent: "unknown"` when a tool and its arguments recur. A repeat can still replace another person's edit.
+
+#### Inspect a trial and record a local goal
+
+Close the trial server before using these commands. Newly created trials record each attempted MCP tool call. Older copies have no observation history. Create a new trial to use this feature.
+
+```bash
+code-companion trial status "$TRIAL_ID" --root /path/to/project
+code-companion trial goal "$TRIAL_ID" --root /path/to/project
+code-companion trial goal "$TRIAL_ID" --clear
+```
+
+The goal prompt accepts one line in a local terminal within two minutes. Leave it blank to cancel. Keep secrets out. A note of up to 512 bytes is stored in plaintext in the private task file. Replacing or clearing it increments the revision. Clearing removes the current note from that file. It cannot erase backups or files left by an interrupted save. The status report omits note text. A terminal can be automated, so the note stays provisional and grants no access. Reset starts a new history with no goal.
+
+Status compares only the selected file. Without `--root` it leaves the original unchecked. Git observations compare raw bytes and the executable bit against the index and HEAD for that path. They can differ from Git's filtered or ignored-file view. The reader uses a separate read-only view with Bubblewrap, Git and GNU timeout under `/usr/bin`. Linked worktrees, missing indexes and unsupported Git layouts can give `unavailable`. In that case goal entry stays disabled. A plain folder needs no Git initialization.
+
+An observed history means the recorded attempts, file samples and ledger agree. Other activity between samples can go undetected. A reported error can follow a successful file write. Check the actual copy before retrying. The observer records argument digests and file digests, which can expose guesses about their contents. Records are local and limited to 2,048 calls or 4 MiB per task. At the limit, keep the previous copy and reset. These measurements establish neither authorship nor application correctness.
+
+#### Link a task and a trial
+
+Use this to compare the starting state of one generated file. Create both records from the same unchanged file. Only a task whose creation response includes `"linkable": true` has the required starting evidence. Close the trial server before linking or checking the link.
+
+```bash
+code-companion task start --root /path/to/project --file dist/template.js
+code-companion trial create --root /path/to/project --output dist/template.js
+# Set TASK_ID from task and TRIAL_ID from capture.id.
+# Both records start at revision 1. Use current revisions if either has changed.
+code-companion task link "$TASK_ID" --trial "$TRIAL_ID" --revision 1 --trial-revision 1 --root /path/to/project
+code-companion task status "$TASK_ID" --root /path/to/project
+```
+
+`matched_start` means the original selection agreed at inspection. The disposable copy can contain a recorded proposal. The link grants no access, copies no note and makes no claim about whether the proposal works. A busy trial, an intervening edit, missing evidence or a changed revision can make the link `unresolved`. Check the reason in `task status`. Close a busy trial and recheck. If the original changed, start new records and preserve both old copies.
+
+To mark a change in the work you are asking for, use `code-companion task revise "$TASK_ID" --revision 1 --root /path/to/project` with the current task revision. This increments the revision while keeping the original baseline. An in-flight call stays on its starting revision. Each revision can have one explicitly chosen trial. Changing or clearing a trial goal also changes that trial's revision. Inspect both revisions before linking again. Older records remain readable and require a fresh capture to link.
+
 ## Release, Contributing & Launch Docs
 - Standalone installers: [`install.sh`](./install.sh) (Linux `musl` / macOS, SHA-256 verified) and [`install.ps1`](./install.ps1) (Windows MSVC `.zip`, SHA-256 verified)
 - [`LICENSE`](./LICENSE) (MIT), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CHANGELOG.md`](./CHANGELOG.md), [`Cross.toml`](./Cross.toml)

@@ -2725,6 +2725,24 @@ mod tests {
         );
     }
 
+    // Generate the synthetic PEM envelope in the test. Keep literal private
+    // key headers out of the source tree and exercise the actual detector.
+    fn synthetic_key(label: &str, payload: &str) -> String {
+        let block = format!("-----BEGIN {label}-----\n{payload}\n-----END {label}-----\n");
+        assert!(crate::contains_secret(&block).iter().any(|k| k == "pem_private_key"));
+        block
+    }
+
+    #[test]
+    fn synthetic_key_blocks_are_fully_redacted() {
+        for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "ENCRYPTED PRIVATE KEY"] {
+            let block = synthetic_key(label, "fixture body");
+            let (redacted, count) = crate::scrub_secrets(&block);
+            assert_eq!(count, 1);
+            assert_eq!(redacted, "[REDACTED:pem_private_key]\n");
+        }
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn is_public_cert_pem_accepts_only_pure_public_certificate_bundles() {
@@ -2753,20 +2771,22 @@ mod tests {
         assert!(!write_and_check("comments_only.pem", b"# just a comment\n"));
         assert!(!write_and_check(
             "private_key.pem",
-            b"-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0B\n-----END PRIVATE KEY-----\n"
+            synthetic_key("PRIVATE KEY", "MIIEvQIBADANBgkqhkiG9w0B").as_bytes()
         ));
         assert!(!write_and_check(
             "rsa_key.pem",
-            b"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\n"
+            synthetic_key("RSA PRIVATE KEY", "MIIEowIBAAKCAQEA").as_bytes()
         ));
         assert!(!write_and_check(
             "encrypted_key.pem",
-            b"-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIF\n-----END ENCRYPTED PRIVATE KEY-----\n"
+            synthetic_key("ENCRYPTED PRIVATE KEY", "MIIF").as_bytes()
         ));
         assert!(!write_and_check(
             "mixed_chain_and_key.pem",
-            b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n\
-              -----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n"
+            format!(
+                "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n{}",
+                synthetic_key("PRIVATE KEY", "MIIE")
+            ).as_bytes()
         ));
         assert!(!write_and_check(
             "trailing_secret.pem",
@@ -2828,14 +2848,12 @@ mod tests {
         let extra_secret = "CERT_TRAILING_SECRET_999";
         fs::write(
             certifi_dir.join("evil_key.pem"),
-            format!("-----BEGIN PRIVATE KEY-----\n{key_secret}\n-----END PRIVATE KEY-----\n"),
+            synthetic_key("PRIVATE KEY", key_secret),
         )
         .unwrap();
         fs::write(
             nm_certs.join("fullchain_with_key.pem"),
-            format!(
-                "{ca_source}\n-----BEGIN PRIVATE KEY-----\n{mixed_secret}\n-----END PRIVATE KEY-----\n"
-            ),
+            format!("{ca_source}\n{}", synthetic_key("PRIVATE KEY", mixed_secret)),
         )
         .unwrap();
         fs::write(

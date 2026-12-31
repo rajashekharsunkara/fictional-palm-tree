@@ -72,3 +72,20 @@ impl From<std::io::Error> for SecurityError {
         Self::Io(err.to_string())
     }
 }
+
+/// Proof supplied by the filesystem backend when a change was published
+/// before a later step failed. A missing after digest means a known removal.
+/// Never infer publication by sampling the path after a generic I/O failure.
+#[derive(Debug, Clone, Error)]
+#[error("File changed but finalization failed ({reason}). Inspect the file and undo history before retrying.")]
+pub struct PublishedChange {
+    pub before_sha256: String,
+    pub after_sha256: Option<String>,
+    pub reason: String,
+}
+
+impl PublishedChange {
+    pub fn from_io(error: &std::io::Error) -> Option<Self> {
+        error.get_ref()?.downcast_ref::<Self>().cloned()
+    }
+}

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use cc_core::error::PublishedChange;
 use regex::Regex;
 
 use crate::ast_engine::{extract_symbols, validate_syntax, SymbolSpan};
@@ -22,6 +23,8 @@ pub const FUZZY_MIN_RATIO: f64 = 0.85;
 #[derive(Debug, Clone)]
 pub struct EditOutcome {
     pub message: String,
+    /// Known publication on an error path only.
+    pub published: Option<PublishedChange>,
     pub changed: bool,
     pub blocked_by_syntax: bool,
     pub operation: String,
@@ -33,6 +36,7 @@ impl EditOutcome {
     fn err(message: impl Into<String>, operation: &str) -> Self {
         Self {
             message: message.into(),
+            published: None,
             changed: false,
             blocked_by_syntax: false,
             operation: operation.to_string(),
@@ -44,6 +48,7 @@ impl EditOutcome {
     fn syntax_blocked(message: impl Into<String>, operation: &str) -> Self {
         Self {
             message: message.into(),
+            published: None,
             changed: false,
             blocked_by_syntax: true,
             operation: operation.to_string(),
@@ -57,6 +62,8 @@ impl EditOutcome {
 #[derive(Debug, Clone)]
 pub struct UndoResult {
     pub message: String,
+    /// Known publication on an error path only.
+    pub published: Option<PublishedChange>,
     pub restored: bool,
     pub blocked_by_conflict: bool,
     pub path: Option<PathBuf>,
@@ -67,6 +74,7 @@ pub struct UndoResult {
 #[derive(Debug, Clone)]
 struct UndoEntry {
     id: u64,
+    journal_id: Option<u64>,
     workspace_root: PathBuf,
     path: PathBuf,
     before_content: Option<String>,
@@ -166,6 +174,7 @@ impl UndoHistory {
         let id = state.next_id;
         let entry = UndoEntry {
             id,
+            journal_id: None,
             workspace_root: norm_root,
             path: norm_path.clone(),
             before_content,
@@ -219,15 +228,37 @@ impl UndoHistory {
         None
     }
 
+    /// Called under the host's workspace edit lock after persisting a text edit.
+    pub fn bind_journal_record(&self, workspace: &Path, target: &Path, id: u64) {
+        let root = normalize_undo_path(workspace);
+        let key = normalize_undo_path(target);
+        if let Ok(mut state) = self.inner.lock() {
+            if let Some(entry) = state.per_file.get_mut(&key).and_then(|entries| {
+                entries
+                    .iter_mut()
+                    .rev()
+                    .find(|e| entry_matches_workspace(e, &root))
+            }) {
+                entry.journal_id = Some(id);
+            }
+        }
+    }
+
     /// Revert the last edit made within `workspace_root` to `target_path` (or the most recent
     /// edit within `workspace_root` when `target_path` is `None`).
     ///
     /// Strictly filters to `workspace_root`, validates `expected_after_sha256` before mutating
     /// disk or popping the entry, and removes newly created files when prior state is `None`.
-    pub fn undo_last_edit(
+    pub fn undo_last_edit(&self, workspace_root: &Path, target_path: Option<&Path>) -> UndoResult {
+        self.undo_last_edit_checked(workspace_root, target_path, |_, _| true)
+    }
+
+    /// Validate the exact cached edit against shared history before any disk change.
+    pub fn undo_last_edit_checked(
         &self,
         workspace_root: &Path,
         target_path: Option<&Path>,
+        current: impl FnOnce(&Path, Option<u64>) -> bool,
     ) -> UndoResult {
         let norm_root = normalize_undo_path(workspace_root);
         let norm_target = target_path.map(normalize_undo_path);
@@ -235,6 +266,7 @@ impl UndoHistory {
         let Ok(mut state) = self.inner.lock() else {
             return UndoResult {
                 message: "Error during undo: undo history lock poisoned.".to_string(),
+                published: None,
                 restored: false,
                 blocked_by_conflict: false,
                 path: target_path.map(Path::to_path_buf),
@@ -273,6 +305,7 @@ impl UndoHistory {
             };
             return UndoResult {
                 message: msg,
+                published: None,
                 restored: false,
                 blocked_by_conflict: false,
                 path: target_path.map(Path::to_path_buf),
@@ -282,6 +315,20 @@ impl UndoHistory {
         };
 
         let rel = display_path(workspace_root, &entry.path);
+
+        if !current(&entry.path, entry.journal_id) {
+            return UndoResult {
+                message: format!(
+                    "Refusing to undo '{rel}': shared undo history changed or is unavailable. Inspect the latest edit and reopen before retrying."
+                ),
+                published: None,
+                restored: false,
+                blocked_by_conflict: true,
+                path: Some(entry.path),
+                before_content: None,
+                after_content: None,
+            };
+        }
 
         // 2. Conflict check before mutating disk or popping the entry.
         if let Some(ref expected) = entry.expected_after_sha256 {
@@ -298,6 +345,7 @@ impl UndoHistory {
                     message: format!(
                         "Refusing to undo '{rel}': file was modified externally since the last AI edit."
                     ),
+                    published: None,
                     restored: false,
                     blocked_by_conflict: true,
                     path: Some(entry.path),
@@ -316,6 +364,7 @@ impl UndoHistory {
                     if let Err(err) = fs::remove_file(&entry.path) {
                         return UndoResult {
                             message: format!("Error removing newly created file '{rel}': {err}"),
+                            published: PublishedChange::from_io(&err),
                             restored: false,
                             blocked_by_conflict: false,
                             path: Some(entry.path),
@@ -328,6 +377,7 @@ impl UndoHistory {
                     message: format!(
                         "Successfully reverted creation of '{rel}' (removed newly created file)."
                     ),
+                    published: None,
                     restored: true,
                     blocked_by_conflict: false,
                     path: Some(entry.path.clone()),
@@ -342,6 +392,7 @@ impl UndoHistory {
                 if let Err(err) = fs::write(&entry.path, &previous_content) {
                     return UndoResult {
                         message: format!("Error during undo: {err}"),
+                        published: PublishedChange::from_io(&err),
                         restored: false,
                         blocked_by_conflict: false,
                         path: Some(entry.path),
@@ -354,6 +405,7 @@ impl UndoHistory {
                         "Successfully reverted '{rel}' to its state before the last edit ({} characters).",
                         previous_content.chars().count()
                     ),
+                    published: None,
                     restored: true,
                     blocked_by_conflict: false,
                     path: Some(entry.path.clone()),
@@ -818,10 +870,9 @@ pub fn write_file(
     }
 
     if let Err(e) = fs::write(target_path, content) {
-        return EditOutcome::err(
-            format!("Error writing '{disp}': {e}"),
-            "write_file",
-        );
+        let mut out = EditOutcome::err(format!("Error writing '{disp}': {e}"), "write_file");
+        out.published = PublishedChange::from_io(&e);
+        return out;
     }
 
     if let Some(u) = undo {
@@ -834,6 +885,7 @@ pub fn write_file(
             "Success: Wrote {} characters to {disp}.{linter}",
             content.chars().count()
         ),
+        published: None,
         changed: true,
         blocked_by_syntax: false,
         operation: "write_file".to_string(),
@@ -860,7 +912,9 @@ fn save_and_validate(
     }
 
     if let Err(e) = fs::write(target_path, new_text) {
-        return EditOutcome::err(format!("Error saving file: {e}"), operation_name);
+        let mut out = EditOutcome::err(format!("Error saving file: {e}"), operation_name);
+        out.published = PublishedChange::from_io(&e);
+        return out;
     }
 
     if let Some(u) = undo {
@@ -871,6 +925,7 @@ fn save_and_validate(
     let disp = display_path(workspace_root, target_path);
     EditOutcome {
         message: format!("Success: Applied {operation_name} to '{disp}'.{linter}"),
+        published: None,
         changed: true,
         blocked_by_syntax: false,
         operation: operation_name.to_string(),
@@ -1075,7 +1130,7 @@ fn find_longest_match(a: &[char], b: &[char]) -> (usize, usize, usize) {
     (best_i, best_j, best_size)
 }
 
-fn validate_file_syntax(workspace_root: &Path, content: &str, target_path: &Path) -> Option<String> {
+pub fn validate_file_syntax(workspace_root: &Path, content: &str, target_path: &Path) -> Option<String> {
     let ext = target_path
         .extension()
         .and_then(|e| e.to_str())

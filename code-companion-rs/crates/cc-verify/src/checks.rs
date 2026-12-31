@@ -381,7 +381,13 @@ impl VerifierEngine {
         let phantom_findings = check_phantom_imports(workspace_root, &diff);
         let scope_findings =
             check_scope_creep(workspace_root, &diff, options.base_ref.as_deref(), &options.scope_paths);
-        let leftover_findings = check_leftovers(&diff);
+        let source_root = (options.diff_override.is_none()
+            && !options
+                .base_ref
+                .as_deref()
+                .is_some_and(|base| base.contains("..")))
+        .then_some(workspace_root);
+        let leftover_findings = check_leftovers(&diff, source_root);
 
         let (
             reruns,
@@ -5075,8 +5081,70 @@ fn estimate_old_line_count(workspace_root: &Path, base_ref: Option<&str>, file: 
 // 6. leftovers (stubs, debug breakpoints, leaked secrets)
 // ---------------------------------------------------------------------------
 
-fn check_leftovers(diff: &ParsedDiff) -> Vec<Finding> {
+/// A diff cannot distinguish a Python call from an example in a multiline
+/// string. Only consult live source that matches the added lines.
+fn python_debugger_lines(root: &Path, file: &FileDiff, prefix: &str) -> Option<BTreeSet<usize>> {
+    let rel = normalize_repo_rel_to_workspace(file.display_path(), prefix)?;
+    let policy = cc_core::WorkspacePolicy::new(root.to_path_buf()).ok()?;
+    let path = policy.resolve_safe_path(&rel, false).ok()?;
+    if !path.is_file() {
+        return None;
+    }
+    const MAX_SOURCE: u64 = 2 * 1024 * 1024;
+    let mut source = String::new();
+    fs::File::open(path)
+        .ok()?
+        .take(MAX_SOURCE + 1)
+        .read_to_string(&mut source)
+        .ok()?;
+    if source.len() as u64 > MAX_SOURCE {
+        return None;
+    }
+    let lines: Vec<_> = source.lines().collect();
+    for added in file.added_lines() {
+        let index = added.new_lineno?.checked_sub(1)?;
+        if *lines.get(index)? != added.content.trim_end_matches('\r') {
+            return None;
+        }
+    }
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&tree_sitter_python::LANGUAGE.into())
+        .ok()?;
+    let tree = parser.parse(&source, None)?;
+    if tree.root_node().has_error() {
+        return None;
+    }
+    let mut result = BTreeSet::new();
+    let mut cursor = tree.walk();
+    loop {
+        let node = cursor.node();
+        if node.kind() == "call" {
+            if let Some(func) = node.child_by_field_name("function") {
+                if matches!(
+                    source.get(func.byte_range()),
+                    Some("breakpoint" | "pdb.set_trace" | "builtins.breakpoint")
+                ) {
+                    result.insert(func.start_position().row + 1);
+                }
+            }
+        }
+        if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return Some(result);
+            }
+        }
+    }
+}
+
+fn check_leftovers(diff: &ParsedDiff, source_root: Option<&Path>) -> Vec<Finding> {
     let mut findings = Vec::new();
+    let prefix = OnceLock::new();
+    let python_call =
+        Regex::new(r"\b(?:breakpoint|pdb\.set_trace)\s*\(").expect("valid call regex");
 
     let stub_re = Regex::new(
         r"(\bNotImplementedError\b|\bunimplemented!\s*\(|\btodo!\s*\(|\b(TODO|FIXME)\s*:)",
@@ -5139,6 +5207,7 @@ fn check_leftovers(diff: &ParsedDiff) -> Vec<Finding> {
         }
         let lower = disp.to_ascii_lowercase();
         let is_doc = lower.ends_with(".md") || lower.ends_with(".rst") || lower.ends_with(".txt");
+        let calls = OnceLock::new();
 
         for line in file.added_lines() {
             // High-confidence secrets checked on ALL files (including docs/configs).
@@ -5176,11 +5245,35 @@ fn check_leftovers(diff: &ParsedDiff) -> Vec<Finding> {
                 });
             }
             if debug_re.is_match(&line.content) {
+                // Preserve warnings for examples, imports and non-Python macros.
+                let candidate = lower.ends_with(".py") && python_call.is_match(&line.content);
+                let (severity, message) = if candidate {
+                    let parsed = calls.get_or_init(|| {
+                        let root = source_root?;
+                        python_debugger_lines(
+                            root,
+                            file,
+                            prefix.get_or_init(|| git_workspace_prefix(root)),
+                        )
+                    });
+                    match parsed {
+                        Some(lines) if line.new_lineno.is_some_and(|n| lines.contains(&n)) => {
+                            (Severity::Critical, "Python debugger call added")
+                        }
+                        Some(_) => (Severity::Warning, "Possible debugger reference added"),
+                        None => (
+                            Severity::Critical,
+                            "Cannot verify possible Python debugger call",
+                        ),
+                    }
+                } else {
+                    (Severity::Warning, "Debug breakpoint / macro added")
+                };
                 findings.push(Finding {
                     check: CheckId::Leftovers,
-                    severity: Severity::Warning,
+                    severity,
                     rule: "debug_breakpoint".to_string(),
-                    message: format!("Debug breakpoint / macro added in `{disp}`"),
+                    message: format!("{message} in `{disp}`"),
                     file: Some(disp.clone()),
                     line: line.new_lineno,
                     snippet: Some(trimmed.to_string()),
@@ -5209,6 +5302,62 @@ fn check_leftovers(diff: &ParsedDiff) -> Vec<Finding> {
 mod tests {
     use super::*;
     use crate::diff::parse_unified_diff;
+
+    #[test]
+    fn python_debugger_calls_block_without_promoting_examples_or_preexisting_calls() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .args(args)
+                .current_dir(root)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        git(&["init", "-q"]);
+        let path = root.join("work.py");
+        fs::write(&path, "breakpoint()\n").unwrap();
+        git(&["add", "work.py"]);
+        git(&[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "base",
+        ]);
+        let examples =
+            "breakpoint()\n# breakpoint()\ntext = '''\nbreakpoint()\n'''\nobj.breakpoint()\n";
+        fs::write(&path, examples).unwrap();
+        let verify = || {
+            VerifierEngine::new()
+                .run(root, &VerifyOptions::new())
+                .unwrap()
+        };
+        let first = verify();
+        assert!(first.passed, "{:?}", first.checks);
+        fs::write(
+            &path,
+            format!("{examples}if active: breakpoint()\npdb.set_trace()\n"),
+        )
+        .unwrap();
+        let report = verify();
+        let lines: Vec<_> = report
+            .checks
+            .iter()
+            .flat_map(|c| &c.findings)
+            .filter(|f| f.rule == "debug_breakpoint" && f.severity == Severity::Critical)
+            .map(|f| f.line)
+            .collect();
+        assert_eq!(lines, [Some(7), Some(8)]);
+        assert!(!report.passed);
+    }
 
     #[test]
     fn fake_green_catches_deleted_test_skip_assert_drop_cov_and_ci() {
@@ -5365,6 +5514,25 @@ diff --git a/pyproject.toml b/pyproject.toml
     }
 
     #[test]
+    fn private_key_headers_in_test_source_are_critical_and_redacted() {
+        for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "ENCRYPTED PRIVATE KEY"] {
+            let header = format!("-----BEGIN {label}-----");
+            let diff = parse_unified_diff(&format!(
+                "diff --git a/tests/sample.rs b/tests/sample.rs\n--- a/tests/sample.rs\n+++ b/tests/sample.rs\n@@ -0,0 +1 @@\n+let pem = \"{header}\";\n"
+            ));
+            let findings = check_leftovers(&diff, None);
+            assert_eq!(findings.len(), 1);
+            let finding = &findings[0];
+            assert_eq!(finding.rule, "leaked_secret_private_key_pem");
+            assert_eq!(finding.severity, Severity::Critical);
+            assert_eq!(finding.line, Some(1));
+            assert_eq!(finding.snippet.as_deref(), Some("-----B...[REDACTED]"));
+            assert!(!finding.message.contains(label));
+            assert!(finding.message.contains("[REDACTED]"));
+        }
+    }
+
+    #[test]
     fn leftovers_catches_stubs_breakpoints_and_redacts_secrets() {
         let fake_aws = ["AKIA", "IOSFODNN7EXAMPLE"].concat();
         let fake_gh = ["ghp_", "1234567890abcdefghij123456"].concat();
@@ -5383,7 +5551,7 @@ diff --git a/src/main.rs b/src/main.rs
 "
         );
         let diff = parse_unified_diff(&raw);
-        let findings = check_leftovers(&diff);
+        let findings = check_leftovers(&diff, None);
         assert!(findings.iter().any(|f| f.rule == "placeholder_stub"));
         assert!(findings.iter().any(|f| f.rule == "debug_breakpoint"));
         assert!(findings.iter().any(|f| f.rule == "leaked_secret_aws_access_key"));
@@ -6582,7 +6750,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 +eprintln!(r#\"DEBUG: y={y}\"#);
 +dbg!(x);
 ";
-        let flagged = check_leftovers(&parse_unified_diff(flagged_raw));
+        let flagged = check_leftovers(&parse_unified_diff(flagged_raw), None);
         let debug_prints: Vec<&Finding> = flagged
             .iter()
             .filter(|f| f.rule == "debug_print" && f.severity == Severity::Warning)
@@ -6619,7 +6787,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 +tracing::debug!(\"state={x}\");
 +// console.debug(\"comment\");
 ";
-        let clean = check_leftovers(&parse_unified_diff(clean_raw));
+        let clean = check_leftovers(&parse_unified_diff(clean_raw), None);
         assert!(
             clean.is_empty(),
             "expected zero leftovers findings for normal output/logging, got: {clean:?}"

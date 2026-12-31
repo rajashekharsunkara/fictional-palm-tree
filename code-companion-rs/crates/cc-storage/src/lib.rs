@@ -9,6 +9,7 @@
 
 pub mod checkpoint;
 pub mod ledger;
+pub mod observation;
 mod report;
 
 use std::fs;
