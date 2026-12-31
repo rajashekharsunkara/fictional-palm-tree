@@ -1,0 +1,7 @@
+Matching runs. 27 interruptions, 12 delivery cases, one lost acknowledgement, two controller restarts, four real MCP interruptions and seven change schedules per run.
+Workers 1. Final and repeat reports are byte-identical.
+78fd8f93685819ef50f36179506fa723b711f8a89da07d6e69ec2462fe75aa49  final1.json
+78fd8f93685819ef50f36179506fa723b711f8a89da07d6e69ec2462fe75aa49  repeat1.json
+Workers 4. Final and repeat reports are byte-identical.
+98d0797205cdb98c9ce93ee871a1e7adbbe324b2e164a46a23488ee62fb877fb  final4.json
+98d0797205cdb98c9ce93ee871a1e7adbbe324b2e164a46a23488ee62fb877fb  repeat4.json

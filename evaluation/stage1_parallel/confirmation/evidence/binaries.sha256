@@ -1,0 +1,11 @@
+2d4d4b16a605bf2880db4298c49c502e5528b7a3c000f4748a8a705b548e124d  .build/bin/code-companion-candidate
+b13702634e7e1b3c16ff50e7f3a722a2e48847a9f049afa3915b9d9dfac284f0  .build/bin/code-companion-fault-context-recheck
+26a981c09c7afc7bcf21f36cafd3fcefb6cd5520f34183e267e485d38f82e1ae  .build/bin/code-companion-fault-extra-input
+df1cd5255d6252d78c7c912751046131f0148cb0cb0bc3c33187c7df7c3a2fb1  .build/bin/code-companion-fault-extra-invisible
+12eb8d9bd112624f83182117a6c4dd275764b0add6b28b779505107b779ad4e2  .build/bin/code-companion-fault-hangup-pending
+5d3aa3e2528712bee0a44e6454c6456fafd6e2ea592bb40077a4e17487273563  .build/bin/code-companion-fault-hangup-prompt
+3445ee3dd2ba69fd364fcd5c7cf62a8d843c0dbccde0fec8f92b36a702741ae4  .build/bin/code-companion-fault-hidden
+3bf7ce906ec924432cedc97f49089811c69ddcb6cfa507d072dbc5989df9c486  .build/bin/code-companion-fault-nested-paste
+23c53ad253f5692a5fc037e0dab338f9571fa4a92fe4f1a7b97d8d34a5c38af1  .build/bin/code-companion-fault-original-recheck
+0cdf0098e514bd83c1b3fc8936c3603a9f58719988ebaf8f4c2a8c2e04baa54e  .build/bin/code-companion-fault-pretyped-flush
+575cf32ecefcfca4a6fead84c7dacd1c38c707ea0121c86cd740e9869e1672ba  .build/bin/code-companion-fault-unmatched-end

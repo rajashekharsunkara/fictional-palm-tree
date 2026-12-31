@@ -1,0 +1,276 @@
+{
+  "suite": "offline_recovery_18",
+  "binary": "<disposable:candidate>",
+  "plain_sha256": "20d399f8fec4b95c32bf7b4d96011884133985935dc88ced21fd9da6871119ef",
+  "probe_sha256": "912ac5fcb0fb38ee447998b803308ce8e29efb3c5cb39b0fcc7e9a5c070e85df",
+  "workers": 1,
+  "total": 18,
+  "passed": 18,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "recover_after-handle_write",
+      "route": "write",
+      "timing": "after-handle",
+      "passed": true,
+      "details": {
+        "classification": "displaced_recoverable",
+        "live_path_visible": false,
+        "writer_linked": true,
+        "sealed": true,
+        "method": "rename_exchange",
+        "exported_matches_other": true,
+        "settled": true,
+        "status": "completed"
+      }
+    },
+    {
+      "id": "recover_after-handle_replace",
+      "route": "replace",
+      "timing": "after-handle",
+      "passed": true,
+      "details": {
+        "classification": "displaced_recoverable",
+        "live_path_visible": false,
+        "writer_linked": true,
+        "sealed": true,
+        "method": "rename_exchange",
+        "exported_matches_other": true,
+        "settled": true,
+        "status": "completed"
+      }
+    },
+    {
+      "id": "recover_after-handle_undo",
+      "route": "undo",
+      "timing": "after-handle",
+      "passed": true,
+      "details": {
+        "classification": "displaced_recoverable",
+        "live_path_visible": false,
+        "writer_linked": true,
+        "sealed": true,
+        "method": "rename_exchange",
+        "exported_matches_other": true,
+        "settled": true,
+        "status": "completed"
+      }
+    },
+    {
+      "id": "recover_after-handle_restart",
+      "route": "restart",
+      "timing": "after-handle",
+      "passed": true,
+      "details": {
+        "classification": "displaced_recoverable",
+        "live_path_visible": false,
+        "writer_linked": true,
+        "sealed": true,
+        "method": "rename_exchange",
+        "exported_matches_other": true,
+        "settled": true,
+        "status": "completed"
+      }
+    },
+    {
+      "id": "recover_after-handle_delete",
+      "route": "delete",
+      "timing": "after-handle",
+      "passed": true,
+      "details": {
+        "classification": "displaced_recoverable",
+        "live_path_visible": false,
+        "writer_linked": true,
+        "sealed": true,
+        "method": "rename_noreplace",
+        "exported_matches_other": true,
+        "settled": true,
+        "status": "completed"
+      }
+    },
+    {
+      "id": "recover_after-handle_remove",
+      "route": "remove",
+      "timing": "after-handle",
+      "passed": true,
+      "details": {
+        "classification": "displaced_recoverable",
+        "live_path_visible": false,
+        "writer_linked": true,
+        "sealed": true,
+        "method": "rename_noreplace",
+        "exported_matches_other": true,
+        "settled": true,
+        "status": "completed"
+      }
+    },
+    {
+      "id": "recover_after-path_write",
+      "route": "write",
+      "timing": "after-path",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": false,
+        "journal_unchanged": false,
+        "receipts": 1
+      }
+    },
+    {
+      "id": "recover_after-path_replace",
+      "route": "replace",
+      "timing": "after-path",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": false,
+        "journal_unchanged": false,
+        "receipts": 1
+      }
+    },
+    {
+      "id": "recover_after-path_undo",
+      "route": "undo",
+      "timing": "after-path",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": false,
+        "journal_unchanged": false,
+        "receipts": 1
+      }
+    },
+    {
+      "id": "recover_after-path_restart",
+      "route": "restart",
+      "timing": "after-path",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": false,
+        "journal_unchanged": false,
+        "receipts": 1
+      }
+    },
+    {
+      "id": "recover_after-path_delete",
+      "route": "delete",
+      "timing": "after-path",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": false,
+        "journal_unchanged": false,
+        "receipts": 1
+      }
+    },
+    {
+      "id": "recover_after-path_remove",
+      "route": "remove",
+      "timing": "after-path",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": false,
+        "journal_unchanged": false,
+        "receipts": 1
+      }
+    },
+    {
+      "id": "recover_before_write",
+      "route": "write",
+      "timing": "before",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": true,
+        "journal_unchanged": true,
+        "receipts": 0
+      }
+    },
+    {
+      "id": "recover_before_replace",
+      "route": "replace",
+      "timing": "before",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": true,
+        "journal_unchanged": true,
+        "receipts": 0
+      }
+    },
+    {
+      "id": "recover_before_undo",
+      "route": "undo",
+      "timing": "before",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": true,
+        "journal_unchanged": true,
+        "receipts": 0
+      }
+    },
+    {
+      "id": "recover_before_restart",
+      "route": "restart",
+      "timing": "before",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": true,
+        "journal_unchanged": true,
+        "receipts": 0
+      }
+    },
+    {
+      "id": "recover_before_delete",
+      "route": "delete",
+      "timing": "before",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": true,
+        "journal_unchanged": true,
+        "receipts": 0
+      }
+    },
+    {
+      "id": "recover_before_remove",
+      "route": "remove",
+      "timing": "before",
+      "passed": true,
+      "details": {
+        "classification": "live_preserved",
+        "live_path_visible": true,
+        "writer_linked": true,
+        "refused": true,
+        "journal_unchanged": true,
+        "receipts": 0
+      }
+    }
+  ]
+}

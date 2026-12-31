@@ -1,0 +1,3 @@
+1 workers · 20 guarded outcomes confirmed twice · 7 adverse controls · 2 failed broader claims
+4 workers · 20 guarded outcomes confirmed twice · 7 adverse controls · 2 failed broader claims
+Exit 0

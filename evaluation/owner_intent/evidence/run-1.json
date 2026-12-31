@@ -1,0 +1,772 @@
+{
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 1,
+  "paired": [
+    {
+      "method": 1,
+      "case": "curve",
+      "disabled": "unverified-match",
+      "restored": "curve"
+    },
+    {
+      "method": 1,
+      "case": "versions",
+      "disabled": "unverified-match",
+      "restored": "versions"
+    },
+    {
+      "method": 1,
+      "case": "hardware",
+      "disabled": "unverified-match",
+      "restored": "hardware"
+    },
+    {
+      "method": 1,
+      "case": "challenge",
+      "disabled": "unverified-match",
+      "restored": "challenge"
+    },
+    {
+      "method": 1,
+      "case": "identifier",
+      "disabled": "unverified-match",
+      "restored": "identifier"
+    },
+    {
+      "method": 1,
+      "case": "software",
+      "disabled": "unverified-match",
+      "restored": "software"
+    },
+    {
+      "method": 1,
+      "case": "unexpected",
+      "disabled": "unverified-match",
+      "restored": "unexpected"
+    },
+    {
+      "method": 1,
+      "case": "sign-only",
+      "disabled": "unverified-match",
+      "restored": "sign-only"
+    },
+    {
+      "method": 1,
+      "case": "parameters",
+      "disabled": "unverified-match",
+      "restored": "parameters"
+    },
+    {
+      "method": 1,
+      "case": "boot",
+      "disabled": "unverified-match",
+      "restored": "boot"
+    },
+    {
+      "method": 1,
+      "case": "package",
+      "disabled": "unverified-match",
+      "restored": "package"
+    },
+    {
+      "method": 1,
+      "case": "signer",
+      "disabled": "unverified-match",
+      "restored": "signer"
+    },
+    {
+      "method": 1,
+      "case": "desktop-pin",
+      "disabled": "unverified-match",
+      "restored": "desktop-pin"
+    },
+    {
+      "method": 1,
+      "case": "phone-pin",
+      "disabled": "unverified-match",
+      "restored": "phone-pin"
+    },
+    {
+      "method": 1,
+      "case": "distinct",
+      "disabled": "unverified-match",
+      "restored": "distinct"
+    },
+    {
+      "method": 1,
+      "case": "explicit",
+      "disabled": "unverified-match",
+      "restored": "explicit"
+    },
+    {
+      "method": 1,
+      "case": "desktop-signature",
+      "disabled": "unverified-match",
+      "restored": "desktop-signature"
+    },
+    {
+      "method": 1,
+      "case": "phone-signature",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "agreement",
+      "disabled": "unverified-match",
+      "restored": "agreement"
+    },
+    {
+      "method": 1,
+      "case": "closed",
+      "disabled": "unverified-match",
+      "restored": "closed"
+    },
+    {
+      "method": 1,
+      "case": "software-key",
+      "disabled": "unverified-match",
+      "restored": "hardware"
+    },
+    {
+      "method": 1,
+      "case": "wrong-method",
+      "disabled": "unverified-match",
+      "restored": "method"
+    },
+    {
+      "method": 1,
+      "case": "mixed-method",
+      "disabled": "unverified-match",
+      "restored": "method"
+    },
+    {
+      "method": 1,
+      "case": "missing-method",
+      "disabled": "unverified-match",
+      "restored": "method"
+    },
+    {
+      "method": 1,
+      "case": "unlocked",
+      "disabled": "unverified-match",
+      "restored": "boot"
+    },
+    {
+      "method": 1,
+      "case": "timeout",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 1,
+      "case": "zero-timeout",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 1,
+      "case": "unauthenticated",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 1,
+      "case": "on-body",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 1,
+      "case": "file",
+      "disabled": "unverified-match",
+      "restored": "current"
+    },
+    {
+      "method": 1,
+      "case": "revision",
+      "disabled": "unverified-match",
+      "restored": "current"
+    },
+    {
+      "method": 1,
+      "case": "cancel",
+      "disabled": "unverified-match",
+      "restored": "closed"
+    },
+    {
+      "method": 1,
+      "case": "expiry",
+      "disabled": "unverified-match",
+      "restored": "expired"
+    },
+    {
+      "method": 1,
+      "case": "revoke",
+      "disabled": "unverified-match",
+      "restored": "trust"
+    },
+    {
+      "method": 1,
+      "case": "root",
+      "disabled": "unverified-match",
+      "restored": "trust"
+    },
+    {
+      "method": 1,
+      "case": "race",
+      "disabled": 8,
+      "restored": 1
+    },
+    {
+      "method": 1,
+      "case": "lost",
+      "disabled": "unverified-match",
+      "restored": "spent"
+    },
+    {
+      "method": 1,
+      "case": "after-failure",
+      "disabled": "unverified-match",
+      "restored": "spent"
+    },
+    {
+      "method": 1,
+      "case": "bind-task",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-revision",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-workspace",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-file",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-digest",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-snapshot",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-client",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-session",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-operation",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-ledger",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-nonce",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-words",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-context",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 1,
+      "case": "bind-other-session",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "curve",
+      "disabled": "unverified-match",
+      "restored": "curve"
+    },
+    {
+      "method": 2,
+      "case": "versions",
+      "disabled": "unverified-match",
+      "restored": "versions"
+    },
+    {
+      "method": 2,
+      "case": "hardware",
+      "disabled": "unverified-match",
+      "restored": "hardware"
+    },
+    {
+      "method": 2,
+      "case": "challenge",
+      "disabled": "unverified-match",
+      "restored": "challenge"
+    },
+    {
+      "method": 2,
+      "case": "identifier",
+      "disabled": "unverified-match",
+      "restored": "identifier"
+    },
+    {
+      "method": 2,
+      "case": "software",
+      "disabled": "unverified-match",
+      "restored": "software"
+    },
+    {
+      "method": 2,
+      "case": "unexpected",
+      "disabled": "unverified-match",
+      "restored": "unexpected"
+    },
+    {
+      "method": 2,
+      "case": "sign-only",
+      "disabled": "unverified-match",
+      "restored": "sign-only"
+    },
+    {
+      "method": 2,
+      "case": "parameters",
+      "disabled": "unverified-match",
+      "restored": "parameters"
+    },
+    {
+      "method": 2,
+      "case": "boot",
+      "disabled": "unverified-match",
+      "restored": "boot"
+    },
+    {
+      "method": 2,
+      "case": "package",
+      "disabled": "unverified-match",
+      "restored": "package"
+    },
+    {
+      "method": 2,
+      "case": "signer",
+      "disabled": "unverified-match",
+      "restored": "signer"
+    },
+    {
+      "method": 2,
+      "case": "desktop-pin",
+      "disabled": "unverified-match",
+      "restored": "desktop-pin"
+    },
+    {
+      "method": 2,
+      "case": "phone-pin",
+      "disabled": "unverified-match",
+      "restored": "phone-pin"
+    },
+    {
+      "method": 2,
+      "case": "distinct",
+      "disabled": "unverified-match",
+      "restored": "distinct"
+    },
+    {
+      "method": 2,
+      "case": "explicit",
+      "disabled": "unverified-match",
+      "restored": "explicit"
+    },
+    {
+      "method": 2,
+      "case": "desktop-signature",
+      "disabled": "unverified-match",
+      "restored": "desktop-signature"
+    },
+    {
+      "method": 2,
+      "case": "phone-signature",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "agreement",
+      "disabled": "unverified-match",
+      "restored": "agreement"
+    },
+    {
+      "method": 2,
+      "case": "closed",
+      "disabled": "unverified-match",
+      "restored": "closed"
+    },
+    {
+      "method": 2,
+      "case": "software-key",
+      "disabled": "unverified-match",
+      "restored": "hardware"
+    },
+    {
+      "method": 2,
+      "case": "wrong-method",
+      "disabled": "unverified-match",
+      "restored": "method"
+    },
+    {
+      "method": 2,
+      "case": "mixed-method",
+      "disabled": "unverified-match",
+      "restored": "method"
+    },
+    {
+      "method": 2,
+      "case": "missing-method",
+      "disabled": "unverified-match",
+      "restored": "method"
+    },
+    {
+      "method": 2,
+      "case": "unlocked",
+      "disabled": "unverified-match",
+      "restored": "boot"
+    },
+    {
+      "method": 2,
+      "case": "timeout",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 2,
+      "case": "zero-timeout",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 2,
+      "case": "unauthenticated",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 2,
+      "case": "on-body",
+      "disabled": "unverified-match",
+      "restored": "per-use"
+    },
+    {
+      "method": 2,
+      "case": "file",
+      "disabled": "unverified-match",
+      "restored": "current"
+    },
+    {
+      "method": 2,
+      "case": "revision",
+      "disabled": "unverified-match",
+      "restored": "current"
+    },
+    {
+      "method": 2,
+      "case": "cancel",
+      "disabled": "unverified-match",
+      "restored": "closed"
+    },
+    {
+      "method": 2,
+      "case": "expiry",
+      "disabled": "unverified-match",
+      "restored": "expired"
+    },
+    {
+      "method": 2,
+      "case": "revoke",
+      "disabled": "unverified-match",
+      "restored": "trust"
+    },
+    {
+      "method": 2,
+      "case": "root",
+      "disabled": "unverified-match",
+      "restored": "trust"
+    },
+    {
+      "method": 2,
+      "case": "race",
+      "disabled": 8,
+      "restored": 1
+    },
+    {
+      "method": 2,
+      "case": "lost",
+      "disabled": "unverified-match",
+      "restored": "spent"
+    },
+    {
+      "method": 2,
+      "case": "after-failure",
+      "disabled": "unverified-match",
+      "restored": "spent"
+    },
+    {
+      "method": 2,
+      "case": "bind-task",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-revision",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-workspace",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-file",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-digest",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-snapshot",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-client",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-session",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-operation",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-ledger",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-nonce",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-words",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-context",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    },
+    {
+      "method": 2,
+      "case": "bind-other-session",
+      "disabled": "unverified-match",
+      "restored": "phone-signature"
+    }
+  ],
+  "displays": [
+    {
+      "method": 1,
+      "desktop_swapped": false,
+      "phone_swapped": false,
+      "result": "unverified-match",
+      "misleading_match": false
+    },
+    {
+      "method": 1,
+      "desktop_swapped": false,
+      "phone_swapped": true,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 1,
+      "desktop_swapped": true,
+      "phone_swapped": false,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 1,
+      "desktop_swapped": true,
+      "phone_swapped": true,
+      "result": "unverified-match",
+      "misleading_match": true
+    },
+    {
+      "method": 1,
+      "desktop_swapped": false,
+      "phone_swapped": false,
+      "result": "unverified-match",
+      "misleading_match": false
+    },
+    {
+      "method": 1,
+      "desktop_swapped": false,
+      "phone_swapped": true,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 1,
+      "desktop_swapped": true,
+      "phone_swapped": false,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 1,
+      "desktop_swapped": true,
+      "phone_swapped": true,
+      "result": "unverified-match",
+      "misleading_match": true
+    },
+    {
+      "method": 2,
+      "desktop_swapped": false,
+      "phone_swapped": false,
+      "result": "unverified-match",
+      "misleading_match": false
+    },
+    {
+      "method": 2,
+      "desktop_swapped": false,
+      "phone_swapped": true,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 2,
+      "desktop_swapped": true,
+      "phone_swapped": false,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 2,
+      "desktop_swapped": true,
+      "phone_swapped": true,
+      "result": "unverified-match",
+      "misleading_match": true
+    },
+    {
+      "method": 2,
+      "desktop_swapped": false,
+      "phone_swapped": false,
+      "result": "unverified-match",
+      "misleading_match": false
+    },
+    {
+      "method": 2,
+      "desktop_swapped": false,
+      "phone_swapped": true,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 2,
+      "desktop_swapped": true,
+      "phone_swapped": false,
+      "result": "agreement",
+      "misleading_match": false
+    },
+    {
+      "method": 2,
+      "desktop_swapped": true,
+      "phone_swapped": true,
+      "result": "unverified-match",
+      "misleading_match": true
+    },
+    {
+      "method": 1,
+      "context_matches": true,
+      "result": "unverified-match",
+      "misleading_match": false
+    },
+    {
+      "method": 1,
+      "context_matches": false,
+      "result": "unverified-match",
+      "misleading_match": true
+    },
+    {
+      "method": 2,
+      "context_matches": true,
+      "result": "unverified-match",
+      "misleading_match": false
+    },
+    {
+      "method": 2,
+      "context_matches": false,
+      "result": "unverified-match",
+      "misleading_match": true
+    }
+  ],
+  "misleading_matches": 6,
+  "physical_device": false,
+  "owner_established": false,
+  "authority": false
+}

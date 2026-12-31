@@ -1,0 +1,25 @@
+{
+  "binary": "d982338c78ae78b6f7b0af4b83859ae756a4afa7e68f2fe628c0af1e19acc4a7",
+  "lost": [
+    {
+      "trial": false,
+      "reply_received": false,
+      "durable_finish": true,
+      "first_revision": 1,
+      "resumed": 3,
+      "delivery": "unknown",
+      "journal_entries": 1,
+      "repeated_trial_writes_blocked": 0
+    },
+    {
+      "trial": true,
+      "reply_received": false,
+      "durable_finish": true,
+      "first_revision": 1,
+      "resumed": 2,
+      "delivery": "unknown",
+      "journal_entries": 1,
+      "repeated_trial_writes_blocked": 2
+    }
+  ]
+}

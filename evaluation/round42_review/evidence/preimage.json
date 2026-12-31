@@ -1,0 +1,33 @@
+{
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "cases": [
+    {
+      "case": "ignored",
+      "refused": true,
+      "preserved": true,
+      "journal_unchanged": true,
+      "exists": true
+    },
+    {
+      "case": "bytecode",
+      "refused": true,
+      "preserved": true,
+      "journal_unchanged": true,
+      "exists": true
+    },
+    {
+      "case": "wrong-before",
+      "refused": true,
+      "preserved": true,
+      "journal_unchanged": true,
+      "exists": true
+    },
+    {
+      "case": "independent",
+      "refused": true,
+      "preserved": true,
+      "journal_unchanged": true,
+      "exists": true
+    }
+  ]
+}

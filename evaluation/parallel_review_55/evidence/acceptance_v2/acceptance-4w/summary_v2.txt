@@ -1,0 +1,13 @@
+label=combined_55-4w mode=full workers=4 complete=True interrupted=False
+binary_sha256=cea729ba4f36ab2663facb78956d4ae1b8320901976e3f8de605eb24ba8d0bd0
+frozen_spec_sha256=194ae0b1f02c36149874d1a8141d6b5f4775e01e3bd6f42ec3e4493335b8acfa
+platform=linux-x86_64 env=host run_mode=local bwrap=True
+original_21: passed=19 failed=2 ignored=0 filtered=0 unverified=0
+diagnostic_6: passed=1 failed=5 ignored=0 filtered=0 unverified=0
+  FAIL: e2e_provider_selected_excluded_and_nested_git -> AssertionError at line 839: assert not c.call_tool("write_file", {"file_path": "dist/bundle.js", "content": DIST_V1})[1] unreached=['post_restart_undo_excluded_dist', 'hostile_fsmonitor_blocked', 'nested_repositories_meta', 'dist_omitted_in_baseline']
+  FAIL: e2e_provider_unavailable_snapshots_and_rollover -> S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."
+  FAIL: diag_excluded_ordinary_write -> ordinary write to excluded dist/bundle.js refused (bytes intact): Error: Pre-edit capture excluded 'dist/bundle.js' from shadow-git checkpoints; recovery cannot be verified or promised. No change attempted.
+  FAIL: diag_nested_git_boundaries -> verify JSON report missing nested_repositories metadata
+  FAIL: diag_tracked_dist_baseline_verify -> tracked dist/bundle.js omitted in verify baseline rerun
+  FAIL: diag_missing_snapshot_rs04 -> rs_04 gap: rs04_doctor_rc=0, rs04_status_checks_cp=False
+  FAIL: diag_rollover_incomplete_undo_rs02 -> rs_02 gap: second undo returned isError=False with msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."

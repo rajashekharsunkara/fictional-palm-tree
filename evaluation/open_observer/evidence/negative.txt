@@ -1,0 +1,20 @@
+Disposable copy only, exit 1. All five methods detected a fault.
+Duplicate key detection and isolation exit checking were removed.
+The benign visibility probe ran directly and could see the synthetic files.
+A copied receipt was changed to mark delivery false.
+The receiver no longer checked verified. Subtests cover true and numeric zero.
+
+test_duplicate_json (test_observe.TestObserver.test_duplicate_json) ... FAIL
+test_missing_isolation_cannot_succeed (test_observe.TestObserver.test_missing_isolation_cannot_succeed) ... FAIL
+test_process_visibility (test_observe.TestObserver.test_process_visibility) ... FAIL
+test_public_delivery (test_observe.TestObserver.test_public_delivery) ... FAIL
+test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) ...
+  test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) (case=0, change={'verified': True}) ... FAIL
+  test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) (case=0, change={'verified': 0}) ... FAIL
+  test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) (case=1, change={'verified': True}) ... FAIL
+  test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) (case=1, change={'verified': 0}) ... FAIL
+  test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) (case=12, change={'verified': True}) ... FAIL
+  test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) (case=12, change={'verified': 0}) ... FAIL
+
+
+FAILED (failures=10)

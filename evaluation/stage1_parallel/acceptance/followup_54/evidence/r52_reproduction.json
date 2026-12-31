@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "problem_a_hardcoded_table": {
+    "build_gaps_sha256": "60fd626b796cc079e172c64968ab969ac0ace21dcd8906acb074dca3ac129b92",
+    "hardcoded_ast_assignments_count": 14,
+    "hardcoded_ast_assignments": [
+      {
+        "line": 153,
+        "targets": [
+          "r1",
+          "r4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 154,
+        "targets": [
+          "c1",
+          "c4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 157,
+        "targets": [
+          "r1",
+          "r4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 158,
+        "targets": [
+          "c1",
+          "c4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 161,
+        "targets": [
+          "r1",
+          "r4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 162,
+        "targets": [
+          "c1",
+          "c4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 165,
+        "targets": [
+          "r1",
+          "r4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 166,
+        "targets": [
+          "c1",
+          "c4"
+        ],
+        "value": "fail"
+      },
+      {
+        "line": 169,
+        "targets": [
+          "r1",
+          "r4",
+          "c1",
+          "c4"
+        ],
+        "value": "unverified"
+      },
+      {
+        "line": 172,
+        "targets": [
+          "r1",
+          "r4",
+          "c1",
+          "c4"
+        ],
+        "value": "unverified"
+      },
+      {
+        "line": 203,
+        "targets": [
+          "writers_candidate"
+        ],
+        "value": "unverified"
+      },
+      {
+        "line": 204,
+        "targets": [
+          "confirmation_candidate"
+        ],
+        "value": "unverified"
+      },
+      {
+        "line": 205,
+        "targets": [
+          "attribution_candidate"
+        ],
+        "value": "unverified"
+      },
+      {
+        "line": 206,
+        "targets": [
+          "combined_candidate"
+        ],
+        "value": "unverified"
+      }
+    ],
+    "empty_evidence_run_rc": 0,
+    "emitted_fail_with_zero_evidence": {
+      "S1-CONC-01": "release_1w=fail, privacy_candidate_1w=fail",
+      "S1-ATTR-01": "release_1w=fail, privacy_candidate_1w=fail",
+      "S1-RECOV-01": "release_1w=fail, privacy_candidate_1w=fail",
+      "S1-CONF-01": "release_1w=fail, privacy_candidate_1w=fail"
+    },
+    "reproduced": true
+  },
+  "problem_b_manifest_mismatch": {
+    "manifest_total_entries": 40,
+    "mismatch_count": 1,
+    "mismatches": [
+      {
+        "file": "evidence/prior_claims_audit.json",
+        "recorded_sha256": "d106be8bcb6e871b22135b757a072e717c952cba8f1329f946267c678d6f57d8",
+        "actual_sha256": "1846b39599d0fc2c267f5a7428ca9de76fef6d87f50f94428d478d60385cbd88"
+      }
+    ],
+    "recomputed_audit_rc": 0,
+    "recomputed_audit_sha256": "1846b39599d0fc2c267f5a7428ca9de76fef6d87f50f94428d478d60385cbd88",
+    "recomputed_matches_current_file": true,
+    "manifest_mtime_epoch": 1798642864.685,
+    "audit_file_mtime_epoch": 1798642934.407,
+    "audit_minus_manifest_seconds": 69.722,
+    "historical_digest_bytes_present_on_disk": false,
+    "explanation": "SHA256SUMS contains 40 entries; 39/40 match. Only evidence/prior_claims_audit.json mismatches: manifest recorded d106be8bcb6e871b22135b757a072e717c952cba8f1329f946267c678d6f57d8, while the file on disk has SHA-256 1846b39599d0fc2c267f5a7428ca9de76fef6d87f50f94428d478d60385cbd88 and mtime +69.722s AFTER SHA256SUMS. Re-running audit_prior_claims.py into private storage reproduces the current file byte-for-byte. Thus prior_claims_audit.json was regenerated after SHA256SUMS was sealed (historical bytes unavailable on disk; original submission and manifest preserved unchanged).",
+    "reproduced": true
+  },
+  "problem_c_excluded_assertion": {
+    "1w": {
+      "combined_binary_sha256": "37530442b8bfa03e6e4b76362c4586e3a2be1a8f99a09491b42d44347a05a75e",
+      "workers": 1,
+      "returncode": 1,
+      "parsed": {
+        "check": "e2e_provider_selected_excluded_and_nested_git",
+        "workers": 1,
+        "line": 839,
+        "assertion": "assert not c.call_tool(\"write_file\", {\"file_path\": \"dist/bundle.js\", \"content\": DIST_V1})[1]"
+      },
+      "stderr_tail": [],
+      "reproduced": true
+    },
+    "4w": {
+      "combined_binary_sha256": "37530442b8bfa03e6e4b76362c4586e3a2be1a8f99a09491b42d44347a05a75e",
+      "workers": 4,
+      "returncode": 1,
+      "parsed": {
+        "check": "e2e_provider_selected_excluded_and_nested_git",
+        "workers": 4,
+        "line": 839,
+        "assertion": "assert not c.call_tool(\"write_file\", {\"file_path\": \"dist/bundle.js\", \"content\": DIST_V1})[1]"
+      },
+      "stderr_tail": [],
+      "reproduced": true
+    }
+  }
+}

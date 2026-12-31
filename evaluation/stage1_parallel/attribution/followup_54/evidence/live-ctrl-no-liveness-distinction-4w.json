@@ -1,0 +1,185 @@
+{
+  "binary": "ctrl-no-liveness-distinction",
+  "binary_sha256": "1ece93c78d7d488d7bc7fa1a66134ef239a4a58ccb4472923cc4155bb3d06ff2",
+  "probe_binary_sha256": "4d86011d79e5853d86fb840aa1f32ebd316c0ddfb1099020ae175018de4d2897",
+  "workers": 4,
+  "worker_propagation": "TRIAL_TEST_WORKERS and TOKIO_WORKER_THREADS set on child stdio/CLI processes",
+  "counts": {
+    "passed": 11,
+    "failed": 4,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 0
+  },
+  "cases": [
+    {
+      "case": "live_barrier_undo_refused_and_finishes",
+      "passed": false,
+      "error": "AssertionError: missing 'in progress' in: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 315, in case_live_barrier_undo_refused_and_finishes",
+        "    assert \"in progress\" in low, f\"missing 'in progress' in: {reply_b}\"",
+        "           ^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: missing 'in progress' in: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "live_barrier_cancel_and_reopen",
+      "passed": false,
+      "error": "AssertionError: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 366, in case_live_barrier_cancel_and_reopen",
+        "    assert err_b and \"in progress\" in reply_b.lower() and \"interrupted\" not in reply_b.lower(), reply_b",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "live_barrier_kill_and_reopen",
+      "passed": false,
+      "error": "AssertionError: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 403, in case_live_barrier_kill_and_reopen",
+        "    assert err_live and \"in progress\" in reply_live.lower() and \"interrupted\" not in reply_live.lower(), reply_live",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "unavailable_liveness_missing",
+      "passed": true,
+      "detail": {
+        "mode": "missing",
+        "state_kept": "in_progress",
+        "reply_has_unknown": true
+      }
+    },
+    {
+      "case": "unavailable_liveness_unreadable",
+      "passed": true,
+      "detail": {
+        "mode": "unreadable",
+        "state_kept": "in_progress",
+        "reply_has_unknown": true
+      }
+    },
+    {
+      "case": "unavailable_liveness_symlink",
+      "passed": true,
+      "detail": {
+        "mode": "symlink",
+        "state_kept": "in_progress",
+        "reply_has_unknown": true
+      }
+    },
+    {
+      "case": "unavailable_liveness_hardlink",
+      "passed": true,
+      "detail": {
+        "mode": "hardlink",
+        "state_kept": "in_progress",
+        "reply_has_unknown": true
+      }
+    },
+    {
+      "case": "mixed_live_and_incomplete_scoped_messages",
+      "passed": false,
+      "error": "AssertionError: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 552, in case_mixed_live_and_incomplete_scoped_messages",
+        "    assert ea and \"in progress\" in ra.lower() and \"interrupted\" not in ra.lower(), ra",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "originating_op_live_message",
+      "passed": true,
+      "detail": {
+        "orig_op_id_prefix": "a4ffbbaa",
+        "reply_says_still_in_progress": true
+      }
+    },
+    {
+      "case": "ignored_path_refused_before_mutation",
+      "passed": true,
+      "detail": {
+        "write_refused_excluded": true,
+        "bytes_preserved": true,
+        "no_journal": true
+      }
+    },
+    {
+      "case": "permitted_preimage_cases",
+      "passed": true,
+      "detail": {
+        "wrong-before": {
+          "refused": true,
+          "preserved": true,
+          "journal_unchanged": true
+        },
+        "independent": {
+          "refused": true,
+          "preserved": true,
+          "journal_unchanged": true
+        },
+        "bytecode": {
+          "write_refused_excluded": true,
+          "bytes_preserved": true
+        }
+      }
+    },
+    {
+      "case": "missing_and_mismatched_checkpoints",
+      "passed": true,
+      "detail": {
+        "invalid_hex": {
+          "refused": true,
+          "preserved": true
+        },
+        "mismatch_ops": {
+          "refused": true,
+          "preserved": true
+        },
+        "missing_commit": {
+          "refused": true,
+          "preserved": true
+        }
+      }
+    },
+    {
+      "case": "identical_bytes_different_ops_and_replacement",
+      "passed": true,
+      "detail": {
+        "stale_client_refused": true,
+        "receipts_distinct": true,
+        "restored_to_owner_other": true
+      }
+    },
+    {
+      "case": "partial_batch_undo_pending_only_retry",
+      "passed": true,
+      "detail": {
+        "a_receipt_preserved": true,
+        "a_owner_edit_preserved": true,
+        "pending_only_restored": true
+      }
+    },
+    {
+      "case": "unrelated_file_ok_with_single_incomplete",
+      "passed": true,
+      "detail": {
+        "a_blocked": true,
+        "b_restored": true
+      }
+    }
+  ]
+}

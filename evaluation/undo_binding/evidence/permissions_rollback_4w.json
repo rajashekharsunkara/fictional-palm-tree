@@ -1,0 +1,36 @@
+{
+  "binary": "bf44d256fee3e97368088980e2aba8b4af5bec086d00f9d2396029c15ca35b35",
+  "workers": 4,
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "cases": [
+    {
+      "case": "replacement",
+      "passed": true,
+      "mode": "0o600"
+    },
+    {
+      "case": "mode-only",
+      "passed": true,
+      "mode": "0o600"
+    },
+    {
+      "case": "clean_restore",
+      "passed": true,
+      "final_mode": "0o755"
+    },
+    {
+      "case": "pre_check_chmod_blocked",
+      "passed": true,
+      "final_mode": "0o600"
+    },
+    {
+      "case": "toctou_window_reproduced",
+      "passed": true,
+      "toctou_clobber_reproduced": true,
+      "concurrent_mode": "0o600",
+      "final_mode_after_fchmod": "0o644"
+    }
+  ]
+}

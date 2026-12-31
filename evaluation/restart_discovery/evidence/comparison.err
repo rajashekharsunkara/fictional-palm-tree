@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/home/rajashekharsunkara/Documents/code-companion/evaluation/concurrent_workspace/races.py", line 164, in <module>
+    raise AssertionError(f"{len(unsafe)} unsafe concurrent changes")
+AssertionError: 6 unsafe concurrent changes
+

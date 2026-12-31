@@ -1,0 +1,479 @@
+{
+  "schema": 1,
+  "label": "release-4w",
+  "binary_path": "/home/rajashekharsunkara/Documents/code-companion/code-companion-rs/target/release/code-companion",
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 4,
+  "mode": "full",
+  "bwrap": {
+    "available": true,
+    "bwrap_path": "/usr/bin/bwrap",
+    "returncode": 0,
+    "stderr": ""
+  },
+  "frozen_requirements_sha256": [
+    "1972acc33122f710fbf3bd00350e1cc2d3834d706e1369d9d4d1ddc1861ef609  requirements.json",
+    "0189b16bf09bb7adf66aae87258d9134b8225755cd0ce08d609cfe53d91dc214  REQUIREMENTS.md"
+  ],
+  "counts": {
+    "passed": 18,
+    "failed": 3,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 0
+  },
+  "checks": [
+    {
+      "check_id": "meta_worker_propagation",
+      "requirement_ids": [],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 133.2,
+      "details": {
+        "requested_workers": 4,
+        "observed": {
+          "pid": 1411933,
+          "tokio_rt_threads": 5,
+          "tokio_comms": [
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_thread_comms": [
+            "code-companion",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_threads": 6
+        },
+        "comparison_workers": 1,
+        "comparison_observed": {
+          "pid": 1411943,
+          "tokio_rt_threads": 2,
+          "tokio_comms": [
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_thread_comms": [
+            "code-companion",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_threads": 3
+        },
+        "thread_delta": 3,
+        "expected_delta": 3,
+        "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_ordinary_observation",
+      "requirement_ids": [
+        "S1-OBS-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 348.15,
+      "details": {
+        "task_dir_perm": {
+          "exists": true,
+          "mode": "0o700",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o700"
+        },
+        "task_file_perm": {
+          "exists": true,
+          "mode": "0o600",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o600"
+        },
+        "ledger_count": 4,
+        "leaks": [],
+        "fs_diff": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "app.py"
+          ]
+        }
+      }
+    },
+    {
+      "check_id": "e2e_unobserved_vs_unchanged",
+      "requirement_ids": [
+        "S1-OBS-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 224.28,
+      "details": {
+        "unobserved_changed_paths": [
+          "app.py"
+        ],
+        "deleted_ledger_completion": "unknown",
+        "deleted_ledger_matched": false
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_client_and_workspace_switch",
+      "requirement_ids": [
+        "S1-OBS-03"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 1595.59,
+      "details": {
+        "a_undo_tools": [
+          "write_file",
+          "run_command"
+        ],
+        "b_undo_tools": [],
+        "task_calls": 4
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_trial_selected_output",
+      "requirement_ids": [
+        "S1-TRIAL-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 562.58,
+      "details": {
+        "tool_names": [
+          "undo_last_edit",
+          "view_file",
+          "write_file"
+        ],
+        "source_unchanged": true,
+        "git_index_unchanged": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_trial_reset_and_retry_key",
+      "requirement_ids": [
+        "S1-TRIAL-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 603.28,
+      "details": {
+        "replay_blocked": true,
+        "fresh_key_allowed": true,
+        "reset_new_id": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_provisional_goal_no_echo",
+      "requirement_ids": [
+        "S1-TRIAL-03"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 148.6,
+      "details": {
+        "non_tty_refused": true,
+        "drift_refused": true,
+        "no_echo": true,
+        "provisional_only": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_revision_and_link",
+      "requirement_ids": [
+        "S1-LINK-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 215.3,
+      "details": {
+        "twin_refused": true,
+        "matched_start": true,
+        "same_bytes_replace_unresolved": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_cancellation_and_late_completion",
+      "requirement_ids": [
+        "S1-CANCEL-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 281.68,
+      "details": {
+        "cancelled_write_blocked": true,
+        "reply_77_count": 0,
+        "outcome_status": "error",
+        "cancellation_observed": true,
+        "file_untouched": true,
+        "undo_empty": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_undo_restart_and_caches",
+      "requirement_ids": [
+        "S1-UNDO-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 852.5,
+      "details": {
+        "in_session_undo": true,
+        "restart_undo": true,
+        "later_edit_preserved": true,
+        "caches_intact": true
+      }
+    },
+    {
+      "check_id": "e2e_provider_clean_git",
+      "requirement_ids": [
+        "S1-PROV-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 965.19,
+      "details": {
+        "git_head_and_index_intact": true,
+        "verify_rc": 0
+      }
+    },
+    {
+      "check_id": "e2e_provider_dirty_git",
+      "requirement_ids": [
+        "S1-PROV-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 835.15,
+      "details": {
+        "index_preserved": true,
+        "unstaged_restored": true,
+        "index_reset_breaks_link": true
+      }
+    },
+    {
+      "check_id": "e2e_provider_plain_folder",
+      "requirement_ids": [
+        "S1-PROV-01",
+        "S1-PROV-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 422.48,
+      "details": {
+        "git_never_initialized": true,
+        "verify_rc": 1,
+        "hook_stop_rc": 1,
+        "plain_folder_verify_provider_present": false,
+        "note": "Honest refusal passes S1-PROV-01; non-Git verify provider gap tracked separately under S1-PROV-02."
+      }
+    },
+    {
+      "check_id": "e2e_provider_selected_excluded_and_nested_git",
+      "requirement_ids": [
+        "S1-PROV-03"
+      ],
+      "status": "fail",
+      "error": "S1-PROV-03 gap present: nested_repositories_meta=False, dist_omitted_in_baseline=True, hostile_fsmonitor_blocked=True, verify_rc=1",
+      "duration_ms": 2194.29,
+      "details": {
+        "hostile_fsmonitor_blocked": true,
+        "nested_repositories_meta": false,
+        "dist_omitted_in_baseline": true,
+        "verify_rc": 1
+      }
+    },
+    {
+      "check_id": "e2e_provider_unavailable_snapshots_and_rollover",
+      "requirement_ids": [
+        "S1-PROV-04"
+      ],
+      "status": "fail",
+      "error": "S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg=\"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\"",
+      "duration_ms": 37684.87,
+      "details": {
+        "rs04_doctor_rc": 0,
+        "rs04_status_checks_cp": false,
+        "rs02_second_undo_is_error": false,
+        "rs02_msg": "Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.",
+        "live_bytes_safe": true
+      }
+    },
+    {
+      "check_id": "e2e_provider_unexpected_extra_roots",
+      "requirement_ids": [
+        "S1-EXTRA-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 85.78,
+      "details": {
+        "unpermitted_refused": true,
+        "symlink_escape_refused": true,
+        "root_swap_refused": true,
+        "leaks": []
+      }
+    },
+    {
+      "check_id": "e2e_isolation_working_bwrap",
+      "requirement_ids": [
+        "S1-ISOL-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 1877.15,
+      "details": {
+        "bwrap_run_command": "pass",
+        "verify_run_tests": "pass",
+        "decoy_masked": true,
+        "marker_inaccessible": true,
+        "leaks": []
+      }
+    },
+    {
+      "check_id": "e2e_isolation_restricted_and_forced_fail",
+      "requirement_ids": [
+        "S1-ISOL-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 463.97,
+      "details": {
+        "force_cleanroom_fail": {
+          "run_command_refused": true,
+          "verify_rc": 1,
+          "hook_stop_rc": 2,
+          "side_effect_created": false,
+          "doctor_rc": 0,
+          "doctor_warned_unavailable": true
+        },
+        "force_landlock_fail": {
+          "run_command_refused": true,
+          "verify_rc": 1,
+          "hook_stop_rc": 2,
+          "side_effect_created": false,
+          "doctor_rc": 0,
+          "doctor_warned_unavailable": true
+        }
+      }
+    },
+    {
+      "check_id": "e2e_stop_semantics_and_tamper",
+      "requirement_ids": [
+        "S1-STOP-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 3802.72,
+      "details": {
+        "tamper_stop_rc": 2,
+        "clean_stop_rc": 0,
+        "static_only_ran_tests": false
+      }
+    },
+    {
+      "check_id": "e2e_security_invariants_and_no_optout",
+      "requirement_ids": [
+        "S1-SEC-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 33.86,
+      "details": {
+        "observe_task_refuses_unsafe_no_sandbox": true,
+        "replay_optout_used": false
+      }
+    },
+    {
+      "check_id": "e2e_privacy_permission_error_injection",
+      "requirement_ids": [
+        "S1-PRIV-01"
+      ],
+      "status": "fail",
+      "error": "default hook config_dir not owner-only: 0o755; token create returned 0 despite EPERM setting 0700 (dir mode=0o755); hook install returned 0 despite EPERM setting 0700/0600 (dir=0o755, key=0o644)",
+      "duration_ms": 136.83,
+      "details": {
+        "default_token_dir_perm": {
+          "exists": true,
+          "mode": "0o700",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o700"
+        },
+        "default_tokens_file_perm": {
+          "exists": true,
+          "mode": "0o600",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o600"
+        },
+        "default_hook_dir_perm": {
+          "exists": true,
+          "mode": "0o755",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": false,
+          "expected_max_perm": "0o700"
+        },
+        "default_hook_key_perm": {
+          "exists": true,
+          "mode": "0o600",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o600"
+        },
+        "injected_token_create_dir_only": {
+          "returncode": 0,
+          "injected_syscalls": 1,
+          "injected_calls": [
+            "chmod:/var/tmp/cc-agent4-run-_olcp2lm/cc-agent4-case-2k7lat_2/cfg-tok-fail"
+          ],
+          "config_dir_after": {
+            "exists": true,
+            "mode": "0o755",
+            "uid_matches": true,
+            "is_symlink": false,
+            "owner_only": false,
+            "expected_max_perm": "0o700"
+          },
+          "tokens_file_exists": true
+        },
+        "injected_hook_install": {
+          "returncode": 0,
+          "injected_syscalls": 1,
+          "injected_calls": [
+            "chmod:/var/tmp/cc-agent4-run-_olcp2lm/cc-agent4-case-2k7lat_2/cfg-hk-fail/hook_signing.key"
+          ],
+          "config_dir_after": {
+            "exists": true,
+            "mode": "0o755",
+            "uid_matches": true,
+            "is_symlink": false,
+            "owner_only": false,
+            "expected_max_perm": "0o700"
+          },
+          "hook_key_after": {
+            "exists": true,
+            "mode": "0o644",
+            "uid_matches": true,
+            "is_symlink": false,
+            "owner_only": false,
+            "expected_max_perm": "0o600"
+          }
+        }
+      }
+    }
+  ]
+}

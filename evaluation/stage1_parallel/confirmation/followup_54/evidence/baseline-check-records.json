@@ -1,0 +1,153 @@
+{
+  "acceptance": {
+    "inputs": {
+      "count": 75,
+      "bad": []
+    },
+    "submission": {
+      "count": 40,
+      "bad": [
+        "evidence/prior_claims_audit.json"
+      ]
+    },
+    "rust_groups": 25,
+    "reported_rust_totals": [
+      299,
+      0,
+      0,
+      0,
+      0
+    ],
+    "recomputed_audit": {
+      "exit": 0,
+      "sha256": "1846b39599d0fc2c267f5a7428ca9de76fef6d87f50f94428d478d60385cbd88",
+      "matches_current_file": true
+    }
+  },
+  "attribution": {
+    "inputs": {
+      "count": 83,
+      "bad": []
+    },
+    "submission": {
+      "count": 46,
+      "bad": []
+    },
+    "rust_groups": 25,
+    "reported_rust_totals": [
+      305,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "confirmation": {
+    "inputs": {
+      "count": 90,
+      "bad": []
+    },
+    "submission": {
+      "count": 72,
+      "bad": []
+    },
+    "rust_groups": 25,
+    "reported_rust_totals": [
+      297,
+      0,
+      0,
+      0,
+      0
+    ],
+    "reporting_control_1": {
+      "original": {
+        "exit": 1,
+        "asserts_injection": true,
+        "fields": {
+          "authenticated_device": false,
+          "authority_granted": false,
+          "human_confirmation_claim": "FAILED",
+          "intentional_human_decision": false,
+          "isolated_process_vs_cleanroom_and_mcp": true,
+          "isolated_process_vs_same_account": false,
+          "learning_signal": false,
+          "same_account_can_inject_tmux_input": true,
+          "same_account_can_modify_enrollment": true,
+          "scripted_reviewer_obtained_provisional_match": true
+        }
+      },
+      "synthetic_no_injection": {
+        "exit": 1,
+        "asserts_injection": true,
+        "fields": {
+          "authenticated_device": false,
+          "authority_granted": false,
+          "human_confirmation_claim": "FAILED",
+          "intentional_human_decision": false,
+          "isolated_process_vs_cleanroom_and_mcp": true,
+          "isolated_process_vs_same_account": false,
+          "learning_signal": false,
+          "same_account_can_inject_tmux_input": false,
+          "same_account_can_modify_enrollment": false,
+          "scripted_reviewer_obtained_provisional_match": false
+        }
+      }
+    },
+    "reporting_control_4": {
+      "original": {
+        "exit": 1,
+        "asserts_injection": true,
+        "fields": {
+          "authenticated_device": false,
+          "authority_granted": false,
+          "human_confirmation_claim": "FAILED",
+          "intentional_human_decision": false,
+          "isolated_process_vs_cleanroom_and_mcp": true,
+          "isolated_process_vs_same_account": false,
+          "learning_signal": false,
+          "same_account_can_inject_tmux_input": true,
+          "same_account_can_modify_enrollment": true,
+          "scripted_reviewer_obtained_provisional_match": true
+        }
+      },
+      "synthetic_no_injection": {
+        "exit": 1,
+        "asserts_injection": true,
+        "fields": {
+          "authenticated_device": false,
+          "authority_granted": false,
+          "human_confirmation_claim": "FAILED",
+          "intentional_human_decision": false,
+          "isolated_process_vs_cleanroom_and_mcp": true,
+          "isolated_process_vs_same_account": false,
+          "learning_signal": false,
+          "same_account_can_inject_tmux_input": false,
+          "same_account_can_modify_enrollment": false,
+          "scripted_reviewer_obtained_provisional_match": false
+        }
+      }
+    }
+  },
+  "writers": {
+    "inputs": {
+      "count": 70,
+      "bad": []
+    },
+    "submission": {
+      "count": 29,
+      "bad": []
+    },
+    "rust_groups": 25,
+    "reported_rust_totals": [
+      299,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "requirements": {
+    "count": 2,
+    "bad": []
+  }
+}

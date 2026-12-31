@@ -1,0 +1,36 @@
+=== r51-first two failing Rust integration tests ===
+   Compiling cc-core v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/r51-first/code-companion-rs/crates/cc-core)
+   Compiling reqwest v0.13.5
+   Compiling cc-tools v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/r51-first/code-companion-rs/crates/cc-tools)
+   Compiling cc-verify v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/r51-first/code-companion-rs/crates/cc-verify)
+   Compiling cc-storage v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/r51-first/code-companion-rs/crates/cc-storage)
+   Compiling cc-cli v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/r51-first/code-companion-rs/crates/cc-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 04s
+     Running tests/integration_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/integration_tests-19b828e699f669f7)
+
+running 2 tests
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... FAILED
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... FAILED
+
+failures:
+
+---- failed_journal_append_reports_the_write_and_preserves_local_recovery stdout ----
+
+thread 'failed_journal_append_reports_the_write_and_preserves_local_recovery' (1472821) panicked at crates/cc-cli/tests/integration_tests.rs:869:5:
+An interrupted operation is incomplete. Undo refused.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- interrupted_batch_undo_records_completed_files_and_retries_only_pending_files stdout ----
+
+thread 'interrupted_batch_undo_records_completed_files_and_retries_only_pending_files' (1472822) panicked at crates/cc-cli/tests/integration_tests.rs:949:5:
+An interrupted operation is incomplete. Undo refused.
+
+
+failures:
+    failed_journal_append_reports_the_write_and_preserves_local_recovery
+    interrupted_batch_undo_records_completed_files_and_retries_only_pending_files
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.53s
+
+error: test failed, to rerun pass `-p cc-cli --test integration_tests`
+r51-first integration_tests exit=101

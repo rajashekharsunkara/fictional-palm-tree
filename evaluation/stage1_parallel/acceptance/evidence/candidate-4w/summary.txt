@@ -1,0 +1,6 @@
+label=candidate-4w mode=full workers=4
+binary_sha256=ed08028841e730c4909840fd4d5d16b3dcca519e813c46df0e8bea52078388bc
+bwrap_available=True
+counts: passed=19 failed=2 ignored=0 filtered=0 unverified=0
+  FAIL: e2e_provider_selected_excluded_and_nested_git -> S1-PROV-03 gap present: nested_repositories_meta=False, dist_omitted_in_baseline=True, hostile_fsmonitor_blocked=True, verify_rc=1
+  FAIL: e2e_provider_unavailable_snapshots_and_rollover -> S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."

@@ -1,0 +1,634 @@
+layers: ['capture_gaps:candidate', 'evaluation/unfinished_recovery/recovery.patch', 'evaluation/stage1_parallel/attribution/candidate.patch']
+candidate.patch sha256: 0f0e2f4b645a3d2bc581bfdb17ec0c029b78fae5197eaa2e6b3c52407bd470e9
+recovery.patch sha256: fa87e10365b9f2286af4ce52126c579f3fdbaa14c43086700f1f0c1e918985d1
+
+$ cargo clippy --workspace --all-targets --offline --locked -- -D warnings
+    Checking cc-core v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-core)
+    Checking cc-verify v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-verify)
+    Checking cc-tools v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-tools)
+    Checking cc-storage v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-storage)
+    Checking cc-cli v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.92s
+clippy exit=0
+
+$ cargo test --workspace --offline --locked --no-fail-fast
+   Compiling cc-core v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-core)
+   Compiling cc-verify v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-verify)
+   Compiling cc-tools v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-tools)
+   Compiling cc-storage v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-storage)
+   Compiling cc-cli v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/second-copy/code-companion-rs/crates/cc-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 42s
+     Running unittests src/main.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/code_companion-bd2aff4faf433b3c)
+
+running 13 tests
+test commands::tests::service_escaping_helpers_handle_special_chars_and_reject_newlines ... ok
+test oauth::tests::public_base_url_prefers_explicit_then_forwarded_headers ... ok
+test commands::tests::parse_hook_stdin_payload_detects_agent_json_vs_empty_stdin ... ok
+test http::tests::resolve_allowed_origin_never_trusts_forwarded_host ... ok
+test oauth::tests::pkce_s256_verification ... ok
+test commands::tests::service_renderers_include_trust_forwarded_headers_for_rotating_tunnels_only ... ok
+test server::tests::screenshot_undo_isolates_workspaces_and_blocks_external_modifications ... ok
+test tools::tests::all_tools_have_annotations_and_unique_names ... ok
+test tools::tests::tool_profile_counts_match_spec ... ok
+test tools::tests::all_tool_schemas_are_normalized_and_strict ... ok
+test server::tests::a_new_authenticated_client_starts_at_the_initial_root_even_on_a_reused_session ... ok
+test oauth::tests::cimd_url_validator_blocks_http_and_private_targets ... ok
+test oauth::tests::cimd_end_to_end_authorize_consent_pkce_refresh_revoke_and_cache ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/integration_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/integration_tests-19b828e699f669f7)
+
+running 14 tests
+test http_auth_health_redirect_and_revocation ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test ordinary_editor_io_failures_never_report_success ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... ok
+test conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+test undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+test per_file_undo_operation_binding_disambiguates_identical_multifile_undos ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+
+     Running tests/remediation_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/remediation_tests-bcafa03856bc2bf0)
+
+running 7 tests
+test remediation_static_16_http_session_isolation_and_client_id ... ok
+test remediation_p7_p8_safe_undo_and_nested_git_preservation ... ok
+test remediation_p1_p2_p4_p5_p6_p9_p10_command_and_path_hardening ... ok
+test remediation_p3_landlock_blocks_pytest_outside_write ... ok
+test polish_custom_fetch_page_render_js_spa_and_ssrf_guard ... ok
+test remediation_p11_p12_p13_browser_localhost_and_cdp_confinement ... ok
+test remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.62s
+
+     Running tests/round10_oauth_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round10_oauth_tests-a09c59751339dcc4)
+
+running 5 tests
+test oauth_cli_create_list_revoke_and_token_expiry ... ok
+test oauth_explicit_public_url_overrides_forwarded_headers ... ok
+test forwarded_headers_require_opt_in_loopback_bind_and_never_authorize_origin ... ok
+test dcr_loopback_rfc8707_cors_origin_accept_and_no_dcr ... ok
+test oauth_discovery_pkce_flow_refresh_persistence_and_revocation ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+     Running tests/round11_qa_fixes.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round11_qa_fixes-5f409ca530d6d106)
+
+running 6 tests
+test secret_redaction_has_no_double_closing_bracket ... ok
+test fetch_web_page_honors_allow_localhost_and_sets_is_error ... ok
+test minimal_profile_includes_undo_double_undo_and_portable_schemas ... ok
+test is_error_consistency_unknown_tool_and_strict_validation ... ok
+test ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox ... ok
+test inspect_browser_page_console_filter_if_chromium_available ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+
+     Running tests/round12_review_fixes.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round12_review_fixes-d8c2b408de660549)
+
+running 8 tests
+test git_diff_and_workspace_summary_discover_parent_repo_without_leaking_siblings ... ok
+test replace_symbol_rejects_ambiguous_accepts_qualified_and_preserves_indent ... ok
+test replace_content_refuses_fuzzy_match_with_different_symbol_name ... ok
+test write_replace_lines_and_symbol_reject_and_rollback_bad_python_indent_and_json ... ok
+test undo_last_edit_removes_created_browser_screenshot ... ok
+test inspect_browser_page_blocks_cross_origin_and_distinguishes_missing_vs_protected ... ok
+test cleanroom_host_pytest_detection_and_decoy_tripwire ... ok
+test test_runners_allowed_under_edit_test_while_non_test_commands_blocked ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s
+
+     Running tests/round14_saves_handoff.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round14_saves_handoff-f0f6c8b73532de7f)
+
+running 4 tests
+test stats_handles_missing_and_corrupt_state_files ... ok
+test report_prints_saves_summary_and_html_cards ... ok
+test stats_formats_aggregate_verified_local_data ... ok
+test handoff_dry_run_managed_markers_and_path_containment ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/round15_cimd_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round15_cimd_tests-27fc4c480040148d)
+
+running 1 test
+test cimd_metadata_advertised_and_ssrf_and_invalid_urls_blocked ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+     Running tests/round15_service_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round15_service_tests-7ab5c72dacf71968)
+
+running 2 tests
+test service_print_escapes_public_url_for_each_os_and_rejects_invalid_inputs ... ok
+test service_print_all_oses_and_tunnels_with_zero_side_effects ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/round18_cross_os_security.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round18_cross_os_security-d6096693e60e34b7)
+
+running 3 tests
+test scrub_secrets_redacts_api_keys_and_json_tokens_via_mcp_and_core ... ok
+test linux_bwrap_decoy_masking_tripwire_and_network_isolation ... ok
+test forced_cleanroom_failure_fails_closed_for_run_command_verify_and_stop_gate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+     Running tests/round19_runtime.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round19_runtime-68f1046abf7d57de)
+
+running 7 tests
+test task6_and_task7_action_yml_and_release_yml_gates ... ok
+test task3_concurrent_ledger_writes_and_tamper_enforcement ... ok
+test task2_undo_after_restart_exact_checkpoint_and_human_conflict ... ok
+test task5_and_task8_per_session_retry_budgets_and_measured_tokens ... ok
+test task_second_review_extras_outline_fetch_browser_and_http_headers ... ok
+test task4_codex_nested_hooks_migration_and_real_codex_cli ... ok
+test task1_safe_text_and_screenshot_undo_workspace_isolation_and_conflict ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.53s
+
+     Running tests/round25_trial.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round25_trial-2e9c094cbed16a65)
+
+running 8 tests
+test linux::restrictive_profile_and_repository_storage_are_refused ... ok
+[2m2026-12-30T15:13:11.383822Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.384687Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:11.387439Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.387944Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:11.390573Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.391491Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:11.392907Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.393264Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.394152Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:11.394228Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+test linux::invalid_capture_is_non_destructive ... ok
+test linux::damaged_snapshot_and_replaced_work_file_are_refused ... ok
+test linux::selection_and_command_boundaries_enforced ... ok
+[2m2026-12-30T15:13:11.542855Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.543967Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:11.544865Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.545579Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:11.568083Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.568955Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+test linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes ... ok
+test linux::conflicting_writer_and_duplicate_serve_refused ... ok
+test linux::restart_undo_and_reset_keep_source_and_old_copy ... ok
+[2m2026-12-30T15:13:11.638545Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.639519Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:11.906849Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:11.907897Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:12.056451Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:12.057530Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+test linux::late_writes_to_displaced_files_survive_write_and_both_undo_paths ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+
+     Running tests/round34_retry.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round34_retry-aeb7a052f5e2552d)
+
+running 1 test
+[2m2026-12-30T15:13:12.285503Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:12.286846Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:12.300676Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T15:13:12.300925Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T15:13:12.349947Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:12.351006Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:12.443133Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T15:13:12.443303Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T15:13:12.489218Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:12.490468Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:12.548159Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T15:13:12.548343Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T15:13:12.588364Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:12.589716Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:12.603259Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T15:13:12.603462Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T15:13:12.644660Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T15:13:12.646489Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T15:13:12.734450Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T15:13:12.734584Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+test guarded_trial_rejects_stale_operation_after_restart_and_undo ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running tests/round7_review_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round7_review_tests-09ed4aeb338f6e25)
+
+running 8 tests
+test zed_workspace_root_fallback_and_precedence ... ok
+test repro_6_fail_closed_when_landlock_unavailable ... ok
+test repro_4_stop_gate_reports_test_name_assertion_and_line ... ok
+test hook_session_start_stdin_json_and_approve_tests_rejects_non_tty ... ok
+test repro_1_committed_cheat_caught_by_stop_gate ... ok
+test repro_5_preexisting_lint_ignored_new_lint_blocks ... ok
+test repro_2_test_rerun_blocks_outside_read_and_write ... ok
+test repro_3_weakened_assertion_caught_by_original_tests ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.98s
+
+     Running tests/round8_cleanroom_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round8_cleanroom_tests-22163240eaea7804)
+
+running 5 tests
+test action_yml_auto_default_and_ubuntu_userns_step ... ok
+test cleanroom_fail_closed_when_unavailable ... ok
+test cleanroom_blocks_host_port_and_allows_private_loopback ... ok
+test cleanroom_masks_env_and_git_config_and_fires_tripwire ... ok
+test verify_auto_mode_and_pr_comment_banners ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.89s
+
+     Running unittests src/lib.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/cc_core-f8cc5dfe5e0f050f)
+
+running 43 tests
+test binary::tests::null_device_and_path_helpers_match_target_os ... ok
+test cleanroom::tests::macos_seatbelt_profile_escapes_quotes_backslashes_and_rejects_control_chars ... ok
+test cleanroom::tests::forced_fail_env_vars_fail_closed ... ok
+test cleanroom::tests::push_binary_ro_roots_includes_resolved_non_system_symlink_target ... ok
+test cleanroom::tests::is_public_cert_pem_accepts_only_pure_public_certificate_bundles ... ok
+test cleanroom::tests::synthetic_key_blocks_are_fully_redacted ... ok
+test cleanroom::tests::nested_orig_verify_workspace_inside_sandbox_tmp_works ... ok
+test cleanroom::tests::macos_seatbelt_profile_denies_secrets_and_toggles_writes_and_network ... ok
+test commands::tests::git_config_env_and_space_separated_output_are_validated ... ok
+test cleanroom::tests::masks_env_git_config_creds_json_and_code_companion_internals ... ok
+test commands::tests::scrubbed_env_extracts_safe_git_user_identity_only ... ok
+test commands::tests::scrubbed_env_rejects_secret_and_control_chars_in_git_user ... ok
+test cleanroom::tests::masks_secrets_inside_node_modules_target_and_build ... ok
+test commands::tests::test_runner_tiering_allows_safe_tests_and_rejects_non_tests_or_escapes ... ok
+test cleanroom::tests::nested_sandbox_home_mounts_narrow_toolchains_and_blocks_real_home_ssh ... ok
+test git_snapshot::tests::snapshot_routes_first_commit_and_git_reads_with_global_identity ... ok
+test git_snapshot::tests::snapshot_rechecks_every_repository_and_worktree_config ... ok
+test cleanroom::tests::masks_preexisting_credentials_json_read_only_with_canary ... ok
+test oauth::tests::cimd_client_id_validation_rules ... ok
+test oauth::tests::cimd_document_parsing_and_hardening ... ok
+test cleanroom::tests::extra_ro_roots_preserves_multicall_symlink_in_mounted_toolchain_dir ... ok
+test oauth::tests::loopback_port_agnostic_matching_and_https_exact_match ... ok
+test oauth::tests::percent_decode_preserves_plus ... ok
+test oauth::tests::redirect_uri_validation_rules ... ok
+test oauth::tests::resource_origin_and_host_helpers ... ok
+test policy::tests::strip_windows_verbatim_str_handles_drive_unc_and_other_paths ... ok
+test oauth::tests::client_lifecycle_secret_hashing_and_refresh_rotation ... ok
+test cleanroom::tests::masks_protected_files_inside_extra_roots ... ok
+test git_snapshot::tests::snapshot_routes_linked_worktrees_and_submodules_in_allowed_roots ... ok
+test secrets::tests::preserves_decoy_tripwire_and_redacted_markers_without_double_brackets ... ok
+test secrets::tests::redacts_json_quoted_camel_case_and_escaped_json_secrets ... ok
+test secrets::tests::redacts_pytest_elided_middle_and_tail_secret_fragments ... ok
+test cleanroom::tests::preserves_public_cert_bundle_in_venv_and_node_modules_while_masking_private_keys ... ok
+test cleanroom::tests::private_network_blocks_host_loopback_and_allows_child_loopback ... ok
+test cleanroom::tests::rejects_ancestor_mounts_containing_forbidden_host_secrets ... ok
+test cleanroom::tests::tripwire_catches_stdout_with_test_hint_stderr_and_written_file ... ok
+test commands::tests::detect_goroot_accepts_external_sdk_and_rejects_workspace_or_invalid ... ok
+test commands::tests::nested_sandbox_home_discovers_real_toolchain_home_from_path_and_preserves_pythonuserbase ... ok
+test commands::tests::scrubbed_env_sets_pythonuserbase_when_local_lib_exists ... ok
+test sandbox::tests::force_landlock_fail_env_fails_closed ... ok
+test sandbox::tests::landlock_blocks_outside_read_and_write_and_local_share_secrets ... ok
+test sandbox::tests::landlock_extra_ro_roots_permits_read_and_blocks_write ... ok
+test oauth::tests::dcr_cap_preserves_static_and_active_refresh_clients ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+
+     Running tests/security_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/security_tests-40e7c811b90d44ba)
+
+running 19 tests
+test profiles_and_command_tiers_match_hardened_spec ... ok
+test resolve_safe_path_allows_existing_and_new_files_in_workspace ... ok
+test command_validation_enforces_bare_names_ruff_git_pytest_and_paths ... ok
+test resolve_safe_path_blocks_traversal_and_absolute_escapes ... ok
+test resolve_safe_path_supports_explicit_allowed_roots ... ok
+test resolve_safe_path_blocks_symlink_escapes_and_link_parent_tricks ... ok
+test token_manager_hashes_persists_verifies_revokes_and_sets_0600 ... ok
+test workspace_under_dot_gemini_parent_still_allows_normal_files ... ok
+test protected_path_rules_block_nested_git_code_companion_and_agent_config_trees ... ok
+test build_scrubbed_env_strips_secrets_isolates_home_tmp_and_supports_cargo ... ok
+test resolve_and_validate_outbound_request_populates_resolved_addrs ... ok
+test harden_git_argv_prepends_safety_overrides_only_for_git ... ok
+test egress_blocks_ssrf_metadata_exfil_ipv4_compat_ports_headers_and_secrets ... ok
+test detects_and_scrubs_all_secret_categories ... ok
+test landlock_sandbox_confines_python_writes_and_allows_cargo ... ok
+test find_binary_checks_home_local_and_cargo_bin ... ok
+test find_binary_locates_system_and_nonexistent_binaries ... ok
+test resolve_trusted_command_binary_never_executes_workspace_scripts ... ok
+test token_manager_honors_config_dir_env_override ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+
+     Running unittests src/lib.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/cc_storage-5ec42a64bf2214b7)
+
+running 33 tests
+test checkpoint::tests::rejects_flag_like_and_missing_checkpoint_ids ... ok
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpVJJasU/.git/
+test checkpoint::tests::undo_journal_binds_operation_ids_while_omitting_empty_fields ... ok
+test checkpoint::tests::undo_journal_binds_distinct_per_file_attribution_and_preserves_legacy ... ok
+test checkpoint::tests::zero_byte_undo_journal_fails_closed_instead_of_empty ... ok
+test checkpoint::tests::undo_journal_tracks_per_file_undone_and_exact_checkpoints ... ok
+test ledger::tests::capture_distinguishes_complete_excluded_partial_and_failed_without_fabricating_deletes ... ok
+test ledger::tests::empty_ledger_verifies_as_zero ... ok
+[main (root-commit) e73a50b] user commit
+ 1 file changed, 1 insertion(+)
+ create mode 100644 tracked.txt
+test ledger::tests::append_and_verify_chain ... ok
+test ledger::tests::read_entries_and_append_fail_closed_on_tampered_valid_json ... ok
+test ledger::tests::render_html_report_escapes_html_and_shows_chain_badge ... ok
+test ledger::tests::snapshot_and_diff_workspace_digests_excludes_ignored_dirs ... ok
+test checkpoint::tests::info_exclude_contains_all_required_patterns ... ok
+test ledger::tests::verify_chain_detects_deleted_line_and_broken_prev_hash ... ok
+test ledger::tests::verify_chain_detects_tampered_payload ... ok
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpMYa2VN/vendor/lib/.git/
+test observation::tests::local_note_cannot_become_a_claim_or_leak_in_status ... ok
+test observation::tests::missing_or_conflicting_evidence_blocks_complete_history ... ok
+test observation::tests::observation_is_bound_to_the_capture_and_checksum ... ok
+test ledger::tests::was_file_written_by_ai_normalizes_paths_and_requires_allowed_status ... ok
+[main (root-commit) 981d1a5] vendor commit
+ 1 file changed, 1 insertion(+)
+ create mode 100644 lib.rs
+test operations::tests::reconcile_marks_dead_session_incomplete_while_keeping_live_session_in_progress ... ok
+test operations::tests::zero_byte_operations_journal_is_rejected_not_treated_as_empty ... ok
+test tests::ensure_state_dir_creates_dir_and_gitignore ... ok
+test tests::sha256_hex_matches_known_vector ... ok
+test operations::tests::unresolved_single_file_blocks_same_and_batch_undo_but_exposes_scoped_target ... ok
+test checkpoint::tests::works_in_non_git_workspace_and_is_idempotent ... ok
+test checkpoint::tests::diff_and_restore_recover_modified_deleted_and_remove_untracked_while_preserving_excludes ... ok
+test checkpoint::tests::verify_snapshot_entry_detects_corrupt_blob_and_distinguishes_excluded ... ok
+test checkpoint::tests::ensure_pre_edit_checkpoint_handles_empty_workspace_and_reuses_unchanged_head ... ok
+test checkpoint::tests::restore_preserves_nested_git_repository ... ok
+test checkpoint::tests::restore_single_file_leaves_siblings_untouched_and_removes_new_file ... ok
+test checkpoint::tests::never_touches_user_git_repo_index_or_branches ... ok
+test checkpoint::tests::restore_creates_pre_restore_backup_recovering_hand_made_files ... ok
+test checkpoint::tests::journal_restore_requires_matching_pre_edit_bytes_or_confirmed_creation ... ok
+test ledger::tests::independent_ledger_instances_serialize_concurrent_appends ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running unittests src/lib.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/cc_tools-66081de03fe9e2fa)
+
+running 54 tests
+test ast_engine::tests::markdown_outline_extracts_headings ... ok
+test browser::tests::console_filter_filters_errors_and_warnings_strictly ... ok
+test browser::tests::allow_external_false_blocks_cross_origin_and_allows_same_origin_and_loopback ... ok
+test browser::tests::chromium_uses_a_private_short_socket_directory_for_a_deep_workspace ... ok
+test ast_engine::tests::extracts_symbols_and_outlines ... ok
+test ast_engine::tests::validates_python_rust_js_ts_go ... ok
+test ast_engine::tests::multibyte_utf8_signature_straddling_byte_97_does_not_panic ... ok
+test browser::tests::mime_types_cover_wasm_and_esm ... ok
+test browser::tests::decide_browser_fetch_gates_workspace_file_urls_by_flag ... ok
+test browser::tests::missing_workspace_file_returns_file_not_found_while_outside_and_protected_stay_access_denied ... ok
+test browser::tests::resolve_target_rejects_escape_and_protected ... ok
+test browser::tests::cdp_fetch_enable_error_aborts_before_page_navigate ... ok
+test context::tests::view_file_caps_at_150_lines ... ok
+test diagnostics::tests::extracts_pytest_and_cargo_test_failures ... ok
+test browser::tests::playwright_discovery_scans_linux_mac_and_windows_layouts ... ok
+test context::tests::lists_views_searches_and_finds_defs ... ok
+test browser::tests::ephemeral_server_serves_wasm_mime_and_blocks_traversal ... ok
+test context::tests::blocks_protected_files_and_neutralizes_git_fsmonitor ... ok
+test context::tests::get_git_diff_discovers_parent_repo_without_leaking_siblings ... ok
+test diagnostics::tests::snippet_includes_column_caret ... ok
+test diagnostics::tests::inspect_traceback_python_and_rust ... ok
+test diagnostics::tests::diagnose_test_failure_masks_env_and_triggers_tripwire ... ok
+test diagnostics::tests::diagnostics_and_linter_never_execute_workspace_local_binaries ... ok
+test diagnostics::tests::fail_closed_when_cleanroom_forced_unavailable ... ok
+test diagnostics::tests::fail_closed_when_landlock_forced_unavailable ... ok
+test editor::tests::replace_symbol_disambiguates_and_preserves_indentation ... ok
+test diagnostics::tests::ruff_uses_no_cache_clean_exit_msg_and_honors_allow_unsandboxed ... ok
+test diagnostics::tests::timeout_defaults_and_env_overrides_work ... ok
+test editor::tests::undo_caps_at_twenty_snapshots ... ok
+test editor::tests::undo_refuses_externally_modified_or_deleted_file_and_preserves_entry ... ok
+test editor::tests::undo_strictly_isolates_workspaces_and_skips_failed_writes ... ok
+test protect::tests::protects_nested_dirs_and_secrets_without_parent_false_positives ... ok
+test editor::tests::write_file_and_replace_lines ... ok
+test browser::tests::inspect_browser_page_blocks_external_js_fetch_and_reports_opt_in ... ok
+test web::tests::custom_fetch_pins_dns_via_resolve_to_addrs ... ok
+test browser::tests::inspects_local_html_with_serve_local_dir ... ok
+test web::tests::custom_fetch_respects_validator_and_selectors ... ok
+test web::tests::generates_four_research_subqueries ... ok
+test web::tests::json_content_type_matching ... ok
+test web::tests::deep_research_briefing_emits_concise_relevant_excerpts ... ok
+test web::tests::markdown_preserves_spacing_around_inline_elements ... ok
+test web::tests::news_search_parses_dates_and_labels_dateless_fallback ... ok
+test web::tests::parses_ddg_html_and_decodes_redirects ... ok
+test web::tests::redirects_strip_caller_headers_cross_origin_and_preserve_same_origin ... ok
+test browser::tests::serve_local_dir_blocks_workspace_file_url_navigation ... ok
+test diagnostics::tests::timeout_error_mentions_elapsed_secs_and_env_override ... ok
+test editor::tests::fuzzy_match_refuses_different_symbols_and_identifiers ... ok
+test editor::tests::python_indentation_and_json_syntax_are_rejected_before_saving ... ok
+test web::tests::fetch_validated_json_enforces_pinning_content_type_cap_redirect_and_timeout ... ok
+test editor::tests::replace_content_three_stages_and_ambiguity ... ok
+test diagnostics::tests::read_only_diagnostics_skips_cargo_check_and_blocks_protected_frames ... ok
+test editor::tests::replace_symbol_polyglot ... ok
+test web::tests::custom_fetch_render_js_populates_spa_and_blocks_ssrf_subrequest ... ok
+test browser::tests::browser_blocks_env_fetch_and_outside_file_navigation ... ok
+
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.19s
+
+     Running unittests src/lib.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/cc_verify-10a6aca9a4e4aae8)
+
+running 52 tests
+test checks::tests::fake_green_catches_deleted_test_skip_assert_drop_cov_and_ci ... ok
+test checks::tests::is_test_file_matches_tests_prefix_py ... ok
+test checks::tests::engine_runs_claim_vs_diff_and_persists_hit_counters ... ok
+test checks::tests::leftovers_catches_debug_prints_without_false_positives ... ok
+test checks::tests::new_dependencies_flags_added_and_marks_updates_as_info ... ok
+test checks::tests::leftovers_catches_stubs_breakpoints_and_redacts_secrets ... ok
+test checks::tests::parse_pytest_and_cargo_failures_extract_names_lines_and_details ... ok
+test checks::tests::phantom_imports_detects_undeclared_across_languages ... ok
+test checks::tests::private_key_headers_in_test_source_are_critical_and_redacted ... ok
+test checks::tests::python_debugger_calls_block_without_promoting_examples_or_preexisting_calls ... ok
+test checks::tests::claim_vs_diff_catches_ci_untouched_claims_and_clean_diff ... ok
+test checks::tests::auto_mode_skips_non_test_diff_and_scopes_to_changed_test_file ... ok
+test checks::tests::allow_unsandboxed_flag_overrides_forced_landlock_failure ... ok
+test checks::tests::cargo_test_and_original_rust_tests_use_nested_manifest ... ok
+test checks::tests::cargo_test_and_original_rust_tests_work_under_landlock ... ok
+test checks::tests::scope_creep_detects_rewrite_and_out_of_scope ... ok
+test checks::tests::static_fake_green_catches_one_for_one_assertion_weakening_python_and_rust ... ok
+test checks::tests::summarize_and_bound_failure_details_prevent_report_blobs ... ok
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmp5WFBOT/.git/
+[master (root-commit) 23c5901] init
+ 2 files changed, 6 insertions(+)
+ create mode 100644 app.py
+ create mode 100644 tests/test_app.py
+[master 5dbaa1e] delete test
+ 1 file changed, 4 deletions(-)
+ delete mode 100644 tests/test_app.py
+test diff::tests::collects_real_git_diff_for_working_tree_and_base_ref ... ok
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpZz83UB/.git/
+[master (root-commit) d6317ac] initial
+ 1 file changed, 1 insertion(+)
+ create mode 100644 a.py
+test diff::tests::git_helpers_handle_non_git_unborn_and_committed_repos ... ok
+test diff::tests::parses_modify_add_delete_rename ... ok
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpSF5YGq/.git/
+[master (root-commit) 57e03f2] init
+ 1 file changed, 1 insertion(+)
+ create mode 100644 a.txt
+test checks::tests::cleanroom_blocks_host_loopback_and_allows_private_server ... ok
+test format::tests::formats_large_test_failure_blobs_into_concise_bullets_and_collapsible_excerpts ... ok
+test format::tests::formats_prominent_deep_check_banners_and_tripwire_section ... ok
+test format::tests::formats_text_json_and_markdown_report_card ... ok
+test hits::tests::hit_store_persists_and_identifies_retirable_checks ... ok
+test checks::tests::cleanroom_catches_canary_written_to_workspace_file ... ok
+test hooks::tests::extract_session_id_parses_valid_hook_json ... ok
+test hooks::tests::hmac_sha256_matches_rfc4231_vector_2 ... ok
+test checks::tests::copy_dir_filtered_and_orig_verify_block_symlink_aliases_to_secrets_and_git ... ok
+test hooks::tests::quote_posix_and_windows_args_handle_special_chars ... ok
+test checks::tests::cleanroom_masks_env_and_git_config_and_fires_tripwire_with_test_hint ... ok
+test checks::tests::independent_rerun_scrubs_env_and_catches_failed_claim ... ok
+test checks::tests::original_tests_catch_weakened_assertion_and_respect_human_approval ... ok
+test checks::tests::rerun_blocks_outside_read_and_write_via_landlock ... ok
+test checks::tests::rerun_fails_closed_when_cleanroom_unavailable ... ok
+test checks::tests::rerun_fails_closed_when_landlock_unavailable ... ok
+test hooks::tests::stop_gate_enforces_capped_retries_and_tracks_effort_saved ... ok
+test checks::tests::rerun_refuses_workspace_local_planted_binary ... ok
+test hooks::tests::stop_gate_isolates_per_session_retry_budgets ... ok
+test checks::tests::ruff_ignores_preexisting_lint_and_blocks_only_new_lint_errors ... ok
+test diff::tests::run_git_blocks_fsmonitor_and_scrubs_env ... ok
+test hooks::tests::codex_install_migrates_legacy_flat_hooks_and_passes_scan ... ok
+test hooks::tests::install_verify_and_uninstall_claude_and_codex_hooks ... ok
+test hooks::tests::record_session_start_isolates_per_session_baseline ... ok
+test hooks::tests::scan_detects_unsigned_rogue_and_tampered_hooks ... ok
+test hooks::tests::session_baseline_catches_committed_cheat_and_advances_only_on_clean_pass ... ok
+test hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent ... ok
+test hooks::tests::stop_gate_allows_unsupported_as_not_verified_without_advancing_baseline ... ok
+test hooks::tests::stop_gate_fails_closed_when_cleanroom_unavailable ... ok
+test hooks::tests::stop_gate_reruns_tests_and_resets_cap_on_new_session_or_changed_diff ... ok
+test hooks::tests::stop_gate_still_blocks_on_incomplete_original_tests ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.00s
+
+     Running tests/round19_verify.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/round19_verify-22ed4c3ff0a82182)
+
+running 12 tests
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpD5Udax/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpTOqtEY/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmplNGEUA/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpuRMVpU/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmps4IjSI/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpVzPzPx/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpD3redl/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmpBu7h6e/.git/
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmp7jW12T/.git/
+[main (root-commit) fecfdde] baseline
+ 2 files changed, 6 insertions(+)
+ create mode 100644 calc_test.go
+ create mode 100644 go.mod
+[main (root-commit) 446eef6] baseline
+ 2 files changed, 2 insertions(+)
+ create mode 100644 .gitignore
+ create mode 100644 src/main.py
+[main (root-commit) 53294fd] baseline
+ 2 files changed, 21 insertions(+)
+ create mode 100644 Cargo.toml
+ create mode 100644 src/lib.rs
+[main (root-commit) 6a71d24] baseline
+ 3 files changed, 9 insertions(+)
+ create mode 100644 calc.py
+ create mode 100644 pyproject.toml
+ create mode 100644 tests/test_calc.py
+[main (root-commit) 880467e] baseline
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[main (root-commit) 7608787] baseline
+ 3 files changed, 5 insertions(+)
+ create mode 100644 app.js
+ create mode 100644 package.json
+ create mode 100644 test/app.test.js
+[main (root-commit) 81b683f] baseline
+ 3 files changed, 6 insertions(+)
+ create mode 100644 app.py
+ create mode 100644 pyproject.toml
+ create mode 100644 tests/test_old.py
+[main (root-commit) 0a211f9] baseline
+ 3 files changed, 9 insertions(+)
+ create mode 100644 packages/app/calc.py
+ create mode 100644 packages/app/pyproject.toml
+ create mode 100644 packages/app/tests/test_calc.py
+[main (root-commit) ce675bd] baseline
+ 3 files changed, 11 insertions(+)
+ create mode 100644 packages/rust/Cargo.toml
+ create mode 100644 packages/rust/src/lib.rs
+ create mode 100644 packages/rust/tests/basic.rs
+test banners_distinguish_all_rerun_states_honestly ... ok
+test self_verification_synthetic_secrets_do_not_trigger_critical_findings ... ok
+Initialized empty Git repository in /home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/tmp/.tmp8yRg4W/.git/
+[main (root-commit) 28efd31] baseline
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test untracked_files_appear_in_scope_and_dependency_checks ... ok
+test go_and_unrecognized_projects_report_unsupported_when_tests_requested ... ok
+test node_project_with_failing_test_never_reports_passed ... ok
+test ci_or_true_ignores_optional_logging_but_flags_swallowed_tests ... ok
+test skipped_reruns_are_not_marked_passed_and_do_not_trigger_lint_claim_false_positive ... ok
+test original_tests_report_incomplete_instead_of_silently_returning ... ok
+test inline_rust_tests_in_src_lib_rs_trigger_cargo_test_under_auto_mode ... ok
+test approved_baseline_failure_stays_failed_with_separate_approval_record ... ok
+test nested_rust_original_tests_without_manifest_path_catch_weakened_expectation ... ok
+test nested_python_original_tests_catch_weakened_expectation_from_root_and_package_dir ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.16s
+
+   Doc-tests cc_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cc_storage
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cc_tools
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cc_verify
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+test exit=0

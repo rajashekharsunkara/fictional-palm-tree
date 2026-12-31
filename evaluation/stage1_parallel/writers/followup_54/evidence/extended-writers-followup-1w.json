@@ -1,0 +1,345 @@
+{
+  "suite": "extended_publication",
+  "binary": "followup",
+  "plain_sha256": "f85dbbfcffea2b3a9b946040a3c154d019c0d118ecc635b1ac420636d32f37fc",
+  "probe_sha256": "8a71852b3deb0724cdcc824b8775d2be0ccf11aedae512ddccdde38e6d4173a1",
+  "workers": 1,
+  "total": 33,
+  "passed": 33,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "seal_procfs_write",
+      "group": "sealing",
+      "expected": "displaced inode sealed 0400; O_RDONLY & O_PATH /proc/self/fd upgrades return EACCES",
+      "passed": true,
+      "details": {
+        "route": "write",
+        "rd_blocked": true,
+        "path_blocked": true
+      }
+    },
+    {
+      "id": "seal_procfs_replace",
+      "group": "sealing",
+      "expected": "displaced inode sealed 0400; O_RDONLY & O_PATH /proc/self/fd upgrades return EACCES",
+      "passed": true,
+      "details": {
+        "route": "replace",
+        "rd_blocked": true,
+        "path_blocked": true
+      }
+    },
+    {
+      "id": "seal_procfs_undo",
+      "group": "sealing",
+      "expected": "displaced inode sealed 0400; O_RDONLY & O_PATH /proc/self/fd upgrades return EACCES",
+      "passed": true,
+      "details": {
+        "route": "undo",
+        "rd_blocked": true,
+        "path_blocked": true
+      }
+    },
+    {
+      "id": "seal_procfs_delete",
+      "group": "sealing",
+      "expected": "displaced inode sealed 0400; O_RDONLY & O_PATH /proc/self/fd upgrades return EACCES",
+      "passed": true,
+      "details": {
+        "route": "delete",
+        "rd_blocked": true,
+        "path_blocked": true
+      }
+    },
+    {
+      "id": "live_mode_0o600",
+      "group": "sealing",
+      "expected": "live file keeps 0o600 after RENAME_EXCHANGE",
+      "passed": true,
+      "details": {
+        "expected_mode": "0o600",
+        "actual_mode": "0o600"
+      }
+    },
+    {
+      "id": "live_mode_0o640",
+      "group": "sealing",
+      "expected": "live file keeps 0o640 after RENAME_EXCHANGE",
+      "passed": true,
+      "details": {
+        "expected_mode": "0o640",
+        "actual_mode": "0o640"
+      }
+    },
+    {
+      "id": "live_mode_0o644",
+      "group": "sealing",
+      "expected": "live file keeps 0o644 after RENAME_EXCHANGE",
+      "passed": true,
+      "details": {
+        "expected_mode": "0o644",
+        "actual_mode": "0o644"
+      }
+    },
+    {
+      "id": "live_mode_0o755",
+      "group": "sealing",
+      "expected": "live file keeps 0o755 after RENAME_EXCHANGE",
+      "passed": true,
+      "details": {
+        "expected_mode": "0o755",
+        "actual_mode": "0o755"
+      }
+    },
+    {
+      "id": "rollback_mode_only_0600_preserved",
+      "group": "rollback_mode",
+      "expected": "independent chmod 0600 before exchange is preserved on rollback",
+      "passed": true,
+      "details": {
+        "mode_after": "0o600",
+        "refused": true
+      }
+    },
+    {
+      "id": "rollback_replacement_0600_preserved",
+      "group": "rollback_mode",
+      "expected": "atomic replacement with same bytes & 0600 is preserved on rollback",
+      "passed": true,
+      "details": {
+        "mode_after": "0o600",
+        "refused": true
+      }
+    },
+    {
+      "id": "rollback_live_recheck_preserves_after_path",
+      "group": "rollback_live",
+      "expected": "rollback never clobbers a competing after-path write at live path",
+      "passed": true,
+      "details": {
+        "live_preserved": true
+      }
+    },
+    {
+      "id": "quota_aggregate_4mib",
+      "group": "quotas",
+      "expected": "4x700 KiB admitted, 5th refused at 4 MiB archive cap",
+      "passed": true,
+      "details": {
+        "admitted": 4,
+        "fifth_refused": true
+      }
+    },
+    {
+      "id": "quota_open_writer_probe",
+      "group": "quotas",
+      "expected": "still-open O_RDWR handle on displaced inode blocks next edit & extraction",
+      "passed": true,
+      "details": {
+        "writer_open_detected": true,
+        "second_edit_refused": true
+      }
+    },
+    {
+      "id": "quota_mmap_writer_probe",
+      "group": "quotas",
+      "expected": "closed-fd writable MAP_SHARED mapping detected as writer_open",
+      "passed": true,
+      "details": {
+        "mmap_writer_detected": true
+      }
+    },
+    {
+      "id": "quota_sparse_64mib_bomb",
+      "group": "quotas",
+      "expected": "64 MiB sparse ftruncate bomb blocked by quota & discover.py",
+      "passed": true,
+      "details": {
+        "sparse_bomb_blocked": true
+      }
+    },
+    {
+      "id": "quota_sibling_isolation",
+      "group": "quotas",
+      "expected": "clean bounded sibling still extracts while oversized slot is blocked",
+      "passed": true,
+      "details": {
+        "sibling_extracted": true
+      }
+    },
+    {
+      "id": "quota_tmpfs_4mib_enospc",
+      "group": "quotas",
+      "expected": "kernel tmpfs 4 MiB mount hard-stops held O_RDWR writer with ENOSPC",
+      "passed": true,
+      "details": {
+        "enospc": true,
+        "written_bytes": 4194304
+      }
+    },
+    {
+      "id": "privacy_excluded_dist_out_txt",
+      "group": "privacy",
+      "expected": "excluded path dist/out.txt refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_excluded_build_out_txt",
+      "group": "privacy",
+      "expected": "excluded path build/out.txt refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_excluded_node_modules_x_js",
+      "group": "privacy",
+      "expected": "excluded path node_modules/x.js refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_excluded_target_x_rs",
+      "group": "privacy",
+      "expected": "excluded path target/x.rs refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_excluded__venv_x_py",
+      "group": "privacy",
+      "expected": "excluded path .venv/x.py refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_excluded___pycache___x_pyc",
+      "group": "privacy",
+      "expected": "excluded path __pycache__/x.pyc refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_excluded_a_pyc",
+      "group": "privacy",
+      "expected": "excluded path a.pyc refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_excluded_vendor_subrepo_file_txt",
+      "group": "privacy",
+      "expected": "excluded path vendor/subrepo/file.txt refused with 0 archive entries",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0
+      }
+    },
+    {
+      "id": "privacy_secret_in_before",
+      "group": "privacy",
+      "expected": "secret content in before refused with 0 entries and 0 echoed secret",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0,
+        "echoed": false
+      }
+    },
+    {
+      "id": "privacy_secret_in_after",
+      "group": "privacy",
+      "expected": "secret content in after refused with 0 entries and 0 echoed secret",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "archive_entries": 0,
+        "echoed": false
+      }
+    },
+    {
+      "id": "privacy_allowed__env_example",
+      "group": "privacy",
+      "expected": "allowed path .env.example retains & extracts cleanly",
+      "passed": true,
+      "details": {
+        "allowed": true,
+        "extractable": true
+      }
+    },
+    {
+      "id": "privacy_allowed_src_core_engine_py",
+      "group": "privacy",
+      "expected": "allowed path src/core/engine.py retains & extracts cleanly",
+      "passed": true,
+      "details": {
+        "allowed": true,
+        "extractable": true
+      }
+    },
+    {
+      "id": "privacy_post_displacement_secret",
+      "group": "privacy",
+      "expected": "post-displacement secret write flagged privacy_blocked & refused extraction",
+      "passed": true,
+      "details": {
+        "privacy_blocked": true,
+        "extractable": false,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "atomic_rename_before_exchange",
+      "group": "rename_race",
+      "expected": "independent os.replace before exchange is caught and preserved live",
+      "passed": true,
+      "details": {
+        "refused": true,
+        "live_preserved": true
+      }
+    },
+    {
+      "id": "multi_file_targeted_undo_and_slots",
+      "group": "batch_and_new",
+      "expected": "multi-file edits and targeted undos leave siblings intact and all slots sealed",
+      "passed": true,
+      "details": {
+        "slots": 4,
+        "all_sealed": true
+      }
+    },
+    {
+      "id": "faulty_extractor_open_writer_control",
+      "group": "extractor_control",
+      "expected": "strict discover.py refuses open-writer export while faulty flag permits it",
+      "passed": true,
+      "details": {
+        "strict_refused_open_writer": true,
+        "faulty_control_caught": true
+      }
+    }
+  ]
+}

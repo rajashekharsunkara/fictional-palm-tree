@@ -1,0 +1,137 @@
+{
+  "binary": "f2e18636c07060e30c6a70bfa8996f2c72bebba325b14913d80f5d1a133b3082",
+  "passed": [
+    {
+      "case": "identical_none",
+      "ops": [
+        "656b4e75-1c03-4c2d-9d57-0371fdb985a5",
+        "b863021e-8d36-456c-960a-6ad346efb014",
+        "96260af4-9b63-420b-b65c-f0c1ac10baf9"
+      ],
+      "distinct_extracted": true
+    },
+    {
+      "case": "identical_first_late_freezes",
+      "op1": "6d74f21a-bdad-4447-bb25-71451b66b67b",
+      "frozen": true
+    },
+    {
+      "case": "identical_second",
+      "ops": [
+        "b764f512-9712-4806-abc2-197952cb5029",
+        "f01197e8-d020-45b5-af59-c9a81da5518e",
+        "bc89fbf1-6ac8-495a-a301-f918366f3696"
+      ],
+      "distinct_extracted": true
+    },
+    {
+      "case": "lost_reply_write_retry",
+      "ops": [
+        "1ea6c730-2cb4-4a8a-bb1e-9474d4ba558c",
+        "0c61442e-8e1d-4430-8909-9871c7f126cc"
+      ]
+    },
+    {
+      "case": "lost_reply_write_late",
+      "op": "46e27c65-e79f-4639-b002-e4a43bfde330",
+      "retry_blocked": true
+    },
+    {
+      "case": "lost_reply_undo",
+      "op": "c265fa1b-cf18-47f9-a5db-09142c7c1a9c"
+    },
+    {
+      "case": "conflict_missing-ledger",
+      "op": "f59276aa-6cbd-44c0-860b-8add8f802e53",
+      "status": "unknown",
+      "frozen": true
+    },
+    {
+      "case": "conflict_missing-journal",
+      "op": "7fc5b426-bc7e-4d19-8413-ad6ce15f46d9",
+      "status": "unknown",
+      "frozen": true
+    },
+    {
+      "case": "conflict_stale-journal",
+      "op": "161ad8b9-6e09-428f-a7d6-e27c356b6d47",
+      "status": "unknown",
+      "frozen": true
+    },
+    {
+      "case": "conflict_digest-mismatch",
+      "op": "ec6872c4-1bbf-4a06-9e87-af22ba33c743",
+      "status": "unknown",
+      "frozen": true
+    },
+    {
+      "case": "conflict_phantom-journal",
+      "op": "e826c103-3d02-4526-92dd-016d228b4e22",
+      "status": "unknown",
+      "frozen": true
+    },
+    {
+      "case": "conflict_broken-ledger-chain",
+      "op": "1aba00d9-135f-4bc7-8096-2b005523fa10",
+      "status": "unknown",
+      "frozen": true
+    },
+    {
+      "case": "damage_missing-dir",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_corrupt-info",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_mismatched-op",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_weak-mode",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_substituted-old",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_symlink-old",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_stray-new",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_oversized-old",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "damage_symlink-export",
+      "good_extracted": true,
+      "bad_refused": true
+    },
+    {
+      "case": "missing_durable_pre_mutation_binding",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "case": "dirsync_kill_unmodified_old_freezes",
+      "op": "9d3db24d-5fc8-4be9-8e24-248e4ad1c8de",
+      "marker_visible": true,
+      "frozen": true
+    }
+  ],
+  "failed": []
+}

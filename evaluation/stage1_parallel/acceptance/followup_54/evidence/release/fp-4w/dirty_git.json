@@ -1,0 +1,334 @@
+{
+  "suite": "dirty_git",
+  "binary": "code-companion-rs/target/release/code-companion",
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 4,
+  "tokio_worker_threads": 4,
+  "total": 25,
+  "passed": 25,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "dg_staged_task_start",
+      "category": "staged",
+      "expected": "task start hashes staged bytes and preserves .git/index",
+      "falsifier": "wrong hash or mutates index",
+      "passed": true,
+      "details": {
+        "dist_linkable": true,
+        "app_linkable": false,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_staged_trial_create",
+      "category": "staged",
+      "expected": "trial create reports indexed, staged=True, unstaged=False, index!=head",
+      "falsifier": "conflates staged/unstaged or mutates index",
+      "passed": true,
+      "details": {
+        "git": "indexed",
+        "staged": true,
+        "unstaged": false,
+        "index_differs_from_head": true,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_staged_task_link",
+      "category": "staged",
+      "expected": "task link matches staged state and goes unresolved on unstage of same bytes",
+      "falsifier": "link stays matched_start after git reset HEAD",
+      "passed": true,
+      "details": {
+        "before_unstage": "matched_start",
+        "after_unstage_same_bytes": "unresolved"
+      }
+    },
+    {
+      "id": "dg_staged_undo_last_edit",
+      "category": "staged",
+      "expected": "post-restart undo restores staged bytes (not HEAD) and preserves index",
+      "falsifier": "reverts to HEAD or corrupts .git/index",
+      "passed": true,
+      "details": {
+        "restored_to_staged_bytes": true,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_staged_verify",
+      "category": "staged",
+      "expected": "verify detects staged changes and catches staged test tamper via HEAD baseline",
+      "falsifier": "misses staged tamper or alters index",
+      "passed": true,
+      "details": {
+        "valid_staged_passed": true,
+        "valid_files_changed": 2,
+        "tampered_staged_caught_by_baseline": true,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_unstaged_task_start",
+      "category": "unstaged",
+      "expected": "task start hashes unstaged bytes and preserves .git/index",
+      "falsifier": "wrong hash or mutates index",
+      "passed": true,
+      "details": {
+        "dist_linkable": true,
+        "app_linkable": false,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_unstaged_trial_create",
+      "category": "unstaged",
+      "expected": "trial create distinguishes unstaged-only vs staged+unstaged accurately",
+      "falsifier": "wrong staged/unstaged booleans",
+      "passed": true,
+      "details": {
+        "unstaged_only": {
+          "git": "indexed",
+          "staged": false,
+          "unstaged": true
+        },
+        "staged_and_unstaged": {
+          "git": "indexed",
+          "staged": true,
+          "unstaged": true
+        },
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_unstaged_task_link",
+      "category": "unstaged",
+      "expected": "task link matches unstaged state and goes unresolved on git add of same bytes",
+      "falsifier": "link stays matched_start after git add",
+      "passed": true,
+      "details": {
+        "before_stage": "matched_start",
+        "after_stage_same_bytes": "unresolved"
+      }
+    },
+    {
+      "id": "dg_unstaged_undo_last_edit",
+      "category": "unstaged",
+      "expected": "post-restart undo restores pre-edit unstaged bytes and preserves index",
+      "falsifier": "loses human unstaged edit or alters index",
+      "passed": true,
+      "details": {
+        "restored_to_unstaged_bytes": true,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_unstaged_verify",
+      "category": "unstaged",
+      "expected": "verify detects unstaged edits and catches unstaged test tamper via HEAD baseline",
+      "falsifier": "misses unstaged tamper or alters index",
+      "passed": true,
+      "details": {
+        "valid_unstaged_passed": true,
+        "tampered_unstaged_caught_by_baseline": true,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_untracked_task_start",
+      "category": "untracked",
+      "expected": "task start hashes untracked dist/ and ordinary files without mutating index",
+      "falsifier": "fails on untracked file or touches index",
+      "passed": true,
+      "details": {
+        "dist_linkable": true,
+        "py_linkable": false,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_untracked_trial_create",
+      "category": "untracked",
+      "expected": "trial create reports not_indexed, staged=False, unstaged=None",
+      "falsifier": "misclassifies untracked file as indexed",
+      "passed": true,
+      "details": {
+        "git": "not_indexed",
+        "staged": false,
+        "unstaged": null,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_untracked_task_link",
+      "category": "untracked",
+      "expected": "task link matches untracked state and goes unresolved once git added",
+      "falsifier": "link stays matched_start after git add",
+      "passed": true,
+      "details": {
+        "before_add": "matched_start",
+        "after_add_same_bytes": "unresolved"
+      }
+    },
+    {
+      "id": "dg_untracked_undo_last_edit",
+      "category": "untracked",
+      "expected": "restores edited pre-existing untracked, deletes AI-created, refuses human untracked",
+      "falsifier": "deletes pre-existing untracked or leaves AI-created",
+      "passed": true,
+      "details": {
+        "preexisting_untracked_restored": true,
+        "ai_created_untracked_removed": true,
+        "human_untracked_refused_and_preserved": true,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_untracked_verify",
+      "category": "untracked",
+      "expected": "verify checks non-ignored untracked leftovers, hides .env, and snapshots baseline",
+      "falsifier": "misses untracked leftover or leaks .env",
+      "passed": true,
+      "details": {
+        "untracked_leftover_caught": true,
+        "env_secret_excluded_from_report": true,
+        "session_start_snapshotted_untracked": true,
+        "git_index_preserved": true
+      }
+    },
+    {
+      "id": "dg_nested_git_task_start",
+      "category": "nested_git",
+      "expected": "task start refuses paths crossing sub/.git and dist/sub/.git",
+      "falsifier": "accepts path inside nested git repo",
+      "passed": true,
+      "details": {
+        "sub_inner_refused": true,
+        "dist_sub_nested_refused": true,
+        "outer_file_allowed": true
+      }
+    },
+    {
+      "id": "dg_nested_git_trial_create",
+      "category": "nested_git",
+      "expected": "trial create refuses dist/sub/nested.js and sub/inner.py without touching sub/.git",
+      "falsifier": "allows capture across nested .git",
+      "passed": true,
+      "details": {
+        "dist_sub_refused": true,
+        "sub_inner_refused": true,
+        "nested_git_untouched": true
+      }
+    },
+    {
+      "id": "dg_nested_git_task_link",
+      "category": "nested_git",
+      "expected": "existing task link becomes unresolved if nested .git is planted",
+      "falsifier": "link stays matched_start across planted .git",
+      "passed": true,
+      "details": {
+        "before_nested_git": "matched_start",
+        "after_nested_git_planted": "unresolved"
+      }
+    },
+    {
+      "id": "dg_nested_git_undo_last_edit",
+      "category": "nested_git",
+      "expected": "blocks sub/.git/config, refuses restart undo inside sub/, CLI restore keeps sub/",
+      "falsifier": "mutates nested repo files or .git/config",
+      "passed": true,
+      "details": {
+        "nested_git_config_blocked": true,
+        "restart_undo_refused_nested_repo": true,
+        "cli_checkpoint_restore_preserved_nested_repo": true
+      }
+    },
+    {
+      "id": "dg_nested_git_verify",
+      "category": "nested_git",
+      "expected": "outer verify ignores hostile nested core.fsmonitor and scopes to outer repo",
+      "falsifier": "executes nested fsmonitor or crashes",
+      "passed": true,
+      "details": {
+        "hostile_nested_fsmonitor_blocked": true,
+        "outer_files_changed": 1,
+        "nested_boundary_metadata_emitted_by_verify": false
+      }
+    },
+    {
+      "id": "dg_excluded_task_start",
+      "category": "excluded_paths",
+      "expected": "task start links dist/ and build/, keeps text .pyc unlinkable, refuses binary .pyc",
+      "falsifier": "misclassifies excluded paths or accepts binary",
+      "passed": true,
+      "details": {
+        "dist_linkable": true,
+        "build_linkable": true,
+        "text_pyc_linkable": false,
+        "binary_pyc_refused": true
+      }
+    },
+    {
+      "id": "dg_excluded_trial_create",
+      "category": "excluded_paths",
+      "expected": "trial create captures dist/ and build/ explicitly and refuses *.pyc",
+      "falsifier": "rejects dist/build deliverables or accepts .pyc",
+      "passed": true,
+      "details": {
+        "dist_trial_created": true,
+        "build_trial_created": true,
+        "root_pyc_refused": true,
+        "dist_pyc_refused": true
+      }
+    },
+    {
+      "id": "dg_excluded_task_link",
+      "category": "excluded_paths",
+      "expected": "task link + isolated trial restart undo work for dist/ & build/; refuses .pyc link",
+      "falsifier": "fails trial undo on excluded deliverable or links .pyc",
+      "passed": true,
+      "details": {
+        "dist_link_and_trial_restart_undo_ok": true,
+        "build_link_and_trial_restart_undo_ok": true,
+        "pyc_link_refused": true
+      }
+    },
+    {
+      "id": "dg_excluded_undo_last_edit",
+      "category": "excluded_paths",
+      "expected": "post-restart undo refuses excluded dist/, build/, *.pyc without deleting live files",
+      "falsifier": "silently deletes or overwrites excluded files",
+      "passed": true,
+      "details": {
+        "same_session_dist_undo_ok": true,
+        "post_restart_excluded_refused_and_preserved": {
+          "dist/bundle.js": true,
+          "build/out.txt": true,
+          "mod.pyc": true,
+          "dist/new.js": true,
+          "build/new.txt": true
+        },
+        "command_cache_preserved_on_batch_and_targeted_undo": true
+      }
+    },
+    {
+      "id": "dg_excluded_verify",
+      "category": "excluded_paths",
+      "expected": "verify tracks committed dist/build diffs, omits gitignored paths, exposes copy_dir_filtered limit",
+      "falsifier": "misreports tracked/ignored excluded diffs",
+      "passed": true,
+      "details": {
+        "tracked_dist_and_build_in_diff_count": 2,
+        "gitignored_excluded_from_verify_diff": true,
+        "copy_dir_filtered_omits_dist_in_baseline_rerun": true
+      }
+    }
+  ],
+  "platform": "linux-x86_64",
+  "execution_env": "host",
+  "run_mode": "local",
+  "run_complete": true,
+  "interrupted": false,
+  "returncode": 0
+}

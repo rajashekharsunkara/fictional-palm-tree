@@ -1,0 +1,3 @@
+Worker count 1. Revised candidate retained 6 unfinished writes across 18 observations. Faults 14/14, late kills 3/3, prior capture tests 30/30.
+Worker count 4. Revised candidate retained 6 unfinished writes across 18 observations. Faults 14/14, late kills 3/3, prior capture tests 30/30.
+FAIL. Joint rollback lost history and allowed mutation at worker counts [1, 4].

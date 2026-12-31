@@ -1,0 +1,2 @@
+FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.
+exit=1

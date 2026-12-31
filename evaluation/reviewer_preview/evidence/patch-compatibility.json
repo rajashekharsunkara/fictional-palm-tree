@@ -1,0 +1,36 @@
+{
+  "undo_binding": {
+    "provider_fixes": [
+      "crates/cc-storage/src/checkpoint.rs"
+    ],
+    "stop_evidence": [],
+    "scripted_replay": []
+  },
+  "provider_fixes": {
+    "undo_binding": [
+      "crates/cc-storage/src/checkpoint.rs"
+    ],
+    "stop_evidence": [
+      "crates/cc-cli/src/cli.rs",
+      "crates/cc-cli/src/commands.rs",
+      "crates/cc-verify/src/checks.rs",
+      "crates/cc-verify/src/lib.rs"
+    ],
+    "scripted_replay": []
+  },
+  "stop_evidence": {
+    "undo_binding": [],
+    "provider_fixes": [
+      "crates/cc-cli/src/cli.rs",
+      "crates/cc-cli/src/commands.rs",
+      "crates/cc-verify/src/checks.rs",
+      "crates/cc-verify/src/lib.rs"
+    ],
+    "scripted_replay": []
+  },
+  "scripted_replay": {
+    "undo_binding": [],
+    "provider_fixes": [],
+    "stop_evidence": []
+  }
+}

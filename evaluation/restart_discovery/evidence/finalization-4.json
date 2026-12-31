@@ -1,0 +1,330 @@
+{
+  "binary": "f2e18636c07060e30c6a70bfa8996f2c72bebba325b14913d80f5d1a133b3082",
+  "passed": [
+    {
+      "route": "write",
+      "scenario": "marker-enospc",
+      "operation": "af8902d8-30ac-48b6-8dbd-8f2a37295964",
+      "marker_visible": false,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "marker-enospc",
+      "operation": "a2d748c4-03de-4a63-a389-6171b97f2d3a",
+      "marker_visible": false,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "marker-enospc",
+      "operation": "4a85af61-5798-4da8-a31e-e9f7f481e7db",
+      "marker_visible": false,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "marker-enospc",
+      "operation": "ed876c5f-a78a-4fcd-a2ab-08925089ee43",
+      "marker_visible": false,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "marker-enospc",
+      "operation": "f41d122c-f59e-4931-b149-69bed0943f27",
+      "marker_visible": false,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "marker-enospc",
+      "operation": "16c70614-d5d3-42c5-94c6-528ff69d45fa",
+      "marker_visible": false,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "marker-kill",
+      "operation": "2a109e90-1b45-449a-a3e3-42df5a0c926b",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "marker-kill",
+      "operation": "1d7f11ad-0e5f-4782-bb53-ccde59025a9c",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "marker-kill",
+      "operation": "7dcc1550-a5e6-43bb-b0b4-30fa7a15614a",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "marker-kill",
+      "operation": "cfdbabc2-fbad-4653-bcc4-be6aa35de8b8",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "marker-kill",
+      "operation": "42f6b1ca-d899-43bf-a94a-346b062ecd71",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "marker-kill",
+      "operation": "351d858a-a711-4aae-96d7-980012d5fe06",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "dirsync-enospc",
+      "operation": "458d48ef-fe51-4584-96bc-d6013de750ec",
+      "marker_visible": true,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "dirsync-enospc",
+      "operation": "9fd75774-2777-45fb-a258-1bb96b4501fc",
+      "marker_visible": true,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "dirsync-enospc",
+      "operation": "d5e0c1c1-fe9c-4634-8f86-4c31d478afdd",
+      "marker_visible": true,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "dirsync-enospc",
+      "operation": "505b92ae-3c68-49f4-b8da-eac167f45eb5",
+      "marker_visible": true,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "dirsync-enospc",
+      "operation": "812a8fa9-1fe8-4ec6-8944-dee43933b3b0",
+      "marker_visible": true,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "dirsync-enospc",
+      "operation": "a5f6c719-b265-424a-b546-a44312687043",
+      "marker_visible": true,
+      "settled": false,
+      "status": "partial",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "dirsync-kill",
+      "operation": "dded6ccd-b793-47e7-bdb1-7b39ff361456",
+      "marker_visible": true,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "dirsync-kill",
+      "operation": "bd27d7e6-29ce-4600-8482-69830159d997",
+      "marker_visible": true,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "dirsync-kill",
+      "operation": "d1d7a3b7-5dd8-47f3-8f73-3b81bc6855d2",
+      "marker_visible": true,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "dirsync-kill",
+      "operation": "e8911431-7130-4468-8a55-78fdd46aa5c0",
+      "marker_visible": true,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "dirsync-kill",
+      "operation": "08baad03-546d-471d-a564-b35899b54dc8",
+      "marker_visible": true,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "dirsync-kill",
+      "operation": "14470775-9ca5-4213-8dff-0d8e3eab4044",
+      "marker_visible": true,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "rollback",
+      "operation": "571407b2-1b78-426a-881f-8adbe923a69b",
+      "marker_visible": false,
+      "settled": false,
+      "status": "rolled_back",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "rollback",
+      "operation": "f39973d5-6435-4aa5-ad9a-e98927b77e95",
+      "marker_visible": false,
+      "settled": false,
+      "status": "rolled_back",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "rollback",
+      "operation": "30337cc8-5e86-497a-b20e-601abcbc75d0",
+      "marker_visible": false,
+      "settled": false,
+      "status": "rolled_back",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "rollback",
+      "operation": "2c080be8-ab6a-4975-a005-3c996c49d8d2",
+      "marker_visible": false,
+      "settled": false,
+      "status": "rolled_back",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "rollback",
+      "operation": "389ec7b9-50b8-4a04-b395-bae86f36b2ee",
+      "marker_visible": false,
+      "settled": false,
+      "status": "rolled_back",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "rollback",
+      "operation": "a6c94d0f-fc6f-4f49-8551-d7893c81b23d",
+      "marker_visible": false,
+      "settled": false,
+      "status": "rolled_back",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "compete",
+      "operation": "f806247a-96b7-453e-9791-906a91ac6713",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "compete",
+      "operation": "ea05eba1-1bf6-4c43-88e7-9d53545df767",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "compete",
+      "operation": "f72800f6-8afe-4e72-86fd-a9ab8c1d8f7a",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "compete",
+      "operation": "588b464d-ef1a-4e69-8ef1-7bc79da92dd2",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "compete",
+      "operation": "aee5cf8a-75ee-4933-b2c2-cc7ba8f71121",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "compete",
+      "operation": "10a696fa-5afa-426d-a567-c26f3e3890d1",
+      "marker_visible": false,
+      "settled": false,
+      "status": "unknown",
+      "retry_blocked": true
+    }
+  ],
+  "failed": []
+}

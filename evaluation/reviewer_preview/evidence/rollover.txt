@@ -1,0 +1,6 @@
+later=499 pending=true recovered=true incomplete_target=true
+later=500 pending=false recovered=false incomplete_target=false
+thread 'main' (<pid>) panicked at crates/cc-storage/examples/rollover.rs:39:5:
+Unfinished work must survive history rotation
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit 101

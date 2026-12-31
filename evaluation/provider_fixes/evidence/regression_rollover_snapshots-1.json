@@ -1,0 +1,155 @@
+{
+  "suite": "rollover_snapshots",
+  "binary": "<disposable>/code-companion",
+  "binary_sha256": "64f4d86b466c4118a25dc7378317c217b04f53614da7981043b119ecbdc9479a",
+  "workers": 1,
+  "tokio_worker_threads": 1,
+  "total": 10,
+  "passed": 10,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "rs_01_ordinary_rollover_505_edits_task_status_and_undo",
+      "category": "rollover",
+      "expected": "505 edits roll off record #1; aged-out edit shows completion=unknown + journal_conflict and undo refuses safely",
+      "falsifier": "aged-out edit falsely reports completed or undo overwrites/deletes aged_out.txt",
+      "passed": true,
+      "details": {
+        "total_edits": 505,
+        "retained_journal_records": 500,
+        "oldest_retained_id": 6,
+        "aged_out_same_session_refused": true,
+        "aged_out_post_restart_refused": true,
+        "aged_out_task_completion": "unknown",
+        "aged_out_journal_conflict": true,
+        "recent_edit_completion": "completed",
+        "recent_undo_succeeded": true
+      }
+    },
+    {
+      "id": "rs_02_rollover_mixed_aged_and_recent_same_file",
+      "category": "rollover",
+      "expected": "mixed rolled-over + recent edit on same file restores recent edit and preserves live bytes on 2nd undo (audits reporting gap)",
+      "falsifier": "2nd undo overwrites/deletes live bytes",
+      "passed": true,
+      "details": {
+        "live_file_preserved_at_v1": true,
+        "second_undo_is_error": true,
+        "second_undo_false_all_undone_claim_gap": false,
+        "second_undo_message_prefix": "Refusing to undo 'mixed.txt': earlier AI edit(s) rolled off the 500-record undo journal (2 record(s) truncated) and cann"
+      }
+    },
+    {
+      "id": "rs_03_trial_rollover_501_cycles_plain_folder",
+      "category": "rollover",
+      "expected": "trial retains all 1002 ops in task.json across 500-record undo_journal rollover on plain folder",
+      "falsifier": "trial loses observation history, breaks restart undo, or creates .git",
+      "passed": true,
+      "details": {
+        "trial_operations_retained": 1002,
+        "journal_capped_at": 500,
+        "oldest_journal_id": 2,
+        "history": "observed",
+        "ledger": "matched",
+        "original_git_created": false
+      }
+    },
+    {
+      "id": "rs_04_missing_checkpoints_git_dir_undo_and_status",
+      "category": "unavailable_snapshot",
+      "expected": "missing checkpoints.git refuses targeted/untargeted undo, preserves live work/journal, and failed undos report completion=unknown",
+      "falsifier": "undo overwrites/deletes file, marks journal undone, or reports completed",
+      "passed": true,
+      "details": {
+        "targeted_undo_refused": true,
+        "untargeted_undo_refused": true,
+        "live_file_preserved": true,
+        "journal_unchanged": true,
+        "failed_undo_completions": [
+          "unknown",
+          "unknown"
+        ],
+        "task_status_checks_checkpoint_readability_for_past_edit": true,
+        "doctor_returncode_when_checkpoints_dir_deleted": 1
+      }
+    },
+    {
+      "id": "rs_05_missing_checkpoint_blob_object",
+      "category": "unavailable_snapshot",
+      "expected": "missing loose blob object refuses targeted/untargeted undo and preserves live file and journal",
+      "falsifier": "undo silently overwrites/deletes live file or marks undone",
+      "passed": true,
+      "details": {
+        "targeted_undo_refused": true,
+        "untargeted_undo_refused": true,
+        "live_file_preserved": true,
+        "journal_unchanged": true
+      }
+    },
+    {
+      "id": "rs_06_corrupted_checkpoint_blob_object",
+      "category": "corrupted_snapshot",
+      "expected": "corrupted loose blob object refuses targeted/untargeted undo and preserves live file and journal",
+      "falsifier": "undo writes garbage or marks undone",
+      "passed": true,
+      "details": {
+        "targeted_undo_refused": true,
+        "untargeted_undo_refused": true,
+        "live_file_preserved": true,
+        "journal_unchanged": true
+      }
+    },
+    {
+      "id": "rs_07_corrupted_checkpoint_commit_object",
+      "category": "corrupted_snapshot",
+      "expected": "corrupted commit object refuses MCP undo & CLI restore, preserves live file, and doctor fails checkpoints",
+      "falsifier": "undo/restore mutates file or doctor passes checkpoints",
+      "passed": true,
+      "details": {
+        "mcp_undo_refused": true,
+        "cli_restore_refused": true,
+        "doctor_flagged_corrupt_checkpoints": true,
+        "live_file_preserved": true
+      }
+    },
+    {
+      "id": "rs_08_corrupted_checkpoints_index",
+      "category": "corrupted_snapshot",
+      "expected": "corrupted checkpoints.index refuses MCP undo & CLI restore and preserves live file and journal",
+      "falsifier": "undo/restore overwrites file or marks undone",
+      "passed": true,
+      "details": {
+        "mcp_undo_refused": true,
+        "cli_restore_refused": true,
+        "live_file_preserved": true,
+        "journal_unchanged": true
+      }
+    },
+    {
+      "id": "rs_09_write_while_checkpoints_corrupted_marks_partial",
+      "category": "corrupted_snapshot",
+      "expected": "MCP write_file with broken pre-edit checkpoint errors and task status marks completion=partial (not completed)",
+      "falsifier": "write_file succeeds silently or task status reports completion=completed",
+      "passed": true,
+      "details": {
+        "write_reported_error": true,
+        "task_completion": "partial",
+        "recorded_writes": 1,
+        "subsequent_undo_refused": true
+      }
+    },
+    {
+      "id": "rs_10_trial_corrupted_checkpoint_blocks_write_and_undo",
+      "category": "corrupted_snapshot",
+      "expected": "corrupted trial checkpoints block write before mutation and refuse undo when blob is missing",
+      "falsifier": "trial mutates file without capture or overwrites file with missing blob",
+      "passed": true,
+      "details": {
+        "pre_write_corrupt_blocked_before_mutation": true,
+        "post_write_missing_blob_undo_refused": true,
+        "work_file_preserved_on_refusal": true,
+        "original_untouched": true
+      }
+    }
+  ]
+}

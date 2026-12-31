@@ -1,0 +1,492 @@
+{
+  "windows": {
+    "assertion": "5 incorrect or unrecorded outcomes",
+    "report": {
+      "binary": "5ae75e2b52b2c31dd389ff4224ec2c39687b2f2d59ddffdcdc98b3a24d53d457",
+      "windows": [
+        {
+          "trial": false,
+          "event": "cancel",
+          "boundary": "before",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": false,
+          "event": "cancel",
+          "boundary": "after",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": false,
+          "event": "kill",
+          "boundary": "before",
+          "changed": false,
+          "journal": 0,
+          "written": 0,
+          "status": null,
+          "cancelled": null,
+          "start": 1,
+          "finish": null,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": false,
+          "event": "kill",
+          "boundary": "after",
+          "changed": true,
+          "journal": 0,
+          "written": 0,
+          "status": null,
+          "cancelled": null,
+          "start": 1,
+          "finish": null,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": false,
+          "event": "eof",
+          "boundary": "before",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": false,
+          "event": "eof",
+          "boundary": "after",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": false,
+          "event": "late",
+          "boundary": "before",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": false,
+          "event": "late",
+          "boundary": "after",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "resumed": 3,
+          "history": null,
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "cancel",
+          "boundary": "before",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 1,
+          "resumed": 2,
+          "history": "observed",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "cancel",
+          "boundary": "after",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 1,
+          "resumed": 2,
+          "history": "observed",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "kill",
+          "boundary": "before",
+          "changed": false,
+          "journal": 0,
+          "written": 0,
+          "status": null,
+          "cancelled": null,
+          "start": 1,
+          "finish": null,
+          "resumed": 2,
+          "history": "incomplete",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "kill",
+          "boundary": "after",
+          "changed": true,
+          "journal": 0,
+          "written": 0,
+          "status": null,
+          "cancelled": null,
+          "start": 1,
+          "finish": null,
+          "resumed": 2,
+          "history": "incomplete",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "eof",
+          "boundary": "before",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 1,
+          "resumed": 2,
+          "history": "observed",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "eof",
+          "boundary": "after",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 1,
+          "resumed": 2,
+          "history": "observed",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "late",
+          "boundary": "before",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 1,
+          "resumed": 2,
+          "history": "observed",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "late",
+          "boundary": "after",
+          "changed": true,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 1,
+          "resumed": 2,
+          "history": "observed",
+          "restart_separate": true
+        },
+        {
+          "trial": true,
+          "event": "queued",
+          "boundary": "before",
+          "changed": false,
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 1,
+          "resumed": 2,
+          "history": "observed",
+          "restart_separate": true
+        }
+      ]
+    }
+  },
+  "undo": {
+    "assertion": "7 unsafe or unrecorded undos",
+    "report": {
+      "binary": "5ae75e2b52b2c31dd389ff4224ec2c39687b2f2d59ddffdcdc98b3a24d53d457",
+      "undo": [
+        {
+          "trial": true,
+          "restart": false,
+          "boundary": "before",
+          "undone": true,
+          "cancelled": false,
+          "finish": 1,
+          "status": "allowed",
+          "history": "observed",
+          "matched": true
+        },
+        {
+          "trial": true,
+          "restart": false,
+          "boundary": "after",
+          "undone": true,
+          "cancelled": false,
+          "finish": 1,
+          "status": "allowed",
+          "history": "observed",
+          "matched": true
+        },
+        {
+          "trial": true,
+          "restart": true,
+          "boundary": "before",
+          "undone": true,
+          "cancelled": false,
+          "finish": 1,
+          "status": "allowed",
+          "history": "observed",
+          "matched": true
+        },
+        {
+          "trial": true,
+          "restart": true,
+          "boundary": "after",
+          "undone": true,
+          "cancelled": false,
+          "finish": 1,
+          "status": "allowed",
+          "history": "observed",
+          "matched": true
+        },
+        {
+          "trial": false,
+          "restart": true,
+          "boundary": "before",
+          "undone": true,
+          "cancelled": false,
+          "finish": 3,
+          "status": "allowed",
+          "history": null,
+          "matched": true
+        },
+        {
+          "trial": false,
+          "restart": true,
+          "boundary": "after",
+          "undone": true,
+          "cancelled": false,
+          "finish": 3,
+          "status": "allowed",
+          "history": null,
+          "matched": true
+        },
+        {
+          "trial": false,
+          "restart": false,
+          "boundary": "after",
+          "undone": true,
+          "cancelled": false,
+          "finish": 3,
+          "status": "allowed",
+          "history": null,
+          "matched": true
+        }
+      ]
+    }
+  },
+  "commands": {
+    "assertion": "2 incorrect or unrecorded commands",
+    "report": {
+      "binary": "5ae75e2b52b2c31dd389ff4224ec2c39687b2f2d59ddffdcdc98b3a24d53d457",
+      "commands": [
+        {
+          "event": "cancel",
+          "boundary": "before",
+          "stopped_before_release": false,
+          "changed": true,
+          "recovery": "restored",
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "out_of_order": true
+        },
+        {
+          "event": "cancel",
+          "boundary": "after",
+          "stopped_before_release": false,
+          "changed": true,
+          "recovery": "restored",
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "out_of_order": true
+        },
+        {
+          "event": "finish",
+          "boundary": "before",
+          "stopped_before_release": false,
+          "changed": true,
+          "recovery": "restored",
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "out_of_order": true
+        },
+        {
+          "event": "finish",
+          "boundary": "after",
+          "stopped_before_release": false,
+          "changed": true,
+          "recovery": "restored",
+          "journal": 1,
+          "written": 1,
+          "status": "allowed",
+          "cancelled": false,
+          "start": 1,
+          "finish": 3,
+          "out_of_order": true
+        }
+      ]
+    }
+  },
+  "association": {
+    "assertion": "3 unsafe or unrecorded associations",
+    "report": {
+      "binary": "5ae75e2b52b2c31dd389ff4224ec2c39687b2f2d59ddffdcdc98b3a24d53d457",
+      "links": [
+        {
+          "trial": true,
+          "event": "cancel",
+          "existing": "matched_start",
+          "linked": true,
+          "cancelled": false,
+          "finish": 1,
+          "file_unchanged": true,
+          "ledger_matched": true
+        },
+        {
+          "trial": false,
+          "event": "cancel",
+          "existing": "matched_start",
+          "linked": true,
+          "cancelled": false,
+          "finish": 1,
+          "file_unchanged": true,
+          "ledger_matched": true
+        },
+        {
+          "trial": false,
+          "event": "revise",
+          "existing": null,
+          "linked": true,
+          "cancelled": false,
+          "finish": 3,
+          "file_unchanged": true,
+          "ledger_matched": true
+        },
+        {
+          "trial": true,
+          "event": "clean",
+          "existing": null,
+          "linked": true,
+          "cancelled": false,
+          "finish": 1,
+          "file_unchanged": true,
+          "ledger_matched": true
+        },
+        {
+          "trial": false,
+          "event": "clean",
+          "existing": null,
+          "linked": true,
+          "cancelled": false,
+          "finish": 1,
+          "file_unchanged": true,
+          "ledger_matched": true
+        }
+      ]
+    }
+  },
+  "legacy": {
+    "assertion": "Missing evidence treated as current",
+    "report": {
+      "binary": "5ae75e2b52b2c31dd389ff4224ec2c39687b2f2d59ddffdcdc98b3a24d53d457",
+      "legacy": [
+        {
+          "trial": false,
+          "prior_preserved": true,
+          "linked": true,
+          "new_cancelled": false
+        },
+        {
+          "trial": true,
+          "prior_preserved": true,
+          "linked": true,
+          "new_cancelled": false
+        }
+      ]
+    }
+  }
+}

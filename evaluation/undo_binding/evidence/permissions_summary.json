@@ -1,0 +1,24 @@
+{
+  "guarded_probe_binary": "bf44d256fee3e97368088980e2aba8b4af5bec086d00f9d2396029c15ca35b35",
+  "guarded_plain_binary": "9f657eea53ddeabd53d34f97a97d8ca36c5e2c48827a25383834401e7cea93b6",
+  "sealing_1w": "18/18",
+  "sealing_4w": "18/18",
+  "rollback_and_post_seal_1w": "5/5",
+  "rollback_and_post_seal_4w": "5/5",
+  "r42_audit_permissions": "2/2",
+  "quotas": "7/7",
+  "privacy": "20/20",
+  "recovery_1w": "18/18",
+  "recovery_4w": "18/18",
+  "toctou_timing_us": {
+    "iterations": 25,
+    "live_0400_median_us": 8.613,
+    "live_0400_p95_us": 13.696,
+    "check_to_change_median_us": 8.215,
+    "check_to_change_p95_us": 13.073,
+    "post_check_toctou_median_us": 4.579,
+    "post_check_toctou_p95_us": 8.626
+  },
+  "all_negative_controls_verified": true,
+  "all_passed": true
+}

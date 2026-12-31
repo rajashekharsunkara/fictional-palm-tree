@@ -1,0 +1,48 @@
+     Running unittests src/main.rs (target/debug/deps/code_companion-1dc83349f88f52f3)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/integration_tests.rs (target/debug/deps/integration_tests-dedc3b9d8461aa55)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+     Running tests/remediation_tests.rs (target/debug/deps/remediation_tests-b07caadcc5f5cac6)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.88s
+     Running tests/round10_oauth_tests.rs (target/debug/deps/round10_oauth_tests-35f0221bdb914f14)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+     Running tests/round11_qa_fixes.rs (target/debug/deps/round11_qa_fixes-ae6711197a6f920e)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.63s
+     Running tests/round12_review_fixes.rs (target/debug/deps/round12_review_fixes-93de7fdae8051b1f)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+     Running tests/round14_saves_handoff.rs (target/debug/deps/round14_saves_handoff-afce472f73019953)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/round15_cimd_tests.rs (target/debug/deps/round15_cimd_tests-cdfa4e185145f0b9)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+     Running tests/round15_service_tests.rs (target/debug/deps/round15_service_tests-0edcd71af21dd403)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/round18_cross_os_security.rs (target/debug/deps/round18_cross_os_security-c7e2d20d5961ce66)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+     Running tests/round19_runtime.rs (target/debug/deps/round19_runtime-d5d85db1dfde53e2)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.32s
+     Running tests/round25_trial.rs (target/debug/deps/round25_trial-ab2b7199432f03ce)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+     Running tests/round7_review_tests.rs (target/debug/deps/round7_review_tests-9d754afac22ab466)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.17s
+     Running tests/round8_cleanroom_tests.rs (target/debug/deps/round8_cleanroom_tests-8a1a224dd216ce68)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.69s
+     Running unittests src/lib.rs (target/debug/deps/cc_core-5c2f93d79214ff7f)
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+     Running tests/security_tests.rs (target/debug/deps/security_tests-5c30db9a45b1af71)
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+     Running unittests src/lib.rs (target/debug/deps/cc_storage-1973ebc157b769c1)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+     Running unittests src/lib.rs (target/debug/deps/cc_tools-a655ce7f70fa5ad7)
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.02s
+     Running unittests src/lib.rs (target/debug/deps/cc_verify-d4a141ff09991114)
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 97.03s
+     Running tests/round19_verify.rs (target/debug/deps/round19_verify-96928f93718f8b6b)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.99s
+   Doc-tests cc_core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_storage
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_tools
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_verify
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

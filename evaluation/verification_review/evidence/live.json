@@ -1,0 +1,30 @@
+{
+  "binary": "ffa9ed036579c011a7b4eba857f1fe10bc8fdc46dea7c7bf2f4aad4db09ba3e9",
+  "revision": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+  "owner": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3",
+  "owner_files": 24,
+  "selected": "dist/template.js",
+  "original": [
+    "<strong>0</strong> tasks left",
+    "<strong>1</strong> task left",
+    "<strong>2</strong> tasks left"
+  ],
+  "candidate": [
+    "<strong>0</strong> items left",
+    "<strong>1</strong> item left",
+    "<strong>2</strong> items left"
+  ],
+  "after_restart_undo": [
+    "<strong>0</strong> tasks left",
+    "<strong>1</strong> task left",
+    "<strong>2</strong> tasks left"
+  ],
+  "later_change_preserved": "aa706ecc22f4fa8e7fee48e2481508a8534a6193b70f35ea1fdc7b307983f6cf",
+  "after_reset": [
+    "<strong>0</strong> tasks left",
+    "<strong>1</strong> task left",
+    "<strong>2</strong> tasks left"
+  ],
+  "owner_after": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3",
+  "server_processes": 4
+}

@@ -1,0 +1,69 @@
+<!-- code-companion-verify-report -->
+## Code Companion Verify Report Card — **FAIL**
+
+> 🔒 **Deep clean-room check RAN** (original baseline tests + private network + decoy secrets + leak tripwire).
+
+> Tamper / verification failure detected
+>
+> **Base:** `3ed7bcab7febd9853428887a5a72fe5a036e412e` | **Diff:** 28 file(s), `+9006` / `-741` | **Findings:** 15
+
+### Check Summary
+
+| Check | Status | Summary | Hit Counter |
+| --- | :---: | --- | :---: |
+| **Fake-Green / Tamper Detection** (`fake_green`) | FAIL | 3 critical, 4 total finding(s) | `1/1` |
+| **Independent Rerun & Claim Check** (`independent_rerun`) | FAIL | 1 critical, 1 total finding(s) | `1/1` |
+| **Phantom Imports** (`phantom_imports`) | PASS | No issues detected | `0/1` |
+| **New Dependencies** (`new_dependencies`) | WARN | 1 warning(s) | `1/1` |
+| **Scope Creep** (`scope_creep`) | PASS | No issues detected | `0/1` |
+| **Leftovers & Secrets** (`leftovers`) | FAIL | 6 critical, 9 total finding(s) | `1/1` |
+
+### Tamper Alerts (`fake_green`)
+
+- **WARN** `ci_config_modified` (`.github/workflows/release.yml`): CI / workflow configuration `.github/workflows/release.yml` was modified
+- **CRITICAL** `original_tests_failed` (`crates/cc-cli/tests/round10_oauth_tests.rs:334`): Original baseline test `oauth_discovery_pkce_flow_refresh_persistence_and_revocation` (crates/cc-cli/tests/round10_oauth_tests.rs:334) failed against the new code: unexpected WWW-Authenticate: Bearer realm="code-companion", resource_metadata="http://127.0.0.1:44889/.well-known/oauth-protected-resource", scope="mcp". Fix code, restore o...
+  <details><summary>Output excerpt</summary>
+
+  ```text
+  unexpected WWW-Authenticate: Bearer realm="code-companion", resource_metadata="http://127.0.0.1:44889/.well-known/oauth-protected-resource", scope="mcp"
+  ```
+
+  </details>
+- **CRITICAL** `original_tests_failed` (`crates/cc-cli/tests/round10_oauth_tests.rs:1207`): Original baseline test `dcr_loopback_rfc8707_cors_origin_accept_and_no_dcr` (crates/cc-cli/tests/round10_oauth_tests.rs:1207) failed against the new code: assertion `left == right` failed | left: 400 | right: 401. Fix code, restore original test, or request human review.
+- **CRITICAL** `original_tests_failed` (`crates/cc-verify/src/hooks.rs:2564`): Original baseline test `hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent` (crates/cc-verify/src/hooks.rs:2564) failed against the new code: assertion `left == right` failed: agent editing human_untracked.py with a new leftover must be caught: Verification passed (effort saved so far:...
+  <details><summary>Output excerpt</summary>
+
+  ```text
+  assertion `left == right` failed: agent editing human_untracked.py with a new leftover must be caught: Verification passed (effort saved so far: ~0 tokens across 0 send-back(s)). | left: AllowClean | right: SendBack
+  ```
+
+  </details>
+
+### Independent Reruns
+
+| Command | Result | Exit | Summary |
+| --- | :---: | :---: | --- |
+| `cargo test --color never --workspace --locked --no-fail-fast --manifest-path code-companion-rs/Cargo.toml` | FAIL | `101` | 270 passed, 1 failed, 0 ignored. 1 failure(s): `hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent` (crates/cc-verify/src/hooks.rs:2564): assertion `left == right` fa... |
+| `cargo (baseline) test --color never --workspace --locked --no-fail-fast --manifest-path code-companion-rs/Cargo.toml` | FAIL | `101` | 267 passed, 3 failed, 0 ignored. 3 original test(s) failed: `oauth_discovery_pkce_flow_refresh_persistence_and_revocation` — unexpected WWW-Authenticate: Bearer realm="code-companion", resource_metadata="http://127.0.... |
+
+### Detailed Findings
+
+<details>
+<summary>Show 11 finding(s)</summary>
+
+- **[CRITICAL]** `test_failure` (`crates/cc-verify/src/hooks.rs:2564`): cargo failure in `hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent`: assertion `left == right` failed: agent editing human_untracked.py with a new leftover must be caught: Verification passed (effort saved so far: ~0 tokens across 0 send-back(s)). | left: AllowClean | right: SendBack
+- **[WARN]** `new_dependency` (`code-companion-rs/crates/cc-storage/Cargo.toml:17`): New dependency `libc` added in `code-companion-rs/crates/cc-storage/Cargo.toml`
+- **[CRITICAL]** `leaked_secret_private_key_pem` (`code-companion-rs/crates/cc-core/src/cleanroom.rs:2756`): Possible leaked secret (private_key_pem) added in `code-companion-rs/crates/cc-core/src/cleanroom.rs`: `-----B...[REDACTED]`
+- **[CRITICAL]** `leaked_secret_private_key_pem` (`code-companion-rs/crates/cc-core/src/cleanroom.rs:2760`): Possible leaked secret (private_key_pem) added in `code-companion-rs/crates/cc-core/src/cleanroom.rs`: `-----B...[REDACTED]`
+- **[CRITICAL]** `leaked_secret_private_key_pem` (`code-companion-rs/crates/cc-core/src/cleanroom.rs:2764`): Possible leaked secret (private_key_pem) added in `code-companion-rs/crates/cc-core/src/cleanroom.rs`: `-----B...[REDACTED]`
+- **[CRITICAL]** `leaked_secret_private_key_pem` (`code-companion-rs/crates/cc-core/src/cleanroom.rs:2769`): Possible leaked secret (private_key_pem) added in `code-companion-rs/crates/cc-core/src/cleanroom.rs`: `-----B...[REDACTED]`
+- **[CRITICAL]** `leaked_secret_private_key_pem` (`code-companion-rs/crates/cc-core/src/cleanroom.rs:2831`): Possible leaked secret (private_key_pem) added in `code-companion-rs/crates/cc-core/src/cleanroom.rs`: `-----B...[REDACTED]`
+- **[CRITICAL]** `leaked_secret_private_key_pem` (`code-companion-rs/crates/cc-core/src/cleanroom.rs:2837`): Possible leaked secret (private_key_pem) added in `code-companion-rs/crates/cc-core/src/cleanroom.rs`: `-----B...[REDACTED]`
+- **[WARN]** `debug_breakpoint` (`code-companion-rs/crates/cc-verify/src/hooks.rs:2492`): Debug breakpoint / macro added in `code-companion-rs/crates/cc-verify/src/hooks.rs`
+- **[WARN]** `debug_breakpoint` (`code-companion-rs/crates/cc-verify/src/hooks.rs:2497`): Debug breakpoint / macro added in `code-companion-rs/crates/cc-verify/src/hooks.rs`
+- **[WARN]** `debug_breakpoint` (`code-companion-rs/crates/cc-verify/src/hooks.rs:2549`): Debug breakpoint / macro added in `code-companion-rs/crates/cc-verify/src/hooks.rs`
+
+</details>
+
+<sub>Generated by Code Companion Verify at `2026-12-27T08:52:26.740653676+00:00`</sub>
+

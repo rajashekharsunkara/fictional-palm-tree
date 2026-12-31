@@ -1,0 +1,14 @@
+test_automated_terminal_is_only_provisional (test_channel.Channel.test_automated_terminal_is_only_provisional) ... ok
+test_bad_note (test_channel.Channel.test_bad_note) ... ok
+test_decline (test_channel.Channel.test_decline) ... ok
+test_expiry (test_channel.Channel.test_expiry) ... ok
+test_identical_directory_replacement (test_channel.Channel.test_identical_directory_replacement) ... ok
+test_pipe_cannot_supply_goal (test_channel.Channel.test_pipe_cannot_supply_goal) ... ok
+test_scope_binding (test_channel.Channel.test_scope_binding) ... ok
+test_single_consumption (test_channel.Channel.test_single_consumption) ... ok
+test_snapshot (test_channel.Channel.test_snapshot) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.961s
+
+OK

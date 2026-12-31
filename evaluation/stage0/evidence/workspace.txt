@@ -1,0 +1,68 @@
+     Running unittests src/main.rs (target/debug/deps/code_companion-e6fe74c580ad6a1d)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/integration_tests.rs (target/debug/deps/integration_tests-6b8e32137794da11)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+     Running tests/remediation_tests.rs (target/debug/deps/remediation_tests-19c39caaf80f9360)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.76s
+     Running tests/round10_oauth_tests.rs (target/debug/deps/round10_oauth_tests-dfba56424d07a534)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+     Running tests/round11_qa_fixes.rs (target/debug/deps/round11_qa_fixes-0c59a222abd2dab2)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+     Running tests/round12_review_fixes.rs (target/debug/deps/round12_review_fixes-1574ab1c08f6b027)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+     Running tests/round14_saves_handoff.rs (target/debug/deps/round14_saves_handoff-63c956bf67d62b62)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/round15_cimd_tests.rs (target/debug/deps/round15_cimd_tests-45ee66fcf2b5cc6f)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+     Running tests/round15_service_tests.rs (target/debug/deps/round15_service_tests-7eb29e0a6172b146)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/round18_cross_os_security.rs (target/debug/deps/round18_cross_os_security-56d56df80e347843)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+     Running tests/round19_runtime.rs (target/debug/deps/round19_runtime-85edfbd3c193b1fc)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.64s
+     Running tests/round7_review_tests.rs (target/debug/deps/round7_review_tests-28c06ccaadd94b2e)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.28s
+     Running tests/round8_cleanroom_tests.rs (target/debug/deps/round8_cleanroom_tests-f2f0d4ea1e56aafd)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+     Running unittests src/lib.rs (target/debug/deps/cc_core-8a94899f3a4fec39)
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running tests/security_tests.rs (target/debug/deps/security_tests-2be2581ef489235e)
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+     Running unittests src/lib.rs (target/debug/deps/cc_storage-4371dedd82f5bf9b)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+     Running unittests src/lib.rs (target/debug/deps/cc_tools-ef57ba3f84375a62)
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.27s
+     Running unittests src/lib.rs (target/debug/deps/cc_verify-d19c401c1f70bdf0)
+test result: FAILED. 49 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.43s
+     Running tests/round19_verify.rs (target/debug/deps/round19_verify-a44b99412db7ff7e)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.41s
+   Doc-tests cc_core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_storage
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_tools
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_verify
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+thread 'hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent' (22485) panicked at crates/cc-verify/src/hooks.rs:2564:9:
+assertion `left == right` failed: agent editing human_untracked.py with a new leftover must be caught: Verification passed (effort saved so far: ~0 tokens across 0 send-back(s)).
+  left: AllowClean
+ right: SendBack
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.29s
+[PASS] (linux) installed the build in a fresh bin directory
+[PASS] (linux) binary --version: code-companion 0.1.0
+[PASS] (linux) doctor reports bwrap clean-room available
+[PASS] (linux) MCP stdio handshake & tools/list (24 tools)
+[PASS] (linux) MCP write_file
+[PASS] (linux) MCP replace_content
+[PASS] (linux) MCP undo_last_edit
+[PASS] (linux) MCP secret scrubbing (sk-, AKIA, ghp_, JSON token)
+[PASS] (linux) MCP run_command executed cleanly inside sandbox
+[PASS] (linux) hook session-start recorded baseline commit
+[PASS] (linux) verify --run-tests ran pytest in clean room and passed
+[PASS] (linux) verify detects weakened assertion (fake_green)
+[PASS] (linux) hook run-stop blocks weakened test (exit 2)
+[PASS] (linux) hook run-stop passes clean verified change
+[PASS] (linux) hook scan passes clean signed Claude hook
+[PASS] (linux) hook scan flags unsigned rogue hook
+ALL E2E SMOKE CHECKS PASSED (linux)

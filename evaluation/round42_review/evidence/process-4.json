@@ -1,0 +1,102 @@
+{
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "cases": [
+    {
+      "case": "worker-with-exact-packet",
+      "disabled": "provisional",
+      "actual": "wrong-peer"
+    },
+    {
+      "case": "wrong-server",
+      "disabled": "sent",
+      "actual": "wrong-broker"
+    },
+    {
+      "case": "expired",
+      "disabled": "provisional",
+      "actual": "expired"
+    },
+    {
+      "case": "repeat",
+      "disabled": "provisional",
+      "actual": "consumed"
+    },
+    {
+      "case": "real-revision-change",
+      "disabled": "provisional",
+      "actual": "stale"
+    },
+    {
+      "case": "mismatch-task",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-workspace",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-file",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-digest",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-session",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-client",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-revision",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-operation",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-consequence",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-version",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-nonce",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-expires",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "decline",
+      "actual": "declined"
+    },
+    {
+      "case": "script-as-reviewer",
+      "actual": "provisional"
+    }
+  ],
+  "mode": "same UID",
+  "worker_changed_private_marker": true,
+  "owner_proven": false,
+  "authority_granted": false
+}

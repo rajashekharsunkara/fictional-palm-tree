@@ -1,0 +1,43 @@
+{
+  "mode": "attr-probe",
+  "binary_path": "/var/tmp/cc-r55-Ye3kKN2A/bins/code-companion-attr-probe",
+  "binary_sha256": "21ced33470abdfa9cd4de4fe7f6f9f0e9381af1798779e7e3f669311ff706ce0",
+  "layers": [
+    "1:capture_gaps:candidate",
+    "2:unfinished_recovery/recovery.patch",
+    "3:stage1_parallel/attribution/candidate.patch",
+    "4:stage1_parallel/attribution/followup_54/followup.patch",
+    "5:stage1_parallel/confirmation/candidate.patch (-p2)",
+    "6:stage1_parallel/acceptance/candidate.patch",
+    "7:stage1_parallel/writers/evidence/candidate.patch (server.rs:673/694 context merge)",
+    "8:stage1_parallel/writers/followup_54/candidate.patch",
+    "attribution_54:TRIAL_PROBE (combined editor.rs + checkpoint.rs publish sites)"
+  ],
+  "tree_inputs_sha256": "c4be2c324337e3ffffe6571ac1ed323dd2c572219ab8a303351252c2e07995ce",
+  "tree_file_count": 82,
+  "inputs_sha256": {
+    "evaluation/capture_gaps/build.py": "0115fed37bb6eaf3caebe479d32073b02ef8bee38e69d6b1916f57312f35d677",
+    "evaluation/capture_gaps/operations.rs": "ffc1f29feaf65db5998a8bf6162c4a4e55ec79e7706fd9ee92b369872fb2ee75",
+    "evaluation/unfinished_recovery/recovery.patch": "fa87e10365b9f2286af4ce52126c579f3fdbaa14c43086700f1f0c1e918985d1",
+    "evaluation/stage1_parallel/attribution/candidate.patch": "0f0e2f4b645a3d2bc581bfdb17ec0c029b78fae5197eaa2e6b3c52407bd470e9",
+    "evaluation/stage1_parallel/attribution/followup_54/followup.patch": "c6c31213b61027a821cc97e9b0f0b7806284eee9b25e5539b2c4844899bc92eb",
+    "evaluation/stage1_parallel/confirmation/candidate.patch": "8d819ab7b188f599d5657bdb594725f20f87d807940f38ac8d5326330cff5253",
+    "evaluation/stage1_parallel/acceptance/candidate.patch": "092dc107813e81fdb4ed433808c5942fee2b887289dc3b906314170673786f9f",
+    "evaluation/stage1_parallel/writers/evidence/candidate.patch": "9ef34af3cea6a009ebc514a77035133701a9f672b76a47fd91f6c2dfcf4b3e26",
+    "evaluation/stage1_parallel/writers/followup_54/candidate.patch": "ff5a19a2ad4c761449ef29516f56b31c1f9362bdc9fd0f6443c4b251d084a791",
+    "evaluation/stage1_parallel/writers/followup_54/build.py": "d5356e626496cda47ddeda4fb1e6021ee6fc410772daca58c65c3dc4d88e623e",
+    "evaluation/stage1_parallel/attribution/followup_54/build.py": "db60bdc7c3c4e3afed907c25604935b623deac21e2f540910e059f972830b5b1",
+    "evaluation/stage1_parallel/confirmation/followup_54/human_score.py": "8edeef04a77090fc5503f195570c3bf7222463c50beaf57f15a1696ec4bab02a",
+    "evaluation/stage1_parallel/confirmation/followup_54/scorer.patch": "77250fbd341f02cf96a892acd73c40dcbe79c4c6a2cedc7bec93e38cc69837c1",
+    "evaluation/parallel_review/assemble.py": "a15b1015282d5dae7e157bbc05e5a8d983b0c18b7a819ca791a03c8079b564b0",
+    "code-companion-rs/target/release/code-companion": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4"
+  },
+  "merge_log": {
+    "raw_writer_check_exit": 1,
+    "raw_writer_check_stderr": "error: patch failed: crates/cc-cli/src/server.rs:673\nerror: crates/cc-cli/src/server.rs: patch does not apply\n",
+    "context_resolution_note": "Pre-existing context merge on crates/cc-cli/src/server.rs:673/694\n(identical to evaluation/parallel_review/assemble.py):\n- @@ -673,6 +673,7 @@ -> @@ -673,8 +673,9 @@\n  added context lines: reservation_op_id: Option<String>, task_revision: Option<u64>,\n  before +pub(crate) observed_task_id: Option<String>,\n- @@ -694,6 +695,7 @@ -> @@ -694,8 +695,9 @@\n  added context lines: reservation_op_id: None, task_revision: None,\n  before +observed_task_id: None,\n",
+    "server_rs_before_sha256": "07acf531674d156a407d269a56e5ebde8ddcf9efaf2d6e039160a80a36b7bddd",
+    "server_rs_after_sha256": "67243ac407d094678a410fcc4e8a19e8e3e4a54ea7d6789de2c731e531c736fb",
+    "server_rs_writers_diff": "--- a/crates/cc-cli/src/server.rs\t2026-12-31 02:06:55.584138263 +0530\n+++ b/crates/cc-cli/src/server.rs\t2026-12-31 02:06:55.584225645 +0530\n@@ -727,6 +727,7 @@\n     pub(crate) operation_id: Option<String>,\n     pub(crate) reservation_op_id: Option<String>,\n     pub(crate) task_revision: Option<u64>,\n+    pub(crate) observed_task_id: Option<String>,\n     pub state: Arc<SharedServerState>,\n     pub active_root: Arc<RwLock<PathBuf>>,\n     pub undo: UndoHistory,\n@@ -750,6 +751,7 @@\n             operation_id: None,\n             reservation_op_id: None,\n             task_revision: None,\n+            observed_task_id: None,\n             state,\n             active_root: Arc::new(RwLock::new(initial_root)),\n             undo: UndoHistory::new(),\n@@ -3625,6 +3627,11 @@\n             // runtime worker back while waiting for locks, even with a single\n             // worker. Keep the future, trial gate and receipts in this request.\n             tokio::task::block_in_place(|| {\n+                let _pub_op = cc_core::publish::enter_op(\n+                    call.observed_task_id\n+                        .clone()\n+                        .zip(observed.as_ref().map(|(_, id)| id.clone())),\n+                );\n                 tokio::runtime::Handle::current()\n                     .block_on(call.dispatch_tool(&client_id, &name, args))\n             })\n"
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "binary_sha256": "1c23276a04383273723d2a3cd7163d83518bacd190093ded1ee2c346d2f668bd",
+  "workers": 4,
+  "worker_propagation": "TRIAL_TEST_WORKERS -> env TOKIO_WORKER_THREADS on child stdio/CLI processes",
+  "total": 23,
+  "passed": 4,
+  "failed": 19,
+  "ignored": 0,
+  "filtered": 0,
+  "unverified": 0,
+  "cases": [
+    {
+      "case": "attr_bindings_written",
+      "passed": false,
+      "assertion": "root_id mismatch: None"
+    },
+    {
+      "case": "attr_cross_revision_undo",
+      "passed": false,
+      "assertion": "edit revision wrong: None"
+    },
+    {
+      "case": "attr_tampered_root_id_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed'] conf=[False, False]"
+    },
+    {
+      "case": "attr_tampered_task_revision_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed']"
+    },
+    {
+      "case": "attr_tampered_undo_client_id_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed']"
+    },
+    {
+      "case": "attr_tampered_undo_task_revision_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed']"
+    },
+    {
+      "case": "attr_tampered_ops_checkpoint_mismatch_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed']"
+    },
+    {
+      "case": "attr_damaged_ops_journal_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed']"
+    },
+    {
+      "case": "attr_invalid_checkpoint_id_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed']"
+    },
+    {
+      "case": "attr_missing_ops_receipt_no_rollover_status",
+      "passed": false,
+      "assertion": "comp=['completed', 'completed']"
+    },
+    {
+      "case": "attr_recover_refuses_transplanted_root_id",
+      "passed": false,
+      "assertion": "expected refusal: e1=False (In-memory undo empty; restored single file 'a.txt' from pre-edit shadow-git checkpoint 09e3a0e165b2551a059d2c44c083b29a0098ded7 (pre-restore backup: ef4b90261474cb71a98710c06c816d40f9a01758).), e2=True (No edit history available to undo.)"
+    },
+    {
+      "case": "attr_recover_refuses_mismatched_ops_checkpoint",
+      "passed": false,
+      "assertion": "expected checkpoint mismatch refusal: e1=False msg=In-memory undo empty; restored single file 'a.txt' from pre-edit shadow-git checkpoint 09e3a0e165b2551a059d2c44c083b29a0098ded7 (pre-restore backup: ef4b90261474cb71a98710c06c816d40f9a01758)."
+    },
+    {
+      "case": "attr_recover_refuses_stripped_ops_checkpoint",
+      "passed": false,
+      "assertion": "expected missing checkpoint refusal: e1=False msg=In-memory undo empty; restored single file 'a.txt' from pre-edit shadow-git checkpoint 09e3a0e165b2551a059d2c44c083b29a0098ded7 (pre-restore backup: ae9ec1e726acb7bc4ee125c7e7440e78cb5cb702)."
+    },
+    {
+      "case": "attr_recover_refuses_missing_ops_receipt_no_rollover",
+      "passed": false,
+      "assertion": "expected missing receipt refusal: e1=False msg=In-memory undo empty; restored single file 'a.txt' from pre-edit shadow-git checkpoint 143e0fa4df1ba113c9476b39a159e3fcfc3d0685 (pre-restore backup: 5402c756adca9ad1471dbf22a73608ace65a3962)."
+    },
+    {
+      "case": "attr_recover_refuses_incomplete_orig_op",
+      "passed": false,
+      "assertion": "expected failed-op refusal: msg=In-memory undo empty; restored single file 'a.txt' from pre-edit shadow-git checkpoint 143e0fa4df1ba113c9476b39a159e3fcfc3d0685 (pre-restore backup: 5402c756adca9ad1471dbf22a73608ace65a3962)."
+    },
+    {
+      "case": "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+      "passed": false,
+      "assertion": "unrelated single-file undo b.txt refused: An interrupted operation is incomplete. Undo refused."
+    },
+    {
+      "case": "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "b_unchanged": true
+      }
+    },
+    {
+      "case": "attr_unrelated_undo_blocked_on_shared_multifile_record",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "b_unchanged": true
+      }
+    },
+    {
+      "case": "attr_unrelated_undo_blocked_on_hardlink_alias",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "b_unchanged": true
+      }
+    },
+    {
+      "case": "attr_same_session_local_recovery_and_cross_session_refusal",
+      "passed": true,
+      "detail": {
+        "cross_targeted_refused": true,
+        "cross_batch_refused": true,
+        "same_session_recovered": true
+      }
+    },
+    {
+      "case": "attr_failed_command_guarded_undo_allowed",
+      "passed": false,
+      "assertion": "guarded undo after failed command refused: A prior partial edit makes the undo journal unreliable. Undo refused."
+    },
+    {
+      "case": "attr_rollover_499_500_501_pinned_and_evicted_completed",
+      "passed": false,
+      "assertion": "evicted-after-rollover keep.txt undo falsely refused: An interrupted operation is incomplete. Undo refused."
+    },
+    {
+      "case": "attr_cancel_preserves_original_revision_and_attribution",
+      "passed": false,
+      "assertion": "after-cancel lost starting revision 2: None"
+    }
+  ]
+}

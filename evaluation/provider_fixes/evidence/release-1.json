@@ -1,0 +1,76 @@
+{
+  "suite": "provider_fixes",
+  "binary": "code-companion-rs/target/release/code-companion",
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 1,
+  "tokio_worker_threads": 1,
+  "total": 8,
+  "passed": 0,
+  "failed": 8,
+  "cases": [
+    {
+      "id": "fix1_rs02_mixed_rollover_same_file_honest",
+      "category": "fix1_rs02_rollover",
+      "expected": "Mixed rolled-over + recent-undone edits on same file return isError=True explaining 500-record rollover truncation while keeping recent-only files accurate and live bytes untouched",
+      "falsifier": "2nd undo returns isError=False claiming all edits undone, omits rollover metadata, or mutates live bytes",
+      "passed": false,
+      "error": "AssertionError: expected rolled_over_records >= 3, got None"
+    },
+    {
+      "id": "fix1_rs02_legacy_rolled_over_journal_compat",
+      "category": "fix1_rs02_rollover",
+      "expected": "Legacy Round 42 rolled-over undo_journal.json without new fields still refuses false all-undone claim",
+      "falsifier": "Legacy rolled-over journal fails to parse or returns isError=False claiming all edits undone",
+      "passed": false,
+      "error": "AssertionError: Legacy rolled-over journal must not claim all edits undone: \"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\""
+    },
+    {
+      "id": "fix2_rs04_deleted_checkpoints_git_task_status_and_doctor",
+      "category": "fix2_rs04_readability",
+      "expected": "Deleted checkpoints.git is flagged unreadable in read-only task status (completion=unknown) and fails closed (rc!=0) in doctor while clean workspaces pass",
+      "falsifier": "task status reports completed/healthy, mutates .code-companion, or doctor exits 0 with pending journal refs",
+      "passed": false,
+      "error": "AssertionError: expected checkpoints_readable=True before delete, got None"
+    },
+    {
+      "id": "fix2_rs04_corrupt_blob_and_index_task_status_and_doctor",
+      "category": "fix2_rs04_readability",
+      "expected": "Deleted loose blob and corrupted checkpoints.index are flagged unreadable in task status and fail closed in doctor",
+      "falsifier": "task status reports completed or doctor exits 0 when referenced blob or index is missing/corrupted",
+      "passed": false,
+      "error": "AssertionError: missing blob: expected checkpoints_readable=False, got None"
+    },
+    {
+      "id": "fix3_plain_folder_fail_closed_without_baseline",
+      "category": "fix3_plain_verify",
+      "expected": "Plain folder without Git or baseline snapshot fails closed on verify, verify --run-tests, and hook run-stop while explicitly reporting unavailable history",
+      "falsifier": "verify or hook run-stop falsely passes, initializes .git, or omits missing-baseline error",
+      "passed": false,
+      "error": "AssertionError: missing explicit unavailable baseline snapshot message"
+    },
+    {
+      "id": "fix3_plain_folder_task_snapshot_verify_and_hooks",
+      "category": "fix3_plain_verify",
+      "expected": "First-observation task snapshot enables plain-folder verify & hooks (diff + baseline test rerun) without .git, marks pre-observation history unavailable, and fails closed on wrong workspace or missing blob",
+      "falsifier": "plain-folder snapshot mutates folder, creates .git, misses semantic test tamper, leaks .env, or fails open on missing blob",
+      "passed": false,
+      "error": "AssertionError: expected baseline_snapshot_captured=True, got None"
+    },
+    {
+      "id": "fix4_nested_git_fsmonitor_blocked_and_boundary_metadata",
+      "category": "fix4_nested_verify",
+      "expected": "Outer verify blocks hostile nested core.fsmonitor and emits explicit nested_git and submodule boundary metadata in JSON, text, and markdown reports",
+      "falsifier": "nested fsmonitor executes, nested_repositories metadata is absent/incomplete, or outer verify fails",
+      "passed": false,
+      "error": "AssertionError: expected 3 nested_repositories entries, got None"
+    },
+    {
+      "id": "fix5_tracked_dist_and_build_preserved_in_baseline_rerun",
+      "category": "fix5_excluded_verify",
+      "expected": "Baseline orig_verify_* reruns preserve Git-tracked dist/ and build/ files while masking tracked dist/.env secrets and keeping global checkpoint exclusions intact",
+      "falsifier": "baseline rerun drops tracked dist/build files, leaks tracked dist/.env secret, or relaxes global checkpoint exclusions",
+      "passed": false,
+      "error": "AssertionError: expected tracked dist/build baseline rerun rc=0, got rc=1"
+    }
+  ]
+}

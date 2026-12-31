@@ -1,0 +1,177 @@
+{
+  "binary": "ctrl-no-nlink-lock-check",
+  "binary_sha256": "fce5dea333dcdc7c64999f2801b33b4e72a09ef18253e3fdbb750744f64a8742",
+  "probe_binary_sha256": "6196b1f05b52be5ff7b9263cf77c403196e623ddd138e645f743ae8fdc0f9925",
+  "workers": 4,
+  "worker_propagation": "TRIAL_TEST_WORKERS and TOKIO_WORKER_THREADS set on child stdio/CLI processes",
+  "counts": {
+    "passed": 14,
+    "failed": 1,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 0
+  },
+  "cases": [
+    {
+      "case": "live_barrier_undo_refused_and_finishes",
+      "passed": true,
+      "detail": {
+        "b_reply_has_in_progress": true,
+        "b_reply_no_interrupted_or_incomplete": true,
+        "ops_unchanged_by_refusal": true,
+        "journal_unchanged_by_refusal": true,
+        "reopened_completed": true
+      }
+    },
+    {
+      "case": "live_barrier_cancel_and_reopen",
+      "passed": true,
+      "detail": {
+        "settled_state_after_cancel": "partial",
+        "not_marked_incomplete": true
+      }
+    },
+    {
+      "case": "live_barrier_kill_and_reopen",
+      "passed": true,
+      "detail": {
+        "live_refusal_in_progress": true,
+        "dead_pre_reopen_refusal_interrupted": true,
+        "reopened_state": "incomplete",
+        "no_auto_retry": true
+      }
+    },
+    {
+      "case": "unavailable_liveness_missing",
+      "passed": true,
+      "detail": {
+        "mode": "missing",
+        "state_kept": "in_progress",
+        "reply_has_unknown": true
+      }
+    },
+    {
+      "case": "unavailable_liveness_unreadable",
+      "passed": true,
+      "detail": {
+        "mode": "unreadable",
+        "state_kept": "in_progress",
+        "reply_has_unknown": true
+      }
+    },
+    {
+      "case": "unavailable_liveness_symlink",
+      "passed": true,
+      "detail": {
+        "mode": "symlink",
+        "state_kept": "in_progress",
+        "reply_has_unknown": true
+      }
+    },
+    {
+      "case": "unavailable_liveness_hardlink",
+      "passed": false,
+      "error": "AssertionError: hardlink: falsely transitioned to incomplete",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 512, in case_unavailable_liveness_hardlink",
+        "    return _check_unknown_liveness(b, w, ws, cfg, \"hardlink\")",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 487, in _check_unknown_liveness",
+        "    assert rec[\"state\"] == \"in_progress\", f\"{mode}: falsely transitioned to {rec['state']}\"",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: hardlink: falsely transitioned to incomplete"
+      ]
+    },
+    {
+      "case": "mixed_live_and_incomplete_scoped_messages",
+      "passed": true,
+      "detail": {
+        "a_in_progress_only": true,
+        "b_interrupted_only": true,
+        "batch_both": true,
+        "c_while_live_in_progress": true,
+        "c_after_live_allowed": true
+      }
+    },
+    {
+      "case": "originating_op_live_message",
+      "passed": true,
+      "detail": {
+        "orig_op_id_prefix": "25318db9",
+        "reply_says_still_in_progress": true
+      }
+    },
+    {
+      "case": "ignored_path_refused_before_mutation",
+      "passed": true,
+      "detail": {
+        "write_refused_excluded": true,
+        "bytes_preserved": true,
+        "no_journal": true
+      }
+    },
+    {
+      "case": "permitted_preimage_cases",
+      "passed": true,
+      "detail": {
+        "wrong-before": {
+          "refused": true,
+          "preserved": true,
+          "journal_unchanged": true
+        },
+        "independent": {
+          "refused": true,
+          "preserved": true,
+          "journal_unchanged": true
+        },
+        "bytecode": {
+          "write_refused_excluded": true,
+          "bytes_preserved": true
+        }
+      }
+    },
+    {
+      "case": "missing_and_mismatched_checkpoints",
+      "passed": true,
+      "detail": {
+        "invalid_hex": {
+          "refused": true,
+          "preserved": true
+        },
+        "mismatch_ops": {
+          "refused": true,
+          "preserved": true
+        },
+        "missing_commit": {
+          "refused": true,
+          "preserved": true
+        }
+      }
+    },
+    {
+      "case": "identical_bytes_different_ops_and_replacement",
+      "passed": true,
+      "detail": {
+        "stale_client_refused": true,
+        "receipts_distinct": true,
+        "restored_to_owner_other": true
+      }
+    },
+    {
+      "case": "partial_batch_undo_pending_only_retry",
+      "passed": true,
+      "detail": {
+        "a_receipt_preserved": true,
+        "a_owner_edit_preserved": true,
+        "pending_only_restored": true
+      }
+    },
+    {
+      "case": "unrelated_file_ok_with_single_incomplete",
+      "passed": true,
+      "detail": {
+        "a_blocked": true,
+        "b_restored": true
+      }
+    }
+  ]
+}

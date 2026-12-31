@@ -1,0 +1,49 @@
+{
+  "binary": "ee7e38ccf141e865078eae1175e54fbffc1eb7b2804880f40b64597d7f111ec0",
+  "btrfs": {
+    "filesystem": "btrfs",
+    "clean_edit_and_undo": true,
+    "open_handle_refused": true,
+    "closed_fd_mmap_refused": true
+  },
+  "tmpfs": {
+    "filesystem": "tmpfs",
+    "clean_edit_and_undo": true,
+    "open_handle_refused": true
+  },
+  "overlayfs": {
+    "filesystem": "overlayfs",
+    "clean_edit": true,
+    "same_mount_writer_refused": true,
+    "underlying_writer_edit_refused": false,
+    "underlying_writer_save_visible_in_merged": false,
+    "blind_spot_reproduced": true
+  },
+  "fuse_overlayfs": {
+    "filesystem": "fuse-overlayfs",
+    "clean_edit": true,
+    "same_mount_writer_refused": true,
+    "underlying_writer_edit_refused": false,
+    "underlying_writer_save_visible_in_merged": false,
+    "blind_spot_reproduced": true
+  },
+  "other_owner": {
+    "case": "other-owner-same-mount",
+    "process_euid": 2,
+    "project_uid": 2,
+    "file_uid": 1,
+    "kernel_setlease_errno": 13,
+    "kernel_setlease_name": "EACCES",
+    "owned_file_edit_succeeded": true,
+    "foreign_file_refused": true,
+    "foreign_file_preserved": true
+  },
+  "unsupported_and_metadata": {
+    "procfs_same_owner_errno": 22,
+    "procfs_same_owner_name": "EINVAL",
+    "hardlink_nlink2_refused": true,
+    "hardlink_preserved": true,
+    "mount_crossing_refused": true,
+    "original_preserved": true
+  }
+}

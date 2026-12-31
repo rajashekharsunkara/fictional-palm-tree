@@ -1,0 +1,123 @@
+{
+  "binary": "9b2e4c12f22ca0faba8d8f292fc4a9609961bde3a583e2a1ea95e7090a065a1a",
+  "passed": [
+    {
+      "barrier": "write",
+      "refused": true,
+      "independent_inode_preserved": true
+    },
+    {
+      "barrier": "publish",
+      "refused": true,
+      "independent_inode_preserved": true
+    },
+    {
+      "cause": "capacity",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "cause": "permissions",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "cause": "xattr",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "cause": "linked",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "cause": "readonly",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "cause": "linked_store",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "cause": "cross_device",
+      "refused": true,
+      "unchanged": true
+    },
+    {
+      "mode": "0o600",
+      "unchanged": true,
+      "mcp_private_read_refused": true
+    },
+    {
+      "mode": "0o640",
+      "unchanged": true,
+      "mcp_private_read_refused": true
+    },
+    {
+      "mode": "0o644",
+      "unchanged": true,
+      "mcp_private_read_refused": true
+    },
+    {
+      "mode": "0o755",
+      "unchanged": true,
+      "mcp_private_read_refused": true
+    },
+    {
+      "point": "detached",
+      "incomplete": true,
+      "late_save_exported": true,
+      "retry_refused": true
+    },
+    {
+      "point": "installed",
+      "incomplete": true,
+      "late_save_exported": true,
+      "retry_refused": true
+    },
+    {
+      "substitution": "identity",
+      "refused": true
+    },
+    {
+      "substitution": "symlink",
+      "refused": true
+    },
+    {
+      "substitution": "destination",
+      "refused": true
+    },
+    {
+      "substitution": "grow",
+      "refused": true
+    },
+    {
+      "route": "write",
+      "linked": true
+    },
+    {
+      "route": "replace",
+      "linked": true
+    },
+    {
+      "route": "undo",
+      "linked": true
+    },
+    {
+      "route": "restart",
+      "linked": true
+    },
+    {
+      "route": "delete",
+      "linked": true
+    },
+    {
+      "route": "remove",
+      "linked": true
+    }
+  ],
+  "failed": []
+}

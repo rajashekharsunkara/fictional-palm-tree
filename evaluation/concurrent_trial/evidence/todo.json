@@ -1,0 +1,17 @@
+{
+  "binary": "d304bed2306afa0b8a37a1cbbf15d8a49558fbb469b636078d72a0af8d5c5f98",
+  "revision": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+  "selected": "src/template.js",
+  "files": 24,
+  "owner_before": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3",
+  "owner_after": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3",
+  "sessions": 2,
+  "ledger_matches": 3,
+  "effects": [
+    "same_bytes",
+    "different_bytes",
+    "different_bytes"
+  ],
+  "verified_behavior": false,
+  "coverage": "partial"
+}

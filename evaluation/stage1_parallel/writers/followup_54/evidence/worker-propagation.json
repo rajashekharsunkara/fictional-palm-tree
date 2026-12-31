@@ -1,0 +1,29 @@
+{
+  "1": {
+    "env_TRIAL_TEST_WORKERS": "1",
+    "env_TOKIO_WORKER_THREADS": "1",
+    "mechanism": "evaluation/cancellation/windows.py:46 maps TRIAL_TEST_WORKERS -> TOKIO_WORKER_THREADS in child env",
+    "thread_count": 3,
+    "tokio_rt_workers": 2,
+    "comms": [
+      "followup-plain",
+      "tokio-rt-worker",
+      "tokio-rt-worker"
+    ]
+  },
+  "4": {
+    "env_TRIAL_TEST_WORKERS": "4",
+    "env_TOKIO_WORKER_THREADS": "4",
+    "mechanism": "evaluation/cancellation/windows.py:46 maps TRIAL_TEST_WORKERS -> TOKIO_WORKER_THREADS in child env",
+    "thread_count": 6,
+    "tokio_rt_workers": 5,
+    "comms": [
+      "followup-plain",
+      "tokio-rt-worker",
+      "tokio-rt-worker",
+      "tokio-rt-worker",
+      "tokio-rt-worker",
+      "tokio-rt-worker"
+    ]
+  }
+}

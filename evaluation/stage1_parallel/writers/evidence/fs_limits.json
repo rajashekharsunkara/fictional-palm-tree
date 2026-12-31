@@ -1,0 +1,41 @@
+{
+  "binary_sha256": "20d399f8fec4b95c32bf7b4d96011884133985935dc88ced21fd9da6871119ef",
+  "btrfs_rename_exchange": {
+    "ok": true,
+    "rc": 0,
+    "errno": 0
+  },
+  "tmpfs_rename_exchange": {
+    "ok": true,
+    "rc": 0,
+    "errno": 0
+  },
+  "fuse_overlayfs": {
+    "status": "tested",
+    "rename_exchange": {
+      "ok": true,
+      "rc": 0,
+      "errno": 0
+    },
+    "upperdir_writer_lease_rc": 0,
+    "upperdir_writer_lease_errno": 0,
+    "underlying_writer_blind_spot_reproduced": true
+  },
+  "kernel_overlayfs": {
+    "status": "tested",
+    "rename_exchange": {
+      "ok": true,
+      "rc": 0,
+      "errno": 0
+    },
+    "upperdir_writer_lease_rc": 0,
+    "upperdir_writer_lease_errno": 0,
+    "underlying_writer_blind_spot_reproduced": true
+  },
+  "refusals": {
+    "hard_link_refused": true,
+    "symlink_refused": true,
+    "cross_device_refused": true,
+    "cross_device_distinct_st_dev": true
+  }
+}

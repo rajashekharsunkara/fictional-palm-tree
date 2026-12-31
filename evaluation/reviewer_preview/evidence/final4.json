@@ -1,0 +1,300 @@
+{
+  "authority_granted": false,
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "cases": [
+    {
+      "actual": "stored",
+      "case": "stored",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "origin",
+      "case": "origin",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "once",
+      "case": "once",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "baseline",
+      "case": "baseline",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "fixture",
+      "case": "fixture",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "worker",
+      "case": "worker",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "compared",
+      "case": "compared",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "shown",
+      "case": "shown",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "surface",
+      "case": "surface",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "wording",
+      "case": "wording",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "input",
+      "case": "input",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "answer",
+      "case": "answer",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "cancelled",
+      "case": "cancelled",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-task",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-revision",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-workspace",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-file",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-digest",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-snapshot",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-client",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-session",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-operation",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "scope-ledger",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "field-project",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "field-id",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "field-before",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "field-after",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "field-effect",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "suffix",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "proposal",
+      "case": "foreign",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "issued",
+      "case": "retry",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "explicit",
+      "case": "silence",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "explicit",
+      "case": "unknown",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "expired",
+      "case": "expiry",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "pairing",
+      "case": "revoke",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "pairing",
+      "case": "replace",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "pairing",
+      "case": "restore",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "spent",
+      "case": "replay",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": 1,
+      "case": "concurrent",
+      "disabled": 8
+    },
+    {
+      "actual": "spent",
+      "case": "failed",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "cancelled",
+      "case": "lost-before",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "spent",
+      "case": "lost-after",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "cancelled",
+      "case": "cancel-during",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "answer",
+      "case": "old-answer",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "unverified-preview",
+      "case": "automated"
+    },
+    {
+      "actual": "unverified-preview",
+      "case": "alternate"
+    },
+    {
+      "actual": "declined",
+      "case": "decline"
+    },
+    {
+      "actual": "current",
+      "case": "revision",
+      "disabled": "unverified-preview"
+    },
+    {
+      "actual": "current",
+      "case": "save",
+      "disabled": "unverified-preview"
+    }
+  ],
+  "channels": [
+    {
+      "actual": false,
+      "case": "screen-read",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "screen-write",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "screen-replace",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "input-read",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "input-write",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "input-replace",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "request-read",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "request-write",
+      "disabled": true
+    },
+    {
+      "actual": false,
+      "case": "request-replace",
+      "disabled": true
+    }
+  ],
+  "original_unchanged": true,
+  "owner_proven": false,
+  "physical_input": false,
+  "workers": 4,
+  "write_undo_pairs": 93
+}

@@ -1,0 +1,12 @@
+61155f47a545b39ecc8208138f16c6e70b9756f0ad5caca35586d5884e5663e4  code-companion-rs/Cargo.lock
+d4c8c967fd0f3ca1217fbb6d3e3cf5648138e310613961d8f41d4e9c35edc86c  code-companion-rs/README.md
+c73ec5af57473084b808e2153ebcfaba8feb95dcad2db726c2e30b22ba09479f  code-companion-rs/crates/cc-cli/Cargo.toml
+85cda6dda3c550514c01eebc77d5f219011112c530deedcca0654305658e66b0  code-companion-rs/crates/cc-cli/src/cli.rs
+6a8bfc254e9cb2bc0a1009b75104a016ee9a68455324a28aac3d8bbfcae23921  code-companion-rs/crates/cc-cli/src/main.rs
+303ca7e30815a70ed67f419c71cdd162ff10d5dc90131a5853ea17ec3272bacc  code-companion-rs/crates/cc-cli/src/server.rs
+cfbff0f22d6c47d1f72e4892b7bb76833fdc0a4a23baa3309603843fe257a12d  code-companion-rs/crates/cc-cli/src/trial.rs
+96f5bfe6834946a29db8bc07ebe287a8292123cea34bb781300dbb861fec2642  code-companion-rs/crates/cc-cli/tests/round25_trial.rs
+96a162625ab1ca9d83f2f4dd7cced245431032d1da79837883b9a5042fd35598  code-companion-rs/crates/cc-core/src/cleanroom.rs
+5aa6552cc1c03119fdf9d65e02de01a41678710f73171ab91e8cb2b6acd5bba2  code-companion-rs/crates/cc-storage/src/checkpoint.rs
+9025225db77364fce52fa130f448246a2b912068f2edc80c62f3fce6423f4c22  code-companion-rs/crates/cc-verify/Cargo.toml
+e6ff2afea21d5cab0156b2e9bb7b5b728229fd4c2ba6f3bb3179841de6d81cf5  code-companion-rs/crates/cc-verify/src/checks.rs

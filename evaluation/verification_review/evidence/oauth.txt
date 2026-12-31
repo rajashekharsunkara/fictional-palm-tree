@@ -1,0 +1,19 @@
+code-companion-rs/crates/cc-cli/tests/round10_oauth_tests.rs
+Main 3ed7bcab7febd9853428887a5a72fe5a036e412e   sha256 6df7057430f1342a06e454a7071a01c504ab2ee9de177aebaa751d4927e9609c
+Integration and working tree e6fb6db48a58977004b854281ff48a10f32f38be   sha256 ec601a0086ab775974dda860364faf11e14a0e0ad5805295704d7b6fd1049952
+
+Byte comparison of the two Git blobs, including line endings
+Main 1-310 equals integration 1-310.
+Main 311-312 changed to integration 311-320. The proxy test starts the server with explicit forwarded-header trust.
+Main 313-912 equals integration 321-920.
+Main 913 changed to integration 921-925. The allowed origin stays the same and explicit forwarded-header trust is supplied.
+Main 914-1404 equals integration 926-1416.
+Integration 1417-1544 adds default-denial and loopback opt-in coverage.
+No test assertion in the old file was removed or rewritten.
+
+Current workspace suite
+test oauth_cli_create_list_revoke_and_token_expiry ... ok
+test oauth_explicit_public_url_overrides_forwarded_headers ... ok
+test forwarded_headers_require_opt_in_loopback_bind_and_never_authorize_origin ... ok
+test dcr_loopback_rfc8707_cors_origin_accept_and_no_dcr ... ok
+test oauth_discovery_pkce_flow_refresh_persistence_and_revocation ... ok

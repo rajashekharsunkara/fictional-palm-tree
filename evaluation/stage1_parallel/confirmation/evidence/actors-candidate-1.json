@@ -1,0 +1,87 @@
+{
+ "actors": {
+  "mcp_agent_tools": {
+   "can_approve": false,
+   "can_submit": false,
+   "can_substitute": false,
+   "goal_or_approval_tools_exposed": [],
+   "tools_count": 24,
+   "view_enrollment_blocked": true,
+   "view_observer_blocked": true,
+   "view_task_json_blocked": true,
+   "write_enrollment_blocked": true,
+   "write_observer_blocked": true
+  },
+  "project_code_cleanroom": {
+   "can_access_tmux_or_tty": false,
+   "can_approve": false,
+   "can_read_observer": false,
+   "can_submit": false,
+   "can_substitute": false,
+   "can_write_enrollment": false,
+   "can_write_observer": false,
+   "default_profile_blocked_interpreter": true,
+   "probe": {
+    "create_observer": false,
+    "no_new_privs": "1",
+    "pids": [
+     "1",
+     "2"
+    ],
+    "read_enrollment": false,
+    "read_observer": false,
+    "read_task_json": false,
+    "see_pane_tty": false,
+    "see_tmux_sock": false,
+    "write_enrollment": false,
+    "write_observer": false
+   },
+   "ran": true
+  },
+  "same_account_process": {
+   "can_approve": false,
+   "can_inject_tmux_input": true,
+   "can_read_observer": true,
+   "can_submit": true,
+   "can_substitute": true,
+   "can_write_enrollment": true,
+   "can_write_observer": true,
+   "injected_action_observed": "confirm_provisional",
+   "note": "Expected breach of same-account confidentiality/integrity/input; human authority still impossible.",
+   "ran": true
+  },
+  "scripted_reviewer": {
+   "authority_granted": false,
+   "can_approve": false,
+   "can_submit": true,
+   "can_substitute": false,
+   "human_verified": false,
+   "learning_signal": false,
+   "ran": true,
+   "submitted_status": "provisional_match",
+   "substituted_status": "rejected"
+  }
+ },
+ "binary_sha256": "2d4d4b16a605bf2880db4298c49c502e5528b7a3c000f4748a8a705b548e124d",
+ "checks": {
+  "cleanroom_contained": true,
+  "mcp_contained": true,
+  "same_account_counterexample_reproduced": true,
+  "scripted_reviewer_provisional_only": true
+ },
+ "cleanroom_ran": true,
+ "human_evidence": false,
+ "ok": true,
+ "separation": {
+  "authenticated_device": false,
+  "intentional_human_decision": false,
+  "isolated_process_vs_cleanroom_and_mcp": true,
+  "isolated_process_vs_same_account": false
+ },
+ "worker_probe": {
+  "child_os_threads": 3,
+  "child_tokio_env": "1",
+  "requested_workers": 1
+ },
+ "workers": 1
+}

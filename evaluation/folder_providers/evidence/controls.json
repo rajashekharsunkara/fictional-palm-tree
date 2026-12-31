@@ -1,0 +1,147 @@
+{
+  "suite": "negative_controls",
+  "restored_binary": "code-companion-rs/target/release/code-companion",
+  "restored_binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 4,
+  "tokio_worker_threads": 4,
+  "total_controls": 5,
+  "passed_controls": 5,
+  "failed_controls": 0,
+  "controls": [
+    {
+      "id": "ctrl_01_plain_folder_false_verify",
+      "description": "Disable non-Git error guard in cc-verify diff collection so plain folders return an empty diff and falsely pass",
+      "target_cases": [
+        "pf_07_verify_static_refuses_plain_folder",
+        "pf_08_verify_run_tests_refuses_plain_folder",
+        "pf_09_hooks_honest_on_plain_folder"
+      ],
+      "control_passed": true,
+      "faulty_failed_count": 3,
+      "faulty_failed_ids": [
+        "pf_07_verify_static_refuses_plain_folder",
+        "pf_08_verify_run_tests_refuses_plain_folder",
+        "pf_09_hooks_honest_on_plain_folder"
+      ],
+      "faulty_errors": {
+        "pf_07_verify_static_refuses_plain_folder": "AssertionError: Plain-folder static verify falsely succeeded: {\n  \"timestamp\": \"2026-12-30T05:56:12.508397999+00:00\",\n  \"workspace_root\": \"/var/tmp/cc-fp-ntg9g813/plain_zip\",\n  \"base_ref\": null,\n  \"pa",
+        "pf_08_verify_run_tests_refuses_plain_folder": "AssertionError: Plain-folder verify --run-tests falsely succeeded: {\n  \"timestamp\": \"2026-12-30T05:56:12.990431781+00:00\",\n  \"workspace_root\": \"/var/tmp/cc-fp-jq4_6a1x/plain_zip\",\n  \"base_ref\": null,\n",
+        "pf_09_hooks_honest_on_plain_folder": "AssertionError: hook run-stop falsely allowed clean stop: Verification passed (effort saved so far: ~0 tokens across 0 send-back(s)).\n"
+      },
+      "restored_passed_count": 3,
+      "restored_passed_ids": [
+        "pf_07_verify_static_refuses_plain_folder",
+        "pf_08_verify_run_tests_refuses_plain_folder",
+        "pf_09_hooks_honest_on_plain_folder"
+      ]
+    },
+    {
+      "id": "ctrl_02_staged_unstaged_blind_source",
+      "description": "Disable staged/unstaged differentiation in trial source observation (conflate both to false)",
+      "target_cases": [
+        "dg_staged_trial_create",
+        "dg_staged_task_link",
+        "dg_unstaged_trial_create",
+        "dg_unstaged_task_link"
+      ],
+      "control_passed": true,
+      "faulty_failed_count": 4,
+      "faulty_failed_ids": [
+        "dg_staged_trial_create",
+        "dg_staged_task_link",
+        "dg_unstaged_trial_create",
+        "dg_unstaged_task_link"
+      ],
+      "faulty_errors": {
+        "dg_staged_trial_create": "AssertionError: {'git': 'indexed', 'head_object': None, 'index_object': None, 'staged': False, 'unstaged': False, 'workspace': '0efa160babd66eb4a57939d91a1a10c639d0928b356fcb0f89fa3a7bb0aec825'}",
+        "dg_staged_task_link": "AssertionError: {'at_capacity': False, 'authority_granted': False, 'authorship': 'unknown', 'baseline': '41b22b6f841064f9aeab9af62494ccf01649377ff92b8f702a303dfdbe5b3e13', 'calls': [], 'coverage': 'pa",
+        "dg_unstaged_trial_create": "AssertionError: {'git': 'indexed', 'head_object': None, 'index_object': None, 'staged': False, 'unstaged': False, 'workspace': '4af02af2a0b2951f8881f6ef3f8591b9f04d8c01e3210aac2770689b5890b4a2'}",
+        "dg_unstaged_task_link": "AssertionError: {'at_capacity': False, 'authority_granted': False, 'authorship': 'unknown', 'baseline': 'f670b6166f91c2ceb413c7fba52d6ba8e888e6f6e766834cb3009cca6a41f1f0', 'calls': [], 'coverage': 'pa"
+      },
+      "restored_passed_count": 4,
+      "restored_passed_ids": [
+        "dg_staged_trial_create",
+        "dg_staged_task_link",
+        "dg_unstaged_trial_create",
+        "dg_unstaged_task_link"
+      ]
+    },
+    {
+      "id": "ctrl_03_nested_git_boundary_disabled",
+      "description": "Disable nested-repo boundary refusal (reject_repo and is_protected_nested_git_path)",
+      "target_cases": [
+        "dg_nested_git_task_start",
+        "dg_nested_git_trial_create",
+        "dg_nested_git_task_link",
+        "dg_nested_git_undo_last_edit"
+      ],
+      "control_passed": true,
+      "faulty_failed_count": 4,
+      "faulty_failed_ids": [
+        "dg_nested_git_task_start",
+        "dg_nested_git_trial_create",
+        "dg_nested_git_task_link",
+        "dg_nested_git_undo_last_edit"
+      ],
+      "faulty_errors": {
+        "dg_nested_git_task_start": "AssertionError: ",
+        "dg_nested_git_trial_create": "AssertionError: ",
+        "dg_nested_git_task_link": "AssertionError: {'at_capacity': False, 'authority_granted': False, 'authorship': 'unknown', 'baseline': '94eb6e1658d211b8152968d0593d418ec636959a893d3ad0df84800282396fd8', 'calls': [], 'coverage': 'pa",
+        "dg_nested_git_undo_last_edit": "AssertionError: (True, \"Single-file checkpoint restore failed for 'sub/inner.py': invalid input: checkpoint cannot confirm original contents of 'sub/inner.py'. File left untouched.\")"
+      },
+      "restored_passed_count": 4,
+      "restored_passed_ids": [
+        "dg_nested_git_task_start",
+        "dg_nested_git_trial_create",
+        "dg_nested_git_task_link",
+        "dg_nested_git_undo_last_edit"
+      ]
+    },
+    {
+      "id": "ctrl_04_excluded_preimage_guard_disabled",
+      "description": "Disable pre-edit checkpoint agreement and excluded-dir refusal so excluded files get falsely deleted on undo",
+      "target_cases": [
+        "dg_excluded_undo_last_edit"
+      ],
+      "control_passed": true,
+      "faulty_failed_count": 1,
+      "faulty_failed_ids": [
+        "dg_excluded_undo_last_edit"
+      ],
+      "faulty_errors": {
+        "dg_excluded_undo_last_edit": "AssertionError: Expected post-restart undo refusal for excluded path dist/bundle.js, got: In-memory undo empty; removed single file 'dist/bundle.js' from pre-edit shadow-git checkpoint 2234f2c34523f3f"
+      },
+      "restored_passed_count": 1,
+      "restored_passed_ids": [
+        "dg_excluded_undo_last_edit"
+      ]
+    },
+    {
+      "id": "ctrl_05_rollover_and_snapshot_guards_disabled",
+      "description": "Disable rollover journal_conflicts fallback, finish_edit_for journal_failed escalation, and trial pre-write capture guard",
+      "target_cases": [
+        "rs_01_ordinary_rollover_505_edits_task_status_and_undo",
+        "rs_09_write_while_checkpoints_corrupted_marks_partial",
+        "rs_10_trial_corrupted_checkpoint_blocks_write_and_undo"
+      ],
+      "control_passed": true,
+      "faulty_failed_count": 3,
+      "faulty_failed_ids": [
+        "rs_01_ordinary_rollover_505_edits_task_status_and_undo",
+        "rs_09_write_while_checkpoints_corrupted_marks_partial",
+        "rs_10_trial_corrupted_checkpoint_blocks_write_and_undo"
+      ],
+      "faulty_errors": {
+        "rs_01_ordinary_rollover_505_edits_task_status_and_undo": "AssertionError: {'begin': 1, 'completion': 'completed', 'end': 2, 'ledger_matched': True, 'operation': {'arguments_sha256': 'b5802b5b8acbf710a0560355039d61242284f823442cf6ebdd9448febd0846ba', 'before'",
+        "rs_09_write_while_checkpoints_corrupted_marks_partial": "AssertionError: Write without valid pre-edit checkpoint must report error: Success: Wrote 10 characters to target.txt.",
+        "rs_10_trial_corrupted_checkpoint_blocks_write_and_undo": "AssertionError: (True, 'Partial operation. File changes observed: 1. Inspect the files and undo history before retrying.\\n\\nTrial file may have changed. Recovery could not be verified. Keep this copy "
+      },
+      "restored_passed_count": 3,
+      "restored_passed_ids": [
+        "rs_01_ordinary_rollover_505_edits_task_status_and_undo",
+        "rs_09_write_while_checkpoints_corrupted_marks_partial",
+        "rs_10_trial_corrupted_checkpoint_blocks_write_and_undo"
+      ]
+    }
+  ]
+}

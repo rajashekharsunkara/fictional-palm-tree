@@ -1,0 +1,293 @@
+{
+  "suite": "extended_54",
+  "label": "combined-55",
+  "plain_sha256": "cea729ba4f36ab2663facb78956d4ae1b8320901976e3f8de605eb24ba8d0bd0",
+  "probe_sha256": "23f6132cc4db36a582fe2c6eea4e43b8f24580065688ab9219a8d006023feda0",
+  "workers": 4,
+  "total": 28,
+  "passed": 23,
+  "failed": 5,
+  "classifications": {
+    "early_refusal": 1,
+    "destructive_loss": 3,
+    "live_preserved": 16,
+    "displaced_recoverable": 8
+  },
+  "cases": [
+    {
+      "id": "default_before_paused",
+      "classification": "early_refusal",
+      "is_error": true,
+      "nlink": 1,
+      "live_preserved_other": true,
+      "live_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "other_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": true
+    },
+    {
+      "id": "default_toctou_window",
+      "classification": "destructive_loss",
+      "is_error": false,
+      "live_preserved_other": false,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "other_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": false
+    },
+    {
+      "id": "default_sigkill_mid_write",
+      "classification": "destructive_loss",
+      "atomic": false,
+      "live_len": 4097,
+      "before_len": 11,
+      "after_len": 8194,
+      "live_sha256": "e2913830d0a366d644ddffe59f3ba484cf80eb4b61a8017ce3b1516a59dafe3e",
+      "passed": false
+    },
+    {
+      "id": "observed_sigkill_write",
+      "boundary": "write",
+      "classification": "live_preserved",
+      "atomic": true,
+      "live_state": "before",
+      "before_recoverable": true,
+      "live_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_detached",
+      "boundary": "detached",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_post_seal",
+      "boundary": "post_seal",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_installed",
+      "boundary": "installed",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_marker",
+      "boundary": "marker",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_dirsync",
+      "boundary": "dirsync",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "unpaused_toctou_default",
+      "observed": false,
+      "rounds": 40,
+      "live_kept": 0,
+      "refused_preserved": 0,
+      "displaced_recoverable": 0,
+      "destructive_loss": 40,
+      "errors": 0,
+      "classification": "destructive_loss",
+      "passed": false
+    },
+    {
+      "id": "unpaused_toctou_observed",
+      "observed": true,
+      "rounds": 40,
+      "live_kept": 0,
+      "refused_preserved": 0,
+      "displaced_recoverable": 40,
+      "destructive_loss": 0,
+      "errors": 0,
+      "classification": "displaced_recoverable",
+      "passed": true
+    },
+    {
+      "id": "replacement_editor_default",
+      "observed": false,
+      "classification": "live_preserved",
+      "live_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": true
+    },
+    {
+      "id": "mmap_shared_writer_default",
+      "observed": false,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": true,
+      "live_matches_mmap": true,
+      "retained_match": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "open_append_fd_default",
+      "observed": false,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": true,
+      "live_has_suffix": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "open_readonly_fd_default",
+      "observed": false,
+      "is_error": false,
+      "same_inode": true,
+      "nlink": 1,
+      "reader_saw_after": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "competing_publishers_default",
+      "observed": false,
+      "results": [
+        {
+          "err": false,
+          "text": "Success: Wrote 16 characters to target.txt."
+        },
+        {
+          "err": true,
+          "text": "Another workspace edit is in progress. Inspect the result before retrying."
+        }
+      ],
+      "live_valid": true,
+      "live_sha256": "b94e8ba7e1e92294ed009fd100815cbf05999bfa5ee1d1f1bea1ba882b7ce2c0",
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "permission_tightening_default",
+      "observed": false,
+      "mode_after": "0o640",
+      "ro_refused": true,
+      "ro_intact": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "targeted_multi_file_undo_default",
+      "observed": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "positive_same_fs_default",
+      "observed": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "replacement_editor_observed",
+      "observed": true,
+      "classification": "live_preserved",
+      "live_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": true
+    },
+    {
+      "id": "mmap_shared_writer_observed",
+      "observed": true,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": false,
+      "live_matches_mmap": false,
+      "retained_match": true,
+      "classification": "displaced_recoverable",
+      "passed": false
+    },
+    {
+      "id": "open_append_fd_observed",
+      "observed": true,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": false,
+      "live_has_suffix": false,
+      "classification": "displaced_recoverable",
+      "passed": false
+    },
+    {
+      "id": "open_readonly_fd_observed",
+      "observed": true,
+      "is_error": false,
+      "same_inode": false,
+      "nlink": 1,
+      "reader_saw_after": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "competing_publishers_observed",
+      "observed": true,
+      "results": [
+        {
+          "err": true,
+          "text": "Another workspace edit is in progress. Inspect the result before retrying."
+        },
+        {
+          "err": false,
+          "text": "Success: Wrote 15 characters to target.txt."
+        }
+      ],
+      "live_valid": true,
+      "live_sha256": "b081ae55ffe1dc73adf88bd4d9db74088188c7158a08ddf1d160f9d73f96ea2c",
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "permission_tightening_observed",
+      "observed": true,
+      "mode_after": "0o640",
+      "ro_refused": true,
+      "ro_intact": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "targeted_multi_file_undo_observed",
+      "observed": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "positive_same_fs_observed",
+      "observed": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "ten_sequential_default_edits",
+      "ok_count": 10,
+      "expected": 10,
+      "errors": [],
+      "classification": "live_preserved",
+      "passed": true
+    }
+  ]
+}

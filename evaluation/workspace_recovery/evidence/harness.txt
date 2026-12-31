@@ -1,0 +1,45 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+prior
+
+running 9 tests
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test http_auth_health_redirect_and_revocation ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test ordinary_editor_io_failures_never_report_success ... FAILED
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+failures:
+
+---- ordinary_editor_io_failures_never_report_success stdout ----
+
+thread 'ordinary_editor_io_failures_never_report_success' (84840) panicked at crates/cc-cli/tests/integration_tests.rs:819:5:
+false editor successes ["write_file", "replace_content", "replace_lines", "replace_symbol"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    ordinary_editor_io_failures_never_report_success
+
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+
+release
+
+running 9 tests
+test http_auth_health_redirect_and_revocation ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test ordinary_editor_io_failures_never_report_success ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+

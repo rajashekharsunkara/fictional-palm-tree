@@ -1,0 +1,29 @@
+{
+  "binary": "31726fc06517b660d68b070200ae89232946f4bf909f886d76140a4ad290cce9",
+  "passed": [
+    {
+      "case": "journal",
+      "reply": "partial",
+      "status": "partial",
+      "undo_after_restart": false
+    },
+    {
+      "case": "ledger",
+      "reply": "partial",
+      "status": "unknown",
+      "undo_after_restart": true
+    },
+    {
+      "case": "command-journal",
+      "reply": "partial",
+      "status": "partial",
+      "undo_after_restart": false
+    }
+  ],
+  "failed": [
+    {
+      "case": "command-exit",
+      "assertion": "False is not true : success despite partial effects"
+    }
+  ]
+}

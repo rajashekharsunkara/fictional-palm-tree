@@ -1,0 +1,83 @@
+{
+  "binary": "de8e39d867b68c9134880153aa42ef1f6eb9c0f596da7d60064a22175009301a",
+  "cases": [
+    {
+      "route": "write",
+      "scenario": "in_place",
+      "site": "before",
+      "owner_intact": true,
+      "competing_edit_preserved": false,
+      "journal_unchanged": false,
+      "error": false,
+      "ledger": "allowed",
+      "recorded_writes": 1,
+      "history": "observed",
+      "final": "proposal"
+    },
+    {
+      "route": "write",
+      "scenario": "replace",
+      "site": "before",
+      "owner_intact": true,
+      "competing_edit_preserved": false,
+      "journal_unchanged": false,
+      "error": false,
+      "ledger": "allowed",
+      "recorded_writes": 1,
+      "history": "observed",
+      "final": "proposal"
+    },
+    {
+      "route": "undo",
+      "scenario": "in_place",
+      "site": "before",
+      "owner_intact": true,
+      "competing_edit_preserved": false,
+      "journal_unchanged": false,
+      "error": false,
+      "ledger": "allowed",
+      "recorded_writes": 1,
+      "history": "observed",
+      "final": "baseline"
+    },
+    {
+      "route": "undo",
+      "scenario": "replace",
+      "site": "before",
+      "owner_intact": true,
+      "competing_edit_preserved": false,
+      "journal_unchanged": false,
+      "error": false,
+      "ledger": "allowed",
+      "recorded_writes": 1,
+      "history": "observed",
+      "final": "baseline"
+    },
+    {
+      "route": "restart",
+      "scenario": "in_place",
+      "site": "before",
+      "owner_intact": true,
+      "competing_edit_preserved": false,
+      "journal_unchanged": false,
+      "error": false,
+      "ledger": "allowed",
+      "recorded_writes": 1,
+      "history": "observed",
+      "final": "baseline"
+    },
+    {
+      "route": "restart",
+      "scenario": "replace",
+      "site": "before",
+      "owner_intact": true,
+      "competing_edit_preserved": false,
+      "journal_unchanged": false,
+      "error": false,
+      "ledger": "allowed",
+      "recorded_writes": 1,
+      "history": "observed",
+      "final": "baseline"
+    }
+  ]
+}

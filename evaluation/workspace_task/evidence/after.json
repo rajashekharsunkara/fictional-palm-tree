@@ -1,0 +1,20 @@
+{
+  "binary": "8cd224c82007131d294fb2d1539755729528b87373ecad161f37b38894e0ee19",
+  "a": {
+    "target": "command result",
+    "activity": [
+      "switch_workspace",
+      "run_command"
+    ],
+    "undo": [
+      "run_command"
+    ]
+  },
+  "b": {
+    "target": "second",
+    "activity": [
+      "get_current_workspace"
+    ],
+    "undo": []
+  }
+}

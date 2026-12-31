@@ -1,0 +1,14 @@
+{
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "exits": {
+    "acceptance_1w": 1,
+    "fp_plain_folder_1w": 0,
+    "fp_dirty_git_1w": 0,
+    "fp_rollover_snapshots_1w": 1,
+    "acceptance_4w": 1,
+    "fp_plain_folder_4w": 0,
+    "fp_dirty_git_4w": 0,
+    "fp_rollover_snapshots_4w": 0,
+    "scorer": 1
+  }
+}

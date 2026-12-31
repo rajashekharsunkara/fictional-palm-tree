@@ -1,0 +1,149 @@
+{
+  "binary": "f1b9c543f755a0e6cce0c93ff0afbe0498104c84533ea6ad1e5df36e74259f40",
+  "cases": [
+    {
+      "case": [
+        "write",
+        "before"
+      ],
+      "passed": false,
+      "assertion": "missing event"
+    },
+    {
+      "case": [
+        "write",
+        "after-path"
+      ],
+      "passed": false,
+      "assertion": "'owner text\\n' != 'proposal\\n'\n- owner text\n+ proposal\n"
+    },
+    {
+      "case": [
+        "write",
+        "after-handle"
+      ],
+      "passed": false,
+      "assertion": "'owner text\\n' != 'proposal\\n'\n- owner text\n+ proposal\n"
+    },
+    {
+      "case": [
+        "replace",
+        "before"
+      ],
+      "passed": false,
+      "assertion": "missing event"
+    },
+    {
+      "case": [
+        "replace",
+        "after-path"
+      ],
+      "passed": false,
+      "assertion": "'owner text\\n' != 'proposal\\n'\n- owner text\n+ proposal\n"
+    },
+    {
+      "case": [
+        "replace",
+        "after-handle"
+      ],
+      "passed": false,
+      "assertion": "'owner text\\n' != 'proposal\\n'\n- owner text\n+ proposal\n"
+    },
+    {
+      "case": [
+        "undo",
+        "before"
+      ],
+      "passed": false,
+      "assertion": "missing event"
+    },
+    {
+      "case": [
+        "undo",
+        "after-path"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != 'owner text\\n'\n- proposal\n+ owner text\n"
+    },
+    {
+      "case": [
+        "undo",
+        "after-handle"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != 'owner text\\n'\n- proposal\n+ owner text\n"
+    },
+    {
+      "case": [
+        "restart",
+        "before"
+      ],
+      "passed": false,
+      "assertion": "missing event"
+    },
+    {
+      "case": [
+        "restart",
+        "after-path"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != 'owner text\\n'\n- proposal\n+ owner text\n"
+    },
+    {
+      "case": [
+        "restart",
+        "after-handle"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != 'owner text\\n'\n- proposal\n+ owner text\n"
+    },
+    {
+      "case": [
+        "delete",
+        "before"
+      ],
+      "passed": false,
+      "assertion": "missing event"
+    },
+    {
+      "case": [
+        "delete",
+        "after-path"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != None"
+    },
+    {
+      "case": [
+        "delete",
+        "after-handle"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != None"
+    },
+    {
+      "case": [
+        "remove",
+        "before"
+      ],
+      "passed": false,
+      "assertion": "missing event"
+    },
+    {
+      "case": [
+        "remove",
+        "after-path"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != None"
+    },
+    {
+      "case": [
+        "remove",
+        "after-handle"
+      ],
+      "passed": false,
+      "assertion": "'proposal\\n' != None"
+    }
+  ]
+}

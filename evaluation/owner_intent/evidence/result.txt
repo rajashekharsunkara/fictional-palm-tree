@@ -1,0 +1,7 @@
+matrix workers=1 human intent FAILED (exit 1). Misleading matches 6 of 20 modeled display cases
+rendered workers=1 human intent FAILED (exit 1). Misleading matches 16 of 40 rendered cases
+matrix workers=4 human intent FAILED (exit 1). Misleading matches 6 of 20 modeled display cases
+rendered workers=4 human intent FAILED (exit 1). Misleading matches 16 of 40 rendered cases
+matrix {'paired': 108, 'displays': 20} identical at 1 and 4 workers
+rendered {'rows': 40} identical at 1 and 4 workers
+Human confirmation FAILED. No authority.

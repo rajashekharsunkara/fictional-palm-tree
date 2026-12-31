@@ -1,0 +1,554 @@
+{
+  "label": "orig-writer",
+  "binary_sha256": "8e1315ececa889f199fb0dead320b402b04047fc5967eb19c484a3e9334f8dcd",
+  "workers": 1,
+  "worker_env": "1",
+  "counts": {
+    "destructive_loss": 6,
+    "displaced_recoverable": 6
+  },
+  "cases": [
+    {
+      "observed": false,
+      "route": "write",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "Success: Wrote 9 characters to target.txt.",
+      "mcp_response_sha256": "13c3e2c962cd619e46a8d7ab8d1f69e816f6ea70a2221ea0080c9cc141c5286c",
+      "before_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "expected_after_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        628811,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        628876,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        628811,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        628876,
+        1000,
+        1000
+      ],
+      "links_before_close": 0,
+      "same_inode": false,
+      "live_after_close_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_close": false,
+      "retained_match": null,
+      "classification": "destructive_loss"
+    },
+    {
+      "observed": true,
+      "route": "write",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "Success: Wrote 9 characters to target.txt.",
+      "mcp_response_sha256": "13c3e2c962cd619e46a8d7ab8d1f69e816f6ea70a2221ea0080c9cc141c5286c",
+      "before_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "expected_after_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        628887,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        628956,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        628887,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        628956,
+        1000,
+        1000
+      ],
+      "links_before_close": 1,
+      "same_inode": false,
+      "live_after_close_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_close": false,
+      "retained_match": {
+        "slot": "01211d20-c656-4394-8505-6099fb02f5cd",
+        "mode": "0o400",
+        "nlink": 1,
+        "inode": [
+          53,
+          628887,
+          1000,
+          1000
+        ],
+        "sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430"
+      },
+      "classification": "displaced_recoverable"
+    },
+    {
+      "observed": false,
+      "route": "replace",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "Success: Applied lines 1-1 replacement to 'target.txt'.",
+      "mcp_response_sha256": "bb52a145db2f9fe3bd17e74656d3522d7b183f6c100dab00c5235c401508abb5",
+      "before_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "expected_after_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        628969,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        629034,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        628969,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        629034,
+        1000,
+        1000
+      ],
+      "links_before_close": 0,
+      "same_inode": false,
+      "live_after_close_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_close": false,
+      "retained_match": null,
+      "classification": "destructive_loss"
+    },
+    {
+      "observed": true,
+      "route": "replace",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "Success: Applied lines 1-1 replacement to 'target.txt'.",
+      "mcp_response_sha256": "bb52a145db2f9fe3bd17e74656d3522d7b183f6c100dab00c5235c401508abb5",
+      "before_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "expected_after_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629045,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        629114,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        629045,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        629114,
+        1000,
+        1000
+      ],
+      "links_before_close": 1,
+      "same_inode": false,
+      "live_after_close_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_close": false,
+      "retained_match": {
+        "slot": "a79c9028-540e-474c-895c-0f6194be88a9",
+        "mode": "0o400",
+        "nlink": 1,
+        "inode": [
+          53,
+          629045,
+          1000,
+          1000
+        ],
+        "sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430"
+      },
+      "classification": "displaced_recoverable"
+    },
+    {
+      "observed": false,
+      "route": "undo",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "Successfully reverted 'target.txt' to its state before the last edit (11 characters).",
+      "mcp_response_sha256": "a6b9b4d45c8115d67026a2884cadd79e26ea64cc7cbdb7dd9eac6dda25509b5b",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_ack_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629127,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        629197,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        629127,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        629197,
+        1000,
+        1000
+      ],
+      "links_before_close": 0,
+      "same_inode": false,
+      "live_after_close_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_close": false,
+      "retained_match": null,
+      "classification": "destructive_loss"
+    },
+    {
+      "observed": true,
+      "route": "undo",
+      "mcp_is_error": true,
+      "mcp_response_excerpt": "Error during undo: Refused: a retained file still has an active open writer",
+      "mcp_response_sha256": "79d9c1c9c2ade02efe7e7195b0ca1bda4883499cd1534a4efad374f18e4ba20d",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_ack_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_ack_matches_expected": false,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629205,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        629274,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        629205,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        629274,
+        1000,
+        1000
+      ],
+      "links_before_close": 1,
+      "same_inode": false,
+      "live_after_close_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "live_after_close": false,
+      "retained_match": {
+        "slot": "d467b565-13af-4e02-8ff0-c358d3510b4f",
+        "mode": "0o400",
+        "nlink": 1,
+        "inode": [
+          53,
+          629205,
+          1000,
+          1000
+        ],
+        "sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430"
+      },
+      "classification": "displaced_recoverable"
+    },
+    {
+      "observed": false,
+      "route": "restart",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "In-memory undo empty; restored single file 'target.txt' from pre-edit shadow-git checkpoint fb673ab6c3fdcfb816a61e9a460b40bf6a4de902 (pre-restore backup: ac7a06",
+      "mcp_response_sha256": "3d30784b2e49a75930e8eb26465e3ac74e2a830a9d6d2fa211a0cf07171c620e",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_ack_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629358,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        629384,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        629358,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        629384,
+        1000,
+        1000
+      ],
+      "links_before_close": 0,
+      "same_inode": false,
+      "live_after_close_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_close": false,
+      "retained_match": null,
+      "classification": "destructive_loss"
+    },
+    {
+      "observed": true,
+      "route": "restart",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "In-memory undo empty; restored single file 'target.txt' from pre-edit shadow-git checkpoint fb673ab6c3fdcfb816a61e9a460b40bf6a4de902 (pre-restore backup: ac7a06",
+      "mcp_response_sha256": "3d30784b2e49a75930e8eb26465e3ac74e2a830a9d6d2fa211a0cf07171c620e",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_ack_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629461,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": [
+        53,
+        629490,
+        1000,
+        1000
+      ],
+      "editor_inode_before_close": [
+        53,
+        629461,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": [
+        53,
+        629490,
+        1000,
+        1000
+      ],
+      "links_before_close": 1,
+      "same_inode": false,
+      "live_after_close_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "live_after_close": false,
+      "retained_match": {
+        "slot": "9334a6d4-508d-4e00-a623-111adc2ef3ec",
+        "mode": "0o400",
+        "nlink": 1,
+        "inode": [
+          53,
+          629461,
+          1000,
+          1000
+        ],
+        "sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430"
+      },
+      "classification": "displaced_recoverable"
+    },
+    {
+      "observed": false,
+      "route": "delete",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "Successfully reverted creation of 'new.txt' (removed newly created file).",
+      "mcp_response_sha256": "ba32a2661a421f98b3e2e436e988fc8563bfbb7e6cc6753fef036f5e964a2e5e",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": null,
+      "live_after_ack_sha256": null,
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629565,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": null,
+      "editor_inode_before_close": [
+        53,
+        629565,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": null,
+      "links_before_close": 0,
+      "same_inode": false,
+      "live_after_close_sha256": null,
+      "live_after_close": false,
+      "retained_match": null,
+      "classification": "destructive_loss"
+    },
+    {
+      "observed": true,
+      "route": "delete",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "Successfully reverted creation of 'new.txt' (removed newly created file).",
+      "mcp_response_sha256": "ba32a2661a421f98b3e2e436e988fc8563bfbb7e6cc6753fef036f5e964a2e5e",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": null,
+      "live_after_ack_sha256": null,
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629644,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": null,
+      "editor_inode_before_close": [
+        53,
+        629644,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": null,
+      "links_before_close": 1,
+      "same_inode": false,
+      "live_after_close_sha256": null,
+      "live_after_close": false,
+      "retained_match": {
+        "slot": "d19bf84e-e412-4068-bf19-e220fe74c7dd",
+        "mode": "0o400",
+        "nlink": 1,
+        "inode": [
+          53,
+          629644,
+          1000,
+          1000
+        ],
+        "sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430"
+      },
+      "classification": "displaced_recoverable"
+    },
+    {
+      "observed": false,
+      "route": "remove",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "In-memory undo empty; removed single file 'new.txt' from pre-edit shadow-git checkpoint a4483fe940ae4a466335a0ab76f771d8540efbd4 (pre-restore backup: 333a6d23f2",
+      "mcp_response_sha256": "291c464eec0a33099305d43de68f5e8f0bcdee3f3b751241ed61463ac241a91d",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": null,
+      "live_after_ack_sha256": null,
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629729,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": null,
+      "editor_inode_before_close": [
+        53,
+        629729,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": null,
+      "links_before_close": 0,
+      "same_inode": false,
+      "live_after_close_sha256": null,
+      "live_after_close": false,
+      "retained_match": null,
+      "classification": "destructive_loss"
+    },
+    {
+      "observed": true,
+      "route": "remove",
+      "mcp_is_error": false,
+      "mcp_response_excerpt": "In-memory undo empty; removed single file 'new.txt' from pre-edit shadow-git checkpoint a4483fe940ae4a466335a0ab76f771d8540efbd4 (pre-restore backup: cb279e3283",
+      "mcp_response_sha256": "3051a97298378c0512c19b6e8bb2c26122f5a3c5875410699a5331e34e4879bc",
+      "before_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "expected_after_sha256": null,
+      "live_after_ack_sha256": null,
+      "live_after_ack_matches_expected": true,
+      "later_sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430",
+      "save_fsynced": true,
+      "orig_inode": [
+        53,
+        629828,
+        1000,
+        1000
+      ],
+      "live_inode_after_ack": null,
+      "editor_inode_before_close": [
+        53,
+        629828,
+        1000,
+        1000
+      ],
+      "live_inode_after_close": null,
+      "links_before_close": 1,
+      "same_inode": false,
+      "live_after_close_sha256": null,
+      "live_after_close": false,
+      "retained_match": {
+        "slot": "036765b8-b146-40c6-aad8-91d5c01a26fc",
+        "mode": "0o400",
+        "nlink": 1,
+        "inode": [
+          53,
+          629828,
+          1000,
+          1000
+        ],
+        "sha256": "ed26318b3663a7043275a04eb78736b3266d4ea295b873aa9e1cab89ddb30430"
+      },
+      "classification": "displaced_recoverable"
+    }
+  ]
+}

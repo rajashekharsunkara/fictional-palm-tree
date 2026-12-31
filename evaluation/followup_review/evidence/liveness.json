@@ -1,0 +1,64 @@
+{
+  "hashes": [
+    "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+    "a73f4db1e4eac4423550535a803c28a914ba2ea72653c796a01b57139cee197d"
+  ],
+  "rows": [
+    {
+      "workers": 1,
+      "replaced": false,
+      "writer_alive": true,
+      "original_held": true,
+      "state_at_peer_start": "in_progress",
+      "peer_refused": true,
+      "reported_interrupted": false,
+      "reported_live": true,
+      "writer_error": false,
+      "undo_bytes_visible": true,
+      "final_state": "completed",
+      "correct": true
+    },
+    {
+      "workers": 1,
+      "replaced": true,
+      "writer_alive": true,
+      "original_held": true,
+      "state_at_peer_start": "incomplete",
+      "peer_refused": true,
+      "reported_interrupted": true,
+      "reported_live": false,
+      "writer_error": true,
+      "undo_bytes_visible": true,
+      "final_state": "incomplete",
+      "correct": false
+    },
+    {
+      "workers": 4,
+      "replaced": false,
+      "writer_alive": true,
+      "original_held": true,
+      "state_at_peer_start": "in_progress",
+      "peer_refused": true,
+      "reported_interrupted": false,
+      "reported_live": true,
+      "writer_error": false,
+      "undo_bytes_visible": true,
+      "final_state": "completed",
+      "correct": true
+    },
+    {
+      "workers": 4,
+      "replaced": true,
+      "writer_alive": true,
+      "original_held": true,
+      "state_at_peer_start": "incomplete",
+      "peer_refused": true,
+      "reported_interrupted": true,
+      "reported_live": false,
+      "writer_error": true,
+      "undo_bytes_visible": true,
+      "final_state": "incomplete",
+      "correct": false
+    }
+  ]
+}

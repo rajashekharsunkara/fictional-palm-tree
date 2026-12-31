@@ -1,0 +1,95 @@
+Unchanged workspace
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.27s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.55s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.35s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.62s
+test hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent ... FAILED
+test result: FAILED. 49 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.66s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.34s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Verifier with added test before fix
+test checks::tests::python_debugger_calls_block_without_promoting_examples_or_preexisting_calls ... FAILED
+test hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent ... FAILED
+test result: FAILED. 49 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.90s
+Rebuilt workspace
+     Running unittests src/main.rs (target/debug/deps/code_companion-ea4442d9ed1734c2)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/integration_tests.rs (target/debug/deps/integration_tests-9e196b4c5030581e)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+     Running tests/remediation_tests.rs (target/debug/deps/remediation_tests-b8b4e550b5d0ee96)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.91s
+     Running tests/round10_oauth_tests.rs (target/debug/deps/round10_oauth_tests-ad94a96a343344aa)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+     Running tests/round11_qa_fixes.rs (target/debug/deps/round11_qa_fixes-be7b92d218d2e259)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+     Running tests/round12_review_fixes.rs (target/debug/deps/round12_review_fixes-8ce7dcb26b74c986)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+     Running tests/round14_saves_handoff.rs (target/debug/deps/round14_saves_handoff-1d899523d91cf1f7)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/round15_cimd_tests.rs (target/debug/deps/round15_cimd_tests-613ffee50590b5db)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+     Running tests/round15_service_tests.rs (target/debug/deps/round15_service_tests-094d360a2f0c87fa)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/round18_cross_os_security.rs (target/debug/deps/round18_cross_os_security-8cdcebe92389e025)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+     Running tests/round19_runtime.rs (target/debug/deps/round19_runtime-3406bcca6c562e61)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.84s
+     Running tests/round7_review_tests.rs (target/debug/deps/round7_review_tests-28cf0e64b01c54f2)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.63s
+     Running tests/round8_cleanroom_tests.rs (target/debug/deps/round8_cleanroom_tests-c69abf44bfd3c6bc)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.93s
+     Running unittests src/lib.rs (target/debug/deps/cc_core-8a94899f3a4fec39)
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+     Running tests/security_tests.rs (target/debug/deps/security_tests-2be2581ef489235e)
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+     Running unittests src/lib.rs (target/debug/deps/cc_storage-4371dedd82f5bf9b)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+     Running unittests src/lib.rs (target/debug/deps/cc_tools-ef57ba3f84375a62)
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.47s
+     Running unittests src/lib.rs (target/debug/deps/cc_verify-be1d040c1586386e)
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.55s
+     Running tests/round19_verify.rs (target/debug/deps/round19_verify-949d38a592945e08)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
+   Doc-tests cc_core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_storage
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_tools
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_verify
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.33s
+    Finished `release` profile [optimized] target(s) in 42.01s
+[PASS] (linux) installed the build in a fresh bin directory
+[PASS] (linux) binary --version: code-companion 0.1.0
+[PASS] (linux) doctor reports bwrap clean-room available
+[PASS] (linux) MCP stdio handshake & tools/list (24 tools)
+[PASS] (linux) MCP write_file
+[PASS] (linux) MCP replace_content
+[PASS] (linux) MCP undo_last_edit
+[PASS] (linux) MCP secret scrubbing (sk-, AKIA, ghp_, JSON token)
+[PASS] (linux) MCP run_command executed cleanly inside sandbox
+[PASS] (linux) hook session-start recorded baseline commit
+[PASS] (linux) verify --run-tests ran pytest in clean room and passed
+[PASS] (linux) verify detects weakened assertion (fake_green)
+[PASS] (linux) hook run-stop blocks weakened test (exit 2)
+[PASS] (linux) hook run-stop passes clean verified change
+[PASS] (linux) hook scan passes clean signed Claude hook
+[PASS] (linux) hook scan flags unsigned rogue hook
+ALL E2E SMOKE CHECKS PASSED (linux)

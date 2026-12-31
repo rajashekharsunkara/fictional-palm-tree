@@ -1,0 +1,107 @@
+{
+  "release_binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "release_matches_round42_recorded": true,
+  "folder_providers_manifest_matches_release": true,
+  "frozen_requirements_check_rc": 0,
+  "frozen_requirements_check_out": "requirements.json: OK\nREQUIREMENTS.md: OK",
+  "product_discarded_permission_errors": {
+    "code-companion-rs/crates/cc-core/src/tokens.rs": [
+      {
+        "line": 173,
+        "text": "let _ = fs::set_permissions(config_dir, fs::Permissions::from_mode(0o700));"
+      }
+    ],
+    "code-companion-rs/crates/cc-verify/src/hooks.rs": [
+      {
+        "line": 506,
+        "text": "let _ = fs::set_permissions(path, perms);"
+      }
+    ],
+    "code-companion-rs/crates/cc-storage/src/checkpoint.rs": [
+      {
+        "line": 1412,
+        "text": "let _ = set_owner_only_permissions(&tmp_path);"
+      },
+      {
+        "line": 1417,
+        "text": "let _ = set_owner_only_permissions(&self.journal_path);"
+      }
+    ],
+    "code-companion-rs/crates/cc-storage/src/ledger.rs": [
+      {
+        "line": 294,
+        "text": "let _ = set_owner_only_permissions(&self.log_path);"
+      }
+    ],
+    "code-companion-rs/crates/cc-storage/src/lib.rs": [
+      {
+        "line": 171,
+        "text": "let _ = set_owner_only_permissions(lock_path);"
+      }
+    ]
+  },
+  "provider_fixes_patch_sha256": "0009fb337b6afd600c20dd5da1b2dcab1d61121a89492db2318f44ac766aaa23",
+  "provider_fixes_set_owner_only_hits": [
+    {
+      "line": 2659,
+      "text": "+fn set_owner_only(path: &Path, is_dir: bool) {"
+    },
+    {
+      "line": 2664,
+      "text": "+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));"
+    },
+    {
+      "line": 2872,
+      "text": "+    set_owner_only(snapshot_dir, true);"
+    },
+    {
+      "line": 2873,
+      "text": "+    set_owner_only(&blobs_dir, true);"
+    },
+    {
+      "line": 2881,
+      "text": "+            set_owner_only(&tmp, false);"
+    },
+    {
+      "line": 2911,
+      "text": "+    set_owner_only(&tmp_manifest, false);"
+    }
+  ],
+  "stop_evidence_tmp_hits_count": 1,
+  "acceptance_runner_optout_references": [
+    {
+      "line": 6,
+      "text": "Never uses --unsafe-no-sandbox or any replay isolation opt-out (except asserting"
+    },
+    {
+      "line": 7,
+      "text": "that --observe-task rejects --unsafe-no-sandbox). Keeps passed, failed, ignored,"
+    },
+    {
+      "line": 398,
+      "text": "assert fx.cli([\"serve\", \"--observe-task\", task_id, \"--root\", str(ws), \"--unsafe-no-sandbox\"]).returncode != 0, \"unsafe-no-sandbox accepted\""
+    },
+    {
+      "line": 1056,
+      "text": "bad = fx.cli([\"serve\", \"--observe-task\", task_id, \"--root\", str(ws), \"--unsafe-no-sandbox\"])"
+    },
+    {
+      "line": 1058,
+      "text": "# Confirm run_acceptance.py never passes --unsafe-no-sandbox to verify/run_command/replay"
+    }
+  ],
+  "round51_score_returncode": 1,
+  "round51_score_stdout": [
+    "Worker count 1. Revised candidate retained 6 unfinished writes across 18 observations. Faults 14/14, late kills 3/3, prior capture tests 30/30.",
+    "Worker count 4. Revised candidate retained 6 unfinished writes across 18 observations. Faults 14/14, late kills 3/3, prior capture tests 30/30."
+  ],
+  "round51_score_stderr": [
+    "FAIL. Joint rollback lost history and allowed mutation at worker counts [1, 4]."
+  ],
+  "prior_patch_compatibility_present": true,
+  "sibling_candidates_status": {
+    "writers_patch_exists": true,
+    "confirmation_patch_exists": true,
+    "attribution_patch_exists": true
+  }
+}

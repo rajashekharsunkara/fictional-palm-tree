@@ -1,0 +1,2 @@
+NoNewPrivs:	1
+newuidmap: write to uid_map failed: Operation not permitted

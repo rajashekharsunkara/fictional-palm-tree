@@ -1,0 +1,14 @@
+{
+  "mode": "directed",
+  "accepted_actions": {
+    "stated": 6,
+    "masked": 6,
+    "irrelevant": 6
+  },
+  "total": 18,
+  "release": "ffa9ed036579c011a7b4eba857f1fe10bc8fdc46dea7c7bf2f4aad4db09ba3e9",
+  "masked_requests": 1,
+  "mcp_reads": 108,
+  "worker": "bf39a602912aab602220aa7653620a46d9eb4a8a27d62fd394300aa628090c9c",
+  "judge_accepted": 18
+}

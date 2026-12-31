@@ -1,0 +1,211 @@
+{
+  "suite": "negative_controls_54",
+  "workers": 4,
+  "total_controls": 9,
+  "verified_controls": 9,
+  "all_verified": true,
+  "controls": [
+    {
+      "mode": "ctrl-default-exchange-unlink",
+      "suite": "held_detail(write)",
+      "binary_sha256": "ff98dae86c909d767f9e9990fa50cfd16b096e893ed35efc661b758db6db0891",
+      "total_cases": 2,
+      "expected_fail_count": 2,
+      "actual_fail_count": 2,
+      "default_case": {
+        "links_before_close": 0,
+        "same_inode": false,
+        "live_after_close": false,
+        "classification": "destructive_loss"
+      },
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-default-no-precheck",
+      "suite": "extended_54(default_before_paused)",
+      "binary_sha256": "4e3ec2a7937ffa6609f2d0e194924eca6e423d2a3e96bb11bb5d62b023772943",
+      "before_case": {
+        "id": "default_before_paused",
+        "classification": "destructive_loss",
+        "is_error": false,
+        "nlink": 1,
+        "live_preserved_other": false,
+        "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+        "other_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+        "passed": false
+      },
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-no-post-check",
+      "suite": "recovery",
+      "binary_sha256": "b91158a81c1cc8b639558a7f1099a875db82b5979c939adce7c56a92844fded0",
+      "total_cases": 18,
+      "expected_fail_count": 6,
+      "actual_fail_count": 6,
+      "expected_failures": [
+        "recover_before_delete",
+        "recover_before_remove",
+        "recover_before_replace",
+        "recover_before_restart",
+        "recover_before_undo",
+        "recover_before_write"
+      ],
+      "actual_failures": [
+        "recover_before_delete",
+        "recover_before_remove",
+        "recover_before_replace",
+        "recover_before_restart",
+        "recover_before_undo",
+        "recover_before_write"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-destructive-unlink",
+      "suite": "recovery",
+      "binary_sha256": "64cb9fd29798d97f3fb1c2970ae00aedea4ea85deb9590e7a8fe886d28deb0ca",
+      "total_cases": 18,
+      "expected_fail_count": 2,
+      "actual_fail_count": 2,
+      "expected_failures": [
+        "recover_after-handle_delete",
+        "recover_after-handle_remove"
+      ],
+      "actual_failures": [
+        "recover_after-handle_delete",
+        "recover_after-handle_remove"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-unsealed",
+      "suite": "extended",
+      "binary_sha256": "6a5318dd87e911744283ff9459209a77f374563cc0abf81df4b34333c3f29897",
+      "total_cases": 33,
+      "expected_fail_count": 9,
+      "actual_fail_count": 9,
+      "expected_failures": [
+        "faulty_extractor_open_writer_control",
+        "multi_file_targeted_undo_and_slots",
+        "privacy_allowed__env_example",
+        "privacy_allowed_src_core_engine_py",
+        "quota_sibling_isolation",
+        "seal_procfs_delete",
+        "seal_procfs_replace",
+        "seal_procfs_undo",
+        "seal_procfs_write"
+      ],
+      "actual_failures": [
+        "faulty_extractor_open_writer_control",
+        "multi_file_targeted_undo_and_slots",
+        "privacy_allowed__env_example",
+        "privacy_allowed_src_core_engine_py",
+        "quota_sibling_isolation",
+        "seal_procfs_delete",
+        "seal_procfs_replace",
+        "seal_procfs_undo",
+        "seal_procfs_write"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-unguarded-mode",
+      "suite": "extended",
+      "binary_sha256": "f3e1299aa5750963e246c45e9a7cf7d0fe8a1617981bcf8ed7ced167f137a22e",
+      "total_cases": 33,
+      "expected_fail_count": 1,
+      "actual_fail_count": 1,
+      "expected_failures": [
+        "rollback_mode_only_0600_preserved"
+      ],
+      "actual_failures": [
+        "rollback_mode_only_0600_preserved"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-no-live-recheck",
+      "suite": "extended",
+      "binary_sha256": "b03de6e14dfb10ec619453966fb72769e9fe73e1bd545f1d2d3f0f969d3458e1",
+      "total_cases": 33,
+      "expected_fail_count": 1,
+      "actual_fail_count": 1,
+      "expected_failures": [
+        "rollback_live_recheck_preserves_after_path"
+      ],
+      "actual_failures": [
+        "rollback_live_recheck_preserves_after_path"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-unbounded",
+      "suite": "extended",
+      "binary_sha256": "28460fece9073c636fec1a00313a72f442624980e35d52c1f79b73280daea2ae",
+      "total_cases": 33,
+      "expected_fail_count": 4,
+      "actual_fail_count": 4,
+      "expected_failures": [
+        "quota_aggregate_4mib",
+        "quota_mmap_writer_probe",
+        "quota_open_writer_probe",
+        "quota_sparse_64mib_bomb"
+      ],
+      "actual_failures": [
+        "quota_aggregate_4mib",
+        "quota_mmap_writer_probe",
+        "quota_open_writer_probe",
+        "quota_sparse_64mib_bomb"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    {
+      "mode": "ctrl-leaky",
+      "suite": "extended",
+      "binary_sha256": "14d4950209ead1db69584aee73bf5468aa68aa99e371e38103805b5086d76cb3",
+      "total_cases": 33,
+      "expected_fail_count": 10,
+      "actual_fail_count": 10,
+      "expected_failures": [
+        "privacy_excluded___pycache___x_pyc",
+        "privacy_excluded__venv_x_py",
+        "privacy_excluded_a_pyc",
+        "privacy_excluded_build_out_txt",
+        "privacy_excluded_dist_out_txt",
+        "privacy_excluded_node_modules_x_js",
+        "privacy_excluded_target_x_rs",
+        "privacy_excluded_vendor_subrepo_file_txt",
+        "privacy_secret_in_after",
+        "privacy_secret_in_before"
+      ],
+      "actual_failures": [
+        "privacy_excluded___pycache___x_pyc",
+        "privacy_excluded__venv_x_py",
+        "privacy_excluded_a_pyc",
+        "privacy_excluded_build_out_txt",
+        "privacy_excluded_dist_out_txt",
+        "privacy_excluded_node_modules_x_js",
+        "privacy_excluded_target_x_rs",
+        "privacy_excluded_vendor_subrepo_file_txt",
+        "privacy_secret_in_after",
+        "privacy_secret_in_before"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    }
+  ]
+}

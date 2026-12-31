@@ -1,0 +1,445 @@
+--- a/code-companion-rs/crates/cc-storage/src/checkpoint.rs
++++ b/code-companion-rs/crates/cc-storage/src/checkpoint.rs
+@@ -1034,6 +1034,8 @@
+     pub after_sha256: Option<String>,
+     #[serde(default)]
+     pub undone: bool,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub undo_operation_id: Option<String>,
+ }
+ 
+ /// A persisted AI edit linking mutated file digests to their exact pre-edit shadow-git checkpoint.
+@@ -1269,6 +1271,7 @@
+             for f in &mut record.files {
+                 if !f.undone && normalize_journal_rel_path(&f.path) == target {
+                     f.undone = true;
++                    f.undo_operation_id = operation_id.map(ToOwned::to_owned);
+                     changed = true;
+                 }
+             }
+@@ -1321,6 +1324,7 @@
+                 .find(|f| !f.undone && normalize_journal_rel_path(&f.path) == target)
+             {
+                 file.undone = true;
++                file.undo_operation_id = operation_id.map(ToOwned::to_owned);
+                 record.undone = record.files.iter().all(|f| f.undone);
+                 if let Some(op) = operation_id {
+                     if !record.undo_operations.iter().any(|existing| existing == op) {
+@@ -1460,6 +1464,7 @@
+                 before_sha256: before.map(|s| crate::sha256_hex(s.as_bytes())),
+                 after_sha256: Some(crate::sha256_hex(b"current")),
+                 undone: false,
++                undo_operation_id: None,
+             };
+             let err = mgr
+                 .restore_journal_file_checked(&cp.id, &mutation, |_| true)
+@@ -1927,6 +1932,7 @@
+                     before_sha256: Some("aaa1".into()),
+                     after_sha256: Some("aaa2".into()),
+                     undone: false,
++                    undo_operation_id: None,
+                 }],
+             )
+             .unwrap();
+@@ -1941,12 +1947,14 @@
+                         before_sha256: Some("bbb1".into()),
+                         after_sha256: Some("bbb2".into()),
+                         undone: false,
++                        undo_operation_id: None,
+                     },
+                     PersistedFileMutation {
+                         path: "src/c.py".into(),
+                         before_sha256: None,
+                         after_sha256: Some("ccc1".into()),
+                         undone: false,
++                        undo_operation_id: None,
+                     },
+                 ],
+             )
+@@ -2002,6 +2010,7 @@
+                     before_sha256: Some("b1".into()),
+                     after_sha256: Some("a1".into()),
+                     undone: false,
++                    undo_operation_id: None,
+                 }],
+             )
+             .unwrap();
+@@ -2022,6 +2031,7 @@
+                     before_sha256: Some("a1".into()),
+                     after_sha256: Some("a2".into()),
+                     undone: false,
++                    undo_operation_id: None,
+                 }],
+             )
+             .unwrap();
+@@ -2034,5 +2044,119 @@
+         let records = journal.read_records().unwrap();
+         assert_eq!(records[1].operation_id.as_deref(), Some("op-write-1"));
+         assert_eq!(records[1].undo_operations, vec!["op-undo-1"]);
+-    }
++        assert_eq!(
++            records[1].files[0].undo_operation_id.as_deref(),
++            Some("op-undo-1")
++        );
++    }
++
++    #[test]
++    fn undo_journal_binds_distinct_per_file_undo_operation_ids_for_identical_bytes() {
++        let dir = tempdir().unwrap();
++        let journal = UndoJournal::new(dir.path()).unwrap();
++
++        // Legacy JSON without `undo_operation_id` stays readable with `None`.
++        let legacy_json = r#"{
++            "version": 1,
++            "next_id": 2,
++            "records": [{
++                "id": 1,
++                "operation_id": "11111111-1111-4111-8111-111111111111",
++                "undo_operations": ["22222222-2222-4222-8222-222222222222"],
++                "timestamp": "2026-12-30T00:00:00Z",
++                "client_id": "default",
++                "tool": "write_file",
++                "checkpoint_id": "cp0",
++                "files": [{
++                    "path": "legacy.txt",
++                    "before_sha256": "aaa",
++                    "after_sha256": "bbb",
++                    "undone": true
++                }],
++                "undone": true
++            }]
++        }"#;
++        fs::write(journal.path(), legacy_json).unwrap();
++        let loaded_legacy = journal.read_records().unwrap();
++        assert_eq!(loaded_legacy.len(), 1);
++        assert_eq!(loaded_legacy[0].files[0].undo_operation_id, None);
++
++        // Two files mutated with identical before/after hashes in one record,
++        // reverted by two distinct targeted undo operations.
++        let rec = journal
++            .append_for_operation(
++                Some("33333333-3333-4333-8333-333333333333"),
++                "default",
++                "run_command",
++                "cp1",
++                vec![
++                    PersistedFileMutation {
++                        path: "a.txt".into(),
++                        before_sha256: Some("same-before".into()),
++                        after_sha256: Some("same-after".into()),
++                        undone: false,
++                        undo_operation_id: None,
++                    },
++                    PersistedFileMutation {
++                        path: "b.txt".into(),
++                        before_sha256: Some("same-before".into()),
++                        after_sha256: Some("same-after".into()),
++                        undone: false,
++                        undo_operation_id: None,
++                    },
++                ],
++            )
++            .unwrap();
++        let raw_pending = fs::read_to_string(journal.path()).unwrap();
++        assert!(!raw_pending.contains("undo_operation_id"));
++
++        assert!(
++            journal
++                .mark_file_undone_for_operation(
++                    rec.id,
++                    "a.txt",
++                    Some("44444444-4444-4444-8444-444444444444"),
++                )
++                .unwrap()
++        );
++        // Re-marking an already undone file must be a no-op and never overwrite its undo_operation_id.
++        assert!(
++            !journal
++                .mark_file_undone_for_operation(
++                    rec.id,
++                    "a.txt",
++                    Some("55555555-5555-4555-8555-555555555555"),
++                )
++                .unwrap()
++        );
++        assert!(
++            journal
++                .mark_file_undone_for_operation(
++                    rec.id,
++                    "b.txt",
++                    Some("55555555-5555-4555-8555-555555555555"),
++                )
++                .unwrap()
++        );
++
++        let records = journal.read_records().unwrap();
++        let updated = &records[1];
++        assert!(updated.undone);
++        assert_eq!(
++            updated.undo_operations,
++            vec![
++                "44444444-4444-4444-8444-444444444444",
++                "55555555-5555-4555-8555-555555555555",
++            ]
++        );
++        assert_eq!(
++            updated.files[0].undo_operation_id.as_deref(),
++            Some("44444444-4444-4444-8444-444444444444")
++        );
++        assert_eq!(
++            updated.files[1].undo_operation_id.as_deref(),
++            Some("55555555-5555-4555-8555-555555555555")
++        );
++    }
++
+ }
+--- a/code-companion-rs/crates/cc-cli/src/server.rs
++++ b/code-companion-rs/crates/cc-cli/src/server.rs
+@@ -794,6 +794,7 @@
+                 before_sha256: fw.before_sha256.clone(),
+                 after_sha256: fw.after_sha256.clone(),
+                 undone: false,
++                undo_operation_id: None,
+             })
+             .collect();
+         match handle.undo_journal.append_for_operation(
+--- a/code-companion-rs/crates/cc-cli/src/task/linux.rs
++++ b/code-companion-rs/crates/cc-cli/src/task/linux.rs
+@@ -513,6 +513,25 @@
+                 return JournalObservation::Damaged;
+             }
+         }
++        let mut bound_undo_ops = HashSet::new();
++        let mut unbound_undone_files = 0usize;
++        for file in &rec.files {
++            if let Some(undo_id) = file.undo_operation_id.as_deref() {
++                if !file.undone
++                    || !Uuid::parse_str(undo_id).is_ok_and(|uuid| uuid.to_string() == undo_id)
++                    || !rec.undo_operations.iter().any(|op| op == undo_id)
++                {
++                    return JournalObservation::Damaged;
++                }
++                bound_undo_ops.insert(undo_id);
++            } else if file.undone {
++                unbound_undone_files += 1;
++            }
++        }
++        let unbound_undo_ops = rec.undo_operations.len().saturating_sub(bound_undo_ops.len());
++        if unbound_undo_ops > unbound_undone_files {
++            return JournalObservation::Damaged;
++        }
+     }
+     if previous.unwrap_or(0).checked_add(1) != Some(view.next_id) {
+         return JournalObservation::Damaged;
+@@ -577,11 +596,24 @@
+         if row.tool != "undo_last_edit" || row.files_written.is_empty() {
+             return true;
+         }
+-        // A single matching path cannot corroborate a multi-file restore.
+-        let reversed: HashSet<_> = rec
++        // Require strict per-file undo_operation_id binding. Legacy records
++        // without per-file bindings stay readable, but cannot establish which
++        // undo operation reverted which file.
++        let mut ledger_files: Vec<_> = row
++            .files_written
++            .iter()
++            .map(|w| {
++                (
++                    norm_rel(&w.path),
++                    w.before_sha256.as_deref(),
++                    w.after_sha256.as_deref(),
++                )
++            })
++            .collect();
++        let mut bound_files: Vec<_> = rec
+             .files
+             .iter()
+-            .filter(|f| f.undone)
++            .filter(|f| f.undone && f.undo_operation_id.as_deref() == Some(op_id.as_str()))
+             .map(|f| {
+                 (
+                     norm_rel(&f.path),
+@@ -590,13 +622,9 @@
+                 )
+             })
+             .collect();
+-        return row.files_written.iter().any(|w| {
+-            !reversed.contains(&(
+-                norm_rel(&w.path),
+-                w.before_sha256.as_deref(),
+-                w.after_sha256.as_deref(),
+-            ))
+-        });
++        ledger_files.sort();
++        bound_files.sort();
++        return bound_files.is_empty() || ledger_files != bound_files;
+     }
+     // Retention limits or old software can explain a missing binding.
+     // Neither can establish the completion of this particular operation.
+--- a/code-companion-rs/crates/cc-cli/tests/integration_tests.rs
++++ b/code-companion-rs/crates/cc-cli/tests/integration_tests.rs
+@@ -902,6 +902,7 @@
+                     before_sha256: Some(cc_core::sha256_hex("original")),
+                     after_sha256: Some(cc_core::sha256_hex("changed")),
+                     undone: false,
++                    undo_operation_id: None,
+                 })
+                 .collect(),
+         )
+@@ -1054,9 +1055,19 @@
+         "missing second operation binding"
+     );
+     assert_eq!(
++        records[0].files[0].undo_operation_id.as_deref(),
++        Some(op_ids[1].as_str()),
++        "missing per-file first undo operation binding"
++    );
++    assert_eq!(
+         records[1].undo_operations,
+         vec![op_ids[3].clone()],
+         "missing second undo operation binding"
++    );
++    assert_eq!(
++        records[1].files[0].undo_operation_id.as_deref(),
++        Some(op_ids[3].as_str()),
++        "missing per-file second undo operation binding"
+     );
+     assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+ }
+@@ -1162,3 +1173,136 @@
+     let ledger = ActivityLedger::new(ws.path()).unwrap();
+     assert_eq!(ledger.verify_chain().unwrap(), 2);
+ }
++
++#[cfg(target_os = "linux")]
++#[test]
++fn per_file_undo_operation_binding_disambiguates_identical_multifile_undos() {
++    use cc_storage::{CheckpointManager, PersistedFileMutation, UndoJournal};
++    let ws = TempDir::new().unwrap();
++    let cfg = TempDir::new().unwrap();
++    let first = ws.path().join("a.txt");
++    let second = ws.path().join("b.txt");
++    for path in [&first, &second] {
++        std::fs::write(path, "identical-before\n").unwrap();
++    }
++
++    let checkpoint = CheckpointManager::new(ws.path())
++        .unwrap()
++        .ensure_pre_edit_checkpoint("before", Some("run_command"))
++        .unwrap();
++    for path in [&first, &second] {
++        std::fs::write(path, "identical-after\n").unwrap();
++    }
++    let journal = UndoJournal::new(ws.path()).unwrap();
++    journal
++        .append(
++            "default",
++            "run_command",
++            &checkpoint.id,
++            ["a.txt", "b.txt"]
++                .into_iter()
++                .map(|path| PersistedFileMutation {
++                    path: path.into(),
++                    before_sha256: Some(cc_core::sha256_hex("identical-before\n")),
++                    after_sha256: Some(cc_core::sha256_hex("identical-after\n")),
++                    undone: false,
++                    undo_operation_id: None,
++                })
++                .collect(),
++        )
++        .unwrap();
++
++    let start = Command::new(bin_path())
++        .args([
++            "task",
++            "start",
++            "--root",
++            ws.path().to_str().unwrap(),
++            "--file",
++            "a.txt",
++        ])
++        .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
++        .output()
++        .unwrap();
++    assert!(start.status.success(), "{}", String::from_utf8_lossy(&start.stderr));
++    let task_id = serde_json::from_slice::<Value>(&start.stdout).unwrap()["task"]
++        .as_str()
++        .unwrap()
++        .to_string();
++
++    {
++        let mut client =
++            StdioMcpClient::spawn(ws.path(), cfg.path(), &["--observe-task", &task_id], &[]);
++        let (msg1, err1) = client.call_tool("undo_last_edit", json!({"file_path": "a.txt"}));
++        assert!(!err1, "{msg1}");
++        let (msg2, err2) = client.call_tool("undo_last_edit", json!({"file_path": "b.txt"}));
++        assert!(!err2, "{msg2}");
++    }
++
++    let read_status = || -> Value {
++        let out = Command::new(bin_path())
++            .args(["task", "status", &task_id, "--root", ws.path().to_str().unwrap()])
++            .env("CODE_COMPANION_CONFIG_DIR", cfg.path())
++            .output()
++            .unwrap();
++        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
++        serde_json::from_slice(&out.stdout).unwrap()
++    };
++
++    let clean = read_status();
++    let calls = clean["calls"].as_array().unwrap();
++    assert_eq!(calls.len(), 2);
++    let op_u1 = calls[0]["operation"]["id"].as_str().unwrap().to_string();
++    let op_u2 = calls[1]["operation"]["id"].as_str().unwrap().to_string();
++    assert_ne!(op_u1, op_u2);
++    assert_eq!(calls[0]["completion"], "completed", "{clean}");
++    assert_eq!(calls[1]["completion"], "completed", "{clean}");
++    assert!(calls[0].get("journal_conflict").is_none());
++    assert!(calls[1].get("journal_conflict").is_none());
++
++    let records = journal.read_records().unwrap();
++    assert_eq!(records[0].files[0].undo_operation_id.as_deref(), Some(op_u1.as_str()));
++    assert_eq!(records[0].files[1].undo_operation_id.as_deref(), Some(op_u2.as_str()));
++
++    let journal_path = ws.path().join(".code-companion/undo_journal.json");
++    let baseline_bytes = std::fs::read(&journal_path).unwrap();
++
++    // 1. Swapping per-file undo_operation_id must downgrade both undo calls.
++    let mut swapped: Value = serde_json::from_slice(&baseline_bytes).unwrap();
++    swapped["records"][0]["files"][0]["undo_operation_id"] = json!(op_u2);
++    swapped["records"][0]["files"][1]["undo_operation_id"] = json!(op_u1);
++    std::fs::write(&journal_path, serde_json::to_vec(&swapped).unwrap()).unwrap();
++    let swapped_status = read_status();
++    assert_eq!(swapped_status["calls"][0]["completion"], "unknown");
++    assert_eq!(swapped_status["calls"][0]["journal_conflict"], true);
++    assert_eq!(swapped_status["calls"][1]["completion"], "unknown");
++    assert_eq!(swapped_status["calls"][1]["journal_conflict"], true);
++
++    // 2. Legacy record with per-file undo_operation_id omitted remains readable yet conservative.
++    let mut legacy: Value = serde_json::from_slice(&baseline_bytes).unwrap();
++    for f in legacy["records"][0]["files"].as_array_mut().unwrap() {
++        f.as_object_mut().unwrap().remove("undo_operation_id");
++    }
++    std::fs::write(&journal_path, serde_json::to_vec(&legacy).unwrap()).unwrap();
++    let legacy_status = read_status();
++    assert_eq!(legacy_status["calls"][0]["completion"], "unknown");
++    assert_eq!(legacy_status["calls"][0]["journal_conflict"], true);
++    assert_eq!(legacy_status["calls"][1]["completion"], "unknown");
++    assert_eq!(legacy_status["calls"][1]["journal_conflict"], true);
++
++    // 3. Assigning both files to op_u1 while keeping op_u2 in undo_operations fails pigeonhole check.
++    let mut collapsed: Value = serde_json::from_slice(&baseline_bytes).unwrap();
++    collapsed["records"][0]["files"][1]["undo_operation_id"] = json!(op_u1);
++    std::fs::write(&journal_path, serde_json::to_vec(&collapsed).unwrap()).unwrap();
++    let collapsed_status = read_status();
++    assert_eq!(collapsed_status["calls"][0]["completion"], "unknown");
++    assert_eq!(collapsed_status["calls"][0]["journal_conflict"], true);
++    assert_eq!(collapsed_status["calls"][1]["completion"], "unknown");
++    assert_eq!(collapsed_status["calls"][1]["journal_conflict"], true);
++
++    // Restore clean journal and verify read-only status returns completed again.
++    std::fs::write(&journal_path, &baseline_bytes).unwrap();
++    let restored = read_status();
++    assert_eq!(restored["calls"][0]["completion"], "completed");
++    assert_eq!(restored["calls"][1]["completion"], "completed");
++}

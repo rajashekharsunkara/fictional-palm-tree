@@ -1,0 +1,35 @@
+{
+  "self-break": {
+    "binary": "8b840f6768bb489e69b14f760954f33fc3ed904703c57cb53f946c3a2591846f",
+    "exit": 1,
+    "passed": 8,
+    "failed": 22,
+    "detected": {
+      "handle: Self-break conflict": 2,
+      "mmap-write: Self-break conflict": 2,
+      "open-at-pause: Self-break conflict": 6,
+      "atomic-rename: Self-break conflict": 6,
+      "after-path: Self-break conflict": 6
+    }
+  },
+  "no-lease": {
+    "binary": "cc006abf7eae282ab99417b6bb783c0aaf2fc029f9a46a4b5a27481fdfde0901",
+    "exit": 1,
+    "passed": 12,
+    "failed": 18,
+    "detected": {
+      "handle: refusal changed the file": 6,
+      "mmap-write: refusal changed the file": 6,
+      "open-at-pause: independent save lost": 6
+    }
+  },
+  "no-break-check": {
+    "binary": "18956eb1f595671ac7d3dc7ea93aefea2a0a7d2464c795bf28aa3bbfc0ff4055",
+    "exit": 1,
+    "passed": 24,
+    "failed": 6,
+    "detected": {
+      "open-at-pause: independent save lost": 6
+    }
+  }
+}

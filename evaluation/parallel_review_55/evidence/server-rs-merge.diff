@@ -1,0 +1,39 @@
+Pre-existing context merge on crates/cc-cli/src/server.rs:673/694
+(identical to evaluation/parallel_review/assemble.py):
+- @@ -673,6 +673,7 @@ -> @@ -673,8 +673,9 @@
+  added context lines: reservation_op_id: Option<String>, task_revision: Option<u64>,
+  before +pub(crate) observed_task_id: Option<String>,
+- @@ -694,6 +695,7 @@ -> @@ -694,8 +695,9 @@
+  added context lines: reservation_op_id: None, task_revision: None,
+  before +observed_task_id: None,
+
+--- a/crates/cc-cli/src/server.rs	2026-12-31 02:04:48.166322780 +0530
++++ b/crates/cc-cli/src/server.rs	2026-12-31 02:04:48.166426935 +0530
+@@ -727,6 +727,7 @@
+     pub(crate) operation_id: Option<String>,
+     pub(crate) reservation_op_id: Option<String>,
+     pub(crate) task_revision: Option<u64>,
++    pub(crate) observed_task_id: Option<String>,
+     pub state: Arc<SharedServerState>,
+     pub active_root: Arc<RwLock<PathBuf>>,
+     pub undo: UndoHistory,
+@@ -750,6 +751,7 @@
+             operation_id: None,
+             reservation_op_id: None,
+             task_revision: None,
++            observed_task_id: None,
+             state,
+             active_root: Arc::new(RwLock::new(initial_root)),
+             undo: UndoHistory::new(),
+@@ -3625,6 +3627,11 @@
+             // runtime worker back while waiting for locks, even with a single
+             // worker. Keep the future, trial gate and receipts in this request.
+             tokio::task::block_in_place(|| {
++                let _pub_op = cc_core::publish::enter_op(
++                    call.observed_task_id
++                        .clone()
++                        .zip(observed.as_ref().map(|(_, id)| id.clone())),
++                );
+                 tokio::runtime::Handle::current()
+                     .block_on(call.dispatch_tool(&client_id, &name, args))
+             })

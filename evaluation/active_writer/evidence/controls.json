@@ -1,0 +1,19 @@
+{
+  "unleased": {
+    "binary": "6500d67f370169fa8c976e920f9be9f36bf03e93fb1a82375d204e61037ee7a3",
+    "exit": 1,
+    "passed": 6,
+    "detected": {
+      "handle: refusal changed the file": 6,
+      "open-at-pause: independent save lost": 6
+    }
+  },
+  "lease-nodetect": {
+    "binary": "9240abd9c6ac0683f02d728a9df867b862206bd7b59bfff544e988f9899a7490",
+    "exit": 1,
+    "passed": 12,
+    "detected": {
+      "open-at-pause: independent save lost": 6
+    }
+  }
+}

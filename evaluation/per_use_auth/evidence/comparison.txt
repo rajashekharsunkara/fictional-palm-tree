@@ -1,0 +1,4 @@
+signature-only 1 exit 1
+signature-only 4 exit 1
+observation 1 exit 0
+observation 4 exit 0

@@ -1,0 +1,77 @@
+{
+  "binary": "819322a36ce9aab8632b68ad434b02dfb44b2813efb82f9a4aa6b6d3a1716ddf",
+  "cases": [
+    {
+      "route": "write",
+      "change": "late",
+      "refused": true,
+      "history": "incomplete",
+      "link": "unresolved",
+      "journal_unchanged": true,
+      "selected_preserved": true,
+      "reopen_refused": true,
+      "original_intact": true,
+      "reset": true
+    },
+    {
+      "route": "write",
+      "change": "missing",
+      "refused": true,
+      "history": "incomplete",
+      "link": "unresolved",
+      "journal_unchanged": true,
+      "selected_preserved": true,
+      "reopen_refused": true,
+      "original_intact": true,
+      "reset": true
+    },
+    {
+      "route": "undo",
+      "change": "late",
+      "refused": true,
+      "history": "incomplete",
+      "link": "unresolved",
+      "journal_unchanged": true,
+      "selected_preserved": true,
+      "reopen_refused": true,
+      "original_intact": true,
+      "reset": true
+    },
+    {
+      "route": "undo",
+      "change": "missing",
+      "refused": true,
+      "history": "incomplete",
+      "link": "unresolved",
+      "journal_unchanged": true,
+      "selected_preserved": true,
+      "reopen_refused": true,
+      "original_intact": true,
+      "reset": true
+    },
+    {
+      "route": "restart",
+      "change": "late",
+      "refused": true,
+      "history": "incomplete",
+      "link": "unresolved",
+      "journal_unchanged": true,
+      "selected_preserved": true,
+      "reopen_refused": true,
+      "original_intact": true,
+      "reset": true
+    },
+    {
+      "route": "restart",
+      "change": "missing",
+      "refused": true,
+      "history": "incomplete",
+      "link": "unresolved",
+      "journal_unchanged": true,
+      "selected_preserved": true,
+      "reopen_refused": true,
+      "original_intact": true,
+      "reset": true
+    }
+  ]
+}

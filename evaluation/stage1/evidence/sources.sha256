@@ -1,0 +1,11 @@
+b18b78ab04e05ff925e37223f256558a5bbf601f60f421de1d34939d0be5eb2c  code-companion-rs/Cargo.toml
+61155f47a545b39ecc8208138f16c6e70b9756f0ad5caca35586d5884e5663e4  code-companion-rs/Cargo.lock
+95472891ee35054743244869d771e25ec68e16338070ac6f08dc4e26b32ab1dd  code-companion-rs/crates/cc-cli/Cargo.toml
+8d0b2bc7a3b3c346026a4f93c41761d7283783cffc70300948c6e8483a010506  code-companion-rs/crates/cc-cli/src/cli.rs
+5dec084361bced9d7af1a70db480a0f43e0360d9e0c4b64d2f8c3396d8f5dba0  code-companion-rs/crates/cc-cli/src/server.rs
+57f1790c741556980c91cc0abeb267ed89b7671e62e7d7684eefc7576be98c76  code-companion-rs/crates/cc-cli/src/trial.rs
+321abf3bba349179e5372811a18e2b32d5ae94bf44553ecea58ea5f26fba7da4  code-companion-rs/crates/cc-cli/src/trial/history.rs
+7f19b9b4c2ce5549e261448ecf4492d1a833b97c885769ea9efc138e7f5c7e33  code-companion-rs/crates/cc-cli/src/trial/linux/goal.rs
+17b6748fb14e68ea4bfb0b000e80ba7c48b7e98fbdc2310086ed289fdd316612  code-companion-rs/crates/cc-cli/src/trial/linux/source.rs
+5295d106de0f0e96b2b2de0f9a118ff948efbf8659b73281e20ee5d10696392c  code-companion-rs/crates/cc-storage/src/lib.rs
+630723c1c4ca9797aa7cf303318dd8bc72d7e2ff920645b9525068a91f62f1b6  code-companion-rs/crates/cc-storage/src/observation.rs

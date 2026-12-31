@@ -1,0 +1,147 @@
+{
+  "cases": [
+    {
+      "case": "software",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "software-enforcement",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "no-auth",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "cached",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "unknown-duration",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "different-method",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "incomplete",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "missing-denial",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "ambiguous-denial",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "wrong-operation",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "no-operation",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "wrong-callback",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "wrong-label",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "late-callback",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "cancelled-callback",
+      "disabled": "accepted",
+      "actual": "rejected"
+    },
+    {
+      "case": "changed-payload",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "other-key",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "expired",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "backwards",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "cancelled",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "retry",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "invalid-then-valid",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "new-session",
+      "disabled": "AUTHENTICATED_ONLY",
+      "actual": "REJECTED"
+    },
+    {
+      "case": "race",
+      "disabled": "8",
+      "actual": "1"
+    },
+    {
+      "case": "BIOMETRIC-1",
+      "disabled": null,
+      "actual": "AUTHENTICATED_ONLY"
+    },
+    {
+      "case": "BIOMETRIC-2",
+      "disabled": null,
+      "actual": "AUTHENTICATED_ONLY"
+    },
+    {
+      "case": "SCREEN_LOCK-1",
+      "disabled": null,
+      "actual": "AUTHENTICATED_ONLY"
+    },
+    {
+      "case": "SCREEN_LOCK-2",
+      "disabled": null,
+      "actual": "AUTHENTICATED_ONLY"
+    }
+  ],
+  "android_exercised": false,
+  "owner_proven": false,
+  "authority_granted": false
+}

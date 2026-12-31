@@ -1,0 +1,18 @@
+[
+  {
+    "group": "clients-release",
+    "exit": 0
+  },
+  {
+    "group": "clients-probe",
+    "exit": 0
+  },
+  {
+    "group": "races-release",
+    "exit": 1
+  },
+  {
+    "group": "races-probe",
+    "exit": 0
+  }
+]

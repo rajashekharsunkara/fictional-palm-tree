@@ -1,0 +1,58 @@
+[orig PASS      ] meta_worker_propagation (193.4 ms)
+[orig PASS      ] e2e_lifecycle_ordinary_observation (718.1 ms)
+[orig PASS      ] e2e_unobserved_vs_unchanged (589.0 ms)
+[orig PASS      ] e2e_lifecycle_client_and_workspace_switch (1829.6 ms)
+[orig PASS      ] e2e_lifecycle_trial_selected_output (863.5 ms)
+[orig PASS      ] e2e_lifecycle_trial_reset_and_retry_key (800.0 ms)
+[orig PASS      ] e2e_lifecycle_provisional_goal_no_echo (714.4 ms)
+[orig PASS      ] e2e_lifecycle_revision_and_link (608.6 ms)
+[orig PASS      ] e2e_lifecycle_cancellation_and_late_completion (229.3 ms)
+[orig PASS      ] e2e_lifecycle_undo_restart_and_caches (770.1 ms)
+[orig PASS      ] e2e_provider_clean_git (967.7 ms)
+[orig PASS      ] e2e_provider_dirty_git (854.5 ms)
+[orig PASS      ] e2e_provider_plain_folder (730.7 ms)
+[orig FAIL      ] e2e_provider_selected_excluded_and_nested_git (393.5 ms) :: AssertionError at line 839: assert not c.call_tool("write_file", {"file_path": "dist/bundle.js", "content": DIST_V1})[1]
+[orig FAIL      ] e2e_provider_unavailable_snapshots_and_rollover (132537.6 ms) :: S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."
+[orig PASS      ] e2e_provider_unexpected_extra_roots (181.1 ms)
+[orig PASS      ] e2e_isolation_working_bwrap (1542.6 ms)
+[orig PASS      ] e2e_isolation_restricted_and_forced_fail (788.6 ms)
+[orig PASS      ] e2e_stop_semantics_and_tamper (2592.5 ms)
+[orig PASS      ] e2e_security_invariants_and_no_optout (78.2 ms)
+[orig PASS      ] e2e_privacy_permission_error_injection (100.5 ms)
+[diag FAIL      ] diag_excluded_ordinary_write (198.0 ms) :: ordinary write to excluded dist/bundle.js refused (bytes intact): Error: Pre-edit capture excluded 'dist/bundle.js' from shadow-git checkpoints; recovery cannot be verified or promised. No change attempted.
+[diag PASS      ] diag_excluded_permitted_selected_output (482.4 ms)
+[diag FAIL      ] diag_nested_git_boundaries (304.0 ms) :: verify JSON report missing nested_repositories metadata
+[diag FAIL      ] diag_tracked_dist_baseline_verify (1098.0 ms) :: tracked dist/bundle.js omitted in verify baseline rerun
+[diag FAIL      ] diag_missing_snapshot_rs04 (489.5 ms) :: rs_04 gap: rs04_doctor_rc=0, rs04_status_checks_cp=False
+[diag FAIL      ] diag_rollover_incomplete_undo_rs02 (106429.9 ms) :: rs_02 gap: second undo returned isError=False with msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."
+DONE label=combined_r52-1w w=1 orig={'passed': 19, 'failed': 2, 'ignored': 0, 'filtered': 0, 'unverified': 0} diag={'passed': 1, 'failed': 5, 'ignored': 0, 'filtered': 0, 'unverified': 0}
+[fp 1w] plain_folder rc=0
+[fp 1w] dirty_git rc=1
+Traceback (most recent call last):
+  File "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/acceptance/followup_54/run_all.py", line 144, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/acceptance/followup_54/run_all.py", line 110, in main
+    rc = run_fp_suite(suite, binary, bin_sha, w, fp_dir / f"{suite}.json", args.execution_env, args.run_mode)
+  File "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/acceptance/followup_54/run_all.py", line 42, in run_fp_suite
+    p = subprocess.run(
+        [sys.executable, "-B", str(FP_DIR / f"{suite_name}.py"), "--output", str(out_path)],
+    ...<4 lines>...
+        check=False,
+    )
+  File "/usr/lib64/python3.15/subprocess.py", line 701, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.15/subprocess.py", line 1425, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.15/subprocess.py", line 2465, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr,
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        skip_check_and_raise=True)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.15/subprocess.py", line 1464, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['/usr/bin/python3', '-B', '/home/rajashekharsunkara/Documents/code-companion/evaluation/folder_providers/rollover_snapshots.py', '--output', '/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/acceptance/followup_54/evidence/combined_r52/fp-1w/rollover_snapshots.json']' timed out after 600 seconds

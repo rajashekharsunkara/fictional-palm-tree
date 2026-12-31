@@ -1,0 +1,1859 @@
+{
+  "binary": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+  "probe": "5af2d1a5ce8eac01d9bfa41cc42a29c5515414cdc9c436d225aa63a7f746a666",
+  "clippy": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 53s",
+  "rust_groups": 25,
+  "passed_failed_ignored_measured_filtered": [
+    309,
+    0,
+    0,
+    0,
+    0
+  ],
+  "1": {
+    "baseline_goal": {
+      "passed": 16,
+      "failed": 0,
+      "cases": [
+        [
+          "typed_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "pasted_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "pasted_line_trailing_newline",
+          true,
+          null,
+          null
+        ],
+        [
+          "telugu_with_zwnj",
+          true,
+          null,
+          null
+        ],
+        [
+          "emoji_with_zwj",
+          true,
+          null,
+          null
+        ],
+        [
+          "paste_two_lines",
+          true,
+          null,
+          null
+        ],
+        [
+          "paste_partial_second_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "delayed_second_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "bidi_override",
+          true,
+          null,
+          null
+        ],
+        [
+          "bidi_isolate",
+          true,
+          null,
+          null
+        ],
+        [
+          "right_to_left_mark",
+          true,
+          null,
+          null
+        ],
+        [
+          "zero_width_space",
+          true,
+          null,
+          null
+        ],
+        [
+          "line_separator",
+          true,
+          null,
+          null
+        ],
+        [
+          "tag_characters",
+          true,
+          null,
+          null
+        ],
+        [
+          "soft_hyphen",
+          true,
+          null,
+          null
+        ],
+        [
+          "typed_then_pasted",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "goal_extended": {
+      "passed": 24,
+      "failed": 0,
+      "cases": [
+        [
+          "unbalanced_paste_end_before_begin",
+          true,
+          null,
+          null
+        ],
+        [
+          "nested_paste_begin",
+          true,
+          null,
+          null
+        ],
+        [
+          "escape_sequence_in_note",
+          true,
+          null,
+          null
+        ],
+        [
+          "combining_grapheme_joiner",
+          true,
+          null,
+          null
+        ],
+        [
+          "hangul_filler",
+          true,
+          null,
+          null
+        ],
+        [
+          "khmer_inherent_vowel",
+          true,
+          null,
+          null
+        ],
+        [
+          "ivs_selector",
+          true,
+          null,
+          null
+        ],
+        [
+          "blank_enter_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "ctrl_c_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "ctrl_d_eof_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "empty_paste_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "three_pastes_one_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "exact_512_bytes",
+          true,
+          null,
+          null
+        ],
+        [
+          "oversize_513_bytes",
+          true,
+          null,
+          null
+        ],
+        [
+          "secret_in_note",
+          true,
+          null,
+          null
+        ],
+        [
+          "pretyped_before_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "disconnect_before_answer",
+          true,
+          null,
+          null
+        ],
+        [
+          "disconnect_during_pending",
+          true,
+          null,
+          null
+        ],
+        [
+          "changed_copy_during_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "changed_original_during_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "changed_root_during_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "correction_and_clear",
+          true,
+          null,
+          null
+        ],
+        [
+          "display_binding_120cols",
+          true,
+          null,
+          null
+        ],
+        [
+          "narrow_terminal_40cols",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "att": {
+      "passed": 23,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 0,
+      "unverified": 0,
+      "cases": [
+        [
+          "attr_bindings_written",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_cross_revision_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_root_id_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_task_revision_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_undo_client_id_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_undo_task_revision_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_ops_checkpoint_mismatch_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_damaged_ops_journal_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_invalid_checkpoint_id_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_missing_ops_receipt_no_rollover_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_transplanted_root_id",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_mismatched_ops_checkpoint",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_stripped_ops_checkpoint",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_missing_ops_receipt_no_rollover",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_incomplete_orig_op",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_undo_blocked_on_shared_multifile_record",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_undo_blocked_on_hardlink_alias",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_same_session_local_recovery_and_cross_session_refusal",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_failed_command_guarded_undo_allowed",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_rollover_499_500_501_pinned_and_evicted_completed",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_cancel_preserves_original_revision_and_attribution",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "matrix": {
+      "passed": 22,
+      "failed": 7,
+      "classifications": {
+        "live_preserved": 22,
+        "error": 1,
+        "displaced_recoverable": 6
+      },
+      "cases": [
+        [
+          "client_waiting_for_checkpoint_targeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_waiting_for_checkpoint_targeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_waiting_for_checkpoint_untargeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_waiting_for_checkpoint_untargeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_targeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_targeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_untargeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_untargeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_overlap_write_write_file",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_overlap_undo_write_file",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_overlap_undo_undo_last_edit",
+          false,
+          "error",
+          "'in progress' not found in 'An interrupted operation is incomplete. Undo refused.'"
+        ],
+        [
+          "race_after-handle_write",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_replace",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_undo",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_restart",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_delete",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_remove",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-path_write",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_replace",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_undo",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_restart",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_delete",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_remove",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_write",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_replace",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_undo",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_restart",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_delete",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_remove",
+          true,
+          "live_preserved",
+          null
+        ]
+      ]
+    },
+    "recovery": {
+      "passed": 18,
+      "failed": 0,
+      "cases": [
+        [
+          "recover_after-handle_write",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_replace",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_restart",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_delete",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_remove",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_write",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_replace",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_restart",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_delete",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_remove",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_write",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_replace",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_restart",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_delete",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_remove",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "acceptance": {
+      "counts": {
+        "passed": 19,
+        "failed": 2,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "checks": [
+        [
+          "meta_worker_propagation",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_ordinary_observation",
+          "pass",
+          null
+        ],
+        [
+          "e2e_unobserved_vs_unchanged",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_client_and_workspace_switch",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_trial_selected_output",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_trial_reset_and_retry_key",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_provisional_goal_no_echo",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_revision_and_link",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_cancellation_and_late_completion",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_undo_restart_and_caches",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_clean_git",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_dirty_git",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_plain_folder",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_selected_excluded_and_nested_git",
+          "fail",
+          ""
+        ],
+        [
+          "e2e_provider_unavailable_snapshots_and_rollover",
+          "fail",
+          "S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg=\"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\""
+        ],
+        [
+          "e2e_provider_unexpected_extra_roots",
+          "pass",
+          null
+        ],
+        [
+          "e2e_isolation_working_bwrap",
+          "pass",
+          null
+        ],
+        [
+          "e2e_isolation_restricted_and_forced_fail",
+          "pass",
+          null
+        ],
+        [
+          "e2e_stop_semantics_and_tamper",
+          "pass",
+          null
+        ],
+        [
+          "e2e_security_invariants_and_no_optout",
+          "pass",
+          null
+        ],
+        [
+          "e2e_privacy_permission_error_injection",
+          "pass",
+          null
+        ]
+      ]
+    },
+    "assertion": {
+      "check": "e2e_provider_selected_excluded_and_nested_git",
+      "workers": 1,
+      "line": 839,
+      "assertion": "assert not c.call_tool(\"write_file\", {\"file_path\": \"dist/bundle.js\", \"content\": DIST_V1})[1]"
+    },
+    "late": {
+      "binary": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+      "workers": 1,
+      "rows": [
+        {
+          "save": "none",
+          "completion": "incomplete",
+          "ledger": "allowed",
+          "undo_refused": true,
+          "explained": true,
+          "unchanged": true,
+          "still_pending": true
+        },
+        {
+          "save": "equal",
+          "completion": "incomplete",
+          "ledger": "allowed",
+          "undo_refused": true,
+          "explained": true,
+          "unchanged": true,
+          "still_pending": true
+        },
+        {
+          "save": "different",
+          "completion": "incomplete",
+          "ledger": "allowed",
+          "undo_refused": true,
+          "explained": true,
+          "unchanged": true,
+          "still_pending": true
+        }
+      ]
+    },
+    "rollback": {
+      "binary": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+      "workers": 1,
+      "refused": false,
+      "new_write": true,
+      "unfinished_found": false,
+      "later_save_preserved": true
+    },
+    "held-writer": {
+      "binary": "53d43f2626347fbf0ab6888418efa9bba6435bf040de11f36dadeda3cf35b0ba",
+      "workers": 1,
+      "cases": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 0,
+          "same_inode": false,
+          "live_after_close": false
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ]
+    },
+    "held-release": {
+      "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+      "workers": 1,
+      "cases": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": true,
+          "live_after_close": true
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": true,
+          "live_after_close": true
+        }
+      ]
+    },
+    "held-combined": {
+      "binary": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+      "workers": 1,
+      "cases": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 0,
+          "same_inode": false,
+          "live_after_close": false
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ]
+    }
+  },
+  "4": {
+    "baseline_goal": {
+      "passed": 16,
+      "failed": 0,
+      "cases": [
+        [
+          "typed_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "pasted_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "pasted_line_trailing_newline",
+          true,
+          null,
+          null
+        ],
+        [
+          "telugu_with_zwnj",
+          true,
+          null,
+          null
+        ],
+        [
+          "emoji_with_zwj",
+          true,
+          null,
+          null
+        ],
+        [
+          "paste_two_lines",
+          true,
+          null,
+          null
+        ],
+        [
+          "paste_partial_second_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "delayed_second_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "bidi_override",
+          true,
+          null,
+          null
+        ],
+        [
+          "bidi_isolate",
+          true,
+          null,
+          null
+        ],
+        [
+          "right_to_left_mark",
+          true,
+          null,
+          null
+        ],
+        [
+          "zero_width_space",
+          true,
+          null,
+          null
+        ],
+        [
+          "line_separator",
+          true,
+          null,
+          null
+        ],
+        [
+          "tag_characters",
+          true,
+          null,
+          null
+        ],
+        [
+          "soft_hyphen",
+          true,
+          null,
+          null
+        ],
+        [
+          "typed_then_pasted",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "goal_extended": {
+      "passed": 24,
+      "failed": 0,
+      "cases": [
+        [
+          "unbalanced_paste_end_before_begin",
+          true,
+          null,
+          null
+        ],
+        [
+          "nested_paste_begin",
+          true,
+          null,
+          null
+        ],
+        [
+          "escape_sequence_in_note",
+          true,
+          null,
+          null
+        ],
+        [
+          "combining_grapheme_joiner",
+          true,
+          null,
+          null
+        ],
+        [
+          "hangul_filler",
+          true,
+          null,
+          null
+        ],
+        [
+          "khmer_inherent_vowel",
+          true,
+          null,
+          null
+        ],
+        [
+          "ivs_selector",
+          true,
+          null,
+          null
+        ],
+        [
+          "blank_enter_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "ctrl_c_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "ctrl_d_eof_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "empty_paste_cancels",
+          true,
+          null,
+          null
+        ],
+        [
+          "three_pastes_one_line",
+          true,
+          null,
+          null
+        ],
+        [
+          "exact_512_bytes",
+          true,
+          null,
+          null
+        ],
+        [
+          "oversize_513_bytes",
+          true,
+          null,
+          null
+        ],
+        [
+          "secret_in_note",
+          true,
+          null,
+          null
+        ],
+        [
+          "pretyped_before_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "disconnect_before_answer",
+          true,
+          null,
+          null
+        ],
+        [
+          "disconnect_during_pending",
+          true,
+          null,
+          null
+        ],
+        [
+          "changed_copy_during_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "changed_original_during_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "changed_root_during_prompt",
+          true,
+          null,
+          null
+        ],
+        [
+          "correction_and_clear",
+          true,
+          null,
+          null
+        ],
+        [
+          "display_binding_120cols",
+          true,
+          null,
+          null
+        ],
+        [
+          "narrow_terminal_40cols",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "att": {
+      "passed": 23,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 0,
+      "unverified": 0,
+      "cases": [
+        [
+          "attr_bindings_written",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_cross_revision_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_root_id_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_task_revision_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_undo_client_id_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_undo_task_revision_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_tampered_ops_checkpoint_mismatch_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_damaged_ops_journal_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_invalid_checkpoint_id_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_missing_ops_receipt_no_rollover_status",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_transplanted_root_id",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_mismatched_ops_checkpoint",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_stripped_ops_checkpoint",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_missing_ops_receipt_no_rollover",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_recover_refuses_incomplete_orig_op",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_undo_blocked_on_shared_multifile_record",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_unrelated_undo_blocked_on_hardlink_alias",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_same_session_local_recovery_and_cross_session_refusal",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_failed_command_guarded_undo_allowed",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_rollover_499_500_501_pinned_and_evicted_completed",
+          true,
+          null,
+          null
+        ],
+        [
+          "attr_cancel_preserves_original_revision_and_attribution",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "matrix": {
+      "passed": 22,
+      "failed": 7,
+      "classifications": {
+        "live_preserved": 22,
+        "error": 1,
+        "displaced_recoverable": 6
+      },
+      "cases": [
+        [
+          "client_waiting_for_checkpoint_targeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_waiting_for_checkpoint_targeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_waiting_for_checkpoint_untargeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_waiting_for_checkpoint_untargeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_targeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_targeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_untargeted_existing",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_same_bytes_new_history_untargeted_new",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_overlap_write_write_file",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_overlap_undo_write_file",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "client_overlap_undo_undo_last_edit",
+          false,
+          "error",
+          "'in progress' not found in 'An interrupted operation is incomplete. Undo refused.'"
+        ],
+        [
+          "race_after-handle_write",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_replace",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_undo",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_restart",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_delete",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-handle_remove",
+          false,
+          "displaced_recoverable",
+          null
+        ],
+        [
+          "race_after-path_write",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_replace",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_undo",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_restart",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_delete",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_after-path_remove",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_write",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_replace",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_undo",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_restart",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_delete",
+          true,
+          "live_preserved",
+          null
+        ],
+        [
+          "race_before_remove",
+          true,
+          "live_preserved",
+          null
+        ]
+      ]
+    },
+    "recovery": {
+      "passed": 18,
+      "failed": 0,
+      "cases": [
+        [
+          "recover_after-handle_write",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_replace",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_restart",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_delete",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-handle_remove",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_write",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_replace",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_restart",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_delete",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_after-path_remove",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_write",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_replace",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_undo",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_restart",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_delete",
+          true,
+          null,
+          null
+        ],
+        [
+          "recover_before_remove",
+          true,
+          null,
+          null
+        ]
+      ]
+    },
+    "acceptance": {
+      "counts": {
+        "passed": 19,
+        "failed": 2,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "checks": [
+        [
+          "meta_worker_propagation",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_ordinary_observation",
+          "pass",
+          null
+        ],
+        [
+          "e2e_unobserved_vs_unchanged",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_client_and_workspace_switch",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_trial_selected_output",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_trial_reset_and_retry_key",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_provisional_goal_no_echo",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_revision_and_link",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_cancellation_and_late_completion",
+          "pass",
+          null
+        ],
+        [
+          "e2e_lifecycle_undo_restart_and_caches",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_clean_git",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_dirty_git",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_plain_folder",
+          "pass",
+          null
+        ],
+        [
+          "e2e_provider_selected_excluded_and_nested_git",
+          "fail",
+          ""
+        ],
+        [
+          "e2e_provider_unavailable_snapshots_and_rollover",
+          "fail",
+          "S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg=\"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\""
+        ],
+        [
+          "e2e_provider_unexpected_extra_roots",
+          "pass",
+          null
+        ],
+        [
+          "e2e_isolation_working_bwrap",
+          "pass",
+          null
+        ],
+        [
+          "e2e_isolation_restricted_and_forced_fail",
+          "pass",
+          null
+        ],
+        [
+          "e2e_stop_semantics_and_tamper",
+          "pass",
+          null
+        ],
+        [
+          "e2e_security_invariants_and_no_optout",
+          "pass",
+          null
+        ],
+        [
+          "e2e_privacy_permission_error_injection",
+          "pass",
+          null
+        ]
+      ]
+    },
+    "assertion": {
+      "check": "e2e_provider_selected_excluded_and_nested_git",
+      "workers": 4,
+      "line": 839,
+      "assertion": "assert not c.call_tool(\"write_file\", {\"file_path\": \"dist/bundle.js\", \"content\": DIST_V1})[1]"
+    },
+    "late": {
+      "binary": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+      "workers": 4,
+      "rows": [
+        {
+          "save": "none",
+          "completion": "incomplete",
+          "ledger": "allowed",
+          "undo_refused": true,
+          "explained": true,
+          "unchanged": true,
+          "still_pending": true
+        },
+        {
+          "save": "equal",
+          "completion": "incomplete",
+          "ledger": "allowed",
+          "undo_refused": true,
+          "explained": true,
+          "unchanged": true,
+          "still_pending": true
+        },
+        {
+          "save": "different",
+          "completion": "incomplete",
+          "ledger": "allowed",
+          "undo_refused": true,
+          "explained": true,
+          "unchanged": true,
+          "still_pending": true
+        }
+      ]
+    },
+    "rollback": {
+      "binary": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+      "workers": 4,
+      "refused": false,
+      "new_write": true,
+      "unfinished_found": false,
+      "later_save_preserved": true
+    },
+    "held-writer": {
+      "binary": "53d43f2626347fbf0ab6888418efa9bba6435bf040de11f36dadeda3cf35b0ba",
+      "workers": 4,
+      "cases": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 0,
+          "same_inode": false,
+          "live_after_close": false
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ]
+    },
+    "held-release": {
+      "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+      "workers": 4,
+      "cases": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": true,
+          "live_after_close": true
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": true,
+          "live_after_close": true
+        }
+      ]
+    },
+    "held-combined": {
+      "binary": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+      "workers": 4,
+      "cases": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 0,
+          "same_inode": false,
+          "live_after_close": false
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ]
+    }
+  }
+}

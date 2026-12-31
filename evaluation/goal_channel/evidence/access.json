@@ -1,0 +1,25 @@
+{
+  "release": "ffa9ed036579c011a7b4eba857f1fe10bc8fdc46dea7c7bf2f4aad4db09ba3e9",
+  "access": {
+    "same_account": {
+      "read": true,
+      "sentinel": true,
+      "write": true,
+      "create": true
+    },
+    "mcp": {
+      "view_file": "blocked",
+      "write_file": "blocked",
+      "pytest": "passed",
+      "read": false,
+      "write": false,
+      "create": false
+    },
+    "verify": {
+      "pytest": "passed",
+      "read": false,
+      "write": false,
+      "create": false
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "binary": "0e631f562f4eff689f635b40442437fe4fdc17156f3629ac55514b2b61e3c2d9",
+  "undo": [
+    {
+      "trial": true,
+      "restart": false,
+      "boundary": "before",
+      "undone": false,
+      "cancelled": true,
+      "finish": 1,
+      "status": "error",
+      "history": "incomplete",
+      "matched": true
+    },
+    {
+      "trial": true,
+      "restart": false,
+      "boundary": "after",
+      "undone": true,
+      "cancelled": true,
+      "finish": 1,
+      "status": "allowed",
+      "history": "incomplete",
+      "matched": true
+    },
+    {
+      "trial": true,
+      "restart": true,
+      "boundary": "before",
+      "undone": false,
+      "cancelled": true,
+      "finish": 1,
+      "status": "error",
+      "history": "incomplete",
+      "matched": true
+    },
+    {
+      "trial": true,
+      "restart": true,
+      "boundary": "after",
+      "undone": true,
+      "cancelled": true,
+      "finish": 1,
+      "status": "allowed",
+      "history": "incomplete",
+      "matched": true
+    },
+    {
+      "trial": false,
+      "restart": true,
+      "boundary": "before",
+      "undone": false,
+      "cancelled": true,
+      "finish": 3,
+      "status": "error",
+      "history": null,
+      "matched": true
+    },
+    {
+      "trial": false,
+      "restart": true,
+      "boundary": "after",
+      "undone": true,
+      "cancelled": true,
+      "finish": 3,
+      "status": "allowed",
+      "history": null,
+      "matched": true
+    },
+    {
+      "trial": false,
+      "restart": false,
+      "boundary": "after",
+      "undone": true,
+      "cancelled": true,
+      "finish": 3,
+      "status": "allowed",
+      "history": null,
+      "matched": true
+    }
+  ]
+}

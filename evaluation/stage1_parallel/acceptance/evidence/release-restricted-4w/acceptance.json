@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "label": "release-restricted-4w",
+  "binary_path": "/home/rajashekharsunkara/Documents/code-companion/code-companion-rs/target/release/code-companion",
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 4,
+  "mode": "restricted",
+  "bwrap": {
+    "available": false,
+    "bwrap_path": "/usr/bin/bwrap",
+    "returncode": 1,
+    "stderr": "bwrap: Creating new namespace failed: Function not implemented"
+  },
+  "frozen_requirements_sha256": [
+    "1972acc33122f710fbf3bd00350e1cc2d3834d706e1369d9d4d1ddc1861ef609  requirements.json",
+    "0189b16bf09bb7adf66aae87258d9134b8225755cd0ce08d609cfe53d91dc214  REQUIREMENTS.md"
+  ],
+  "counts": {
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 2
+  },
+  "checks": [
+    {
+      "check_id": "meta_worker_propagation",
+      "requirement_ids": [],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 134.69,
+      "details": {
+        "requested_workers": 4,
+        "observed": {
+          "pid": 191,
+          "tokio_rt_threads": 5,
+          "tokio_comms": [
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_thread_comms": [
+            "code-companion",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_threads": 6
+        },
+        "comparison_workers": 1,
+        "comparison_observed": {
+          "pid": 200,
+          "tokio_rt_threads": 2,
+          "tokio_comms": [
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_thread_comms": [
+            "code-companion",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_threads": 3
+        },
+        "thread_delta": 3,
+        "expected_delta": 3,
+        "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+      }
+    },
+    {
+      "check_id": "e2e_isolation_working_bwrap",
+      "requirement_ids": [
+        "S1-ISOL-01"
+      ],
+      "status": "unverified",
+      "error": "Working bwrap unavailable in this environment: bwrap: Creating new namespace failed: Function not implemented",
+      "duration_ms": 1.13,
+      "details": {}
+    },
+    {
+      "check_id": "e2e_isolation_restricted_and_forced_fail",
+      "requirement_ids": [
+        "S1-ISOL-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "duration_ms": 927.2,
+      "details": {
+        "force_cleanroom_fail": {
+          "run_command_refused": true,
+          "verify_rc": 1,
+          "hook_stop_rc": 2,
+          "side_effect_created": false,
+          "doctor_rc": 0,
+          "doctor_warned_unavailable": true
+        },
+        "force_landlock_fail": {
+          "run_command_refused": true,
+          "verify_rc": 1,
+          "hook_stop_rc": 2,
+          "side_effect_created": false,
+          "doctor_rc": 0,
+          "doctor_warned_unavailable": true
+        },
+        "natural_restricted_sandbox": {
+          "run_command_refused": true,
+          "verify_rc": 1,
+          "hook_stop_rc": 2,
+          "side_effect_created": false,
+          "doctor_rc": 0,
+          "doctor_warned_unavailable": true
+        }
+      }
+    },
+    {
+      "check_id": "e2e_stop_semantics_and_tamper",
+      "requirement_ids": [
+        "S1-STOP-01"
+      ],
+      "status": "unverified",
+      "error": "Static stop tamper exited 2, but --run-tests stop check requires working bwrap: bwrap: Creating new namespace failed: Function not implemented",
+      "duration_ms": 127.92,
+      "details": {}
+    }
+  ]
+}

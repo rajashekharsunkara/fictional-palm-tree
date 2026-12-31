@@ -1,0 +1,13 @@
+label=release-4w mode=full workers=4 complete=True interrupted=False
+binary_sha256=0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4
+frozen_spec_sha256=194ae0b1f02c36149874d1a8141d6b5f4775e01e3bd6f42ec3e4493335b8acfa
+platform=linux-x86_64 env=host run_mode=local bwrap=True
+original_21: passed=18 failed=3 ignored=0 filtered=0 unverified=0
+diagnostic_6: passed=2 failed=4 ignored=0 filtered=0 unverified=0
+  FAIL: e2e_provider_selected_excluded_and_nested_git -> S1-PROV-03 gap present: nested_repositories_meta=False, dist_omitted_in_baseline=True, hostile_fsmonitor_blocked=True, verify_rc=1
+  FAIL: e2e_provider_unavailable_snapshots_and_rollover -> S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."
+  FAIL: e2e_privacy_permission_error_injection -> default hook config_dir not owner-only: 0o755; token create returned 0 despite EPERM setting 0700 (dir mode=0o755); hook install returned 0 despite EPERM setting 0700/0600 (dir=0o755, key=0o644)
+  FAIL: diag_nested_git_boundaries -> verify JSON report missing nested_repositories metadata
+  FAIL: diag_tracked_dist_baseline_verify -> tracked dist/bundle.js omitted in verify baseline rerun
+  FAIL: diag_missing_snapshot_rs04 -> rs_04 gap: rs04_doctor_rc=0, rs04_status_checks_cp=False
+  FAIL: diag_rollover_incomplete_undo_rs02 -> rs_02 gap: second undo returned isError=False with msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."

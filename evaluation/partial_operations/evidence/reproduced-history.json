@@ -1,0 +1,22 @@
+{
+  "binary": "d59ee4dc6cbc658cae403555a24a42ee75c5eab185cf9c0bf5f78b944bfedb1c",
+  "passed": [],
+  "failed": [
+    {
+      "route": "undo",
+      "assertion": "False is not true : undo silently accepted a failed journal update"
+    },
+    {
+      "route": "delete",
+      "assertion": "False is not true : undo silently accepted a failed journal update"
+    },
+    {
+      "route": "restart",
+      "assertion": "False is not true : undo silently accepted a failed journal update"
+    },
+    {
+      "route": "remove",
+      "assertion": "False is not true : undo silently accepted a failed journal update"
+    }
+  ]
+}

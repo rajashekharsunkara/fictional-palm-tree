@@ -1,0 +1,25 @@
+Unit controls caught ['local_note_cannot_become_a_claim_or_leak_in_status', 'missing_or_conflicting_evidence_blocks_complete_history', 'observation_is_bound_to_the_capture_and_checksum']
+FAIL: test_cancel_oversize_and_revision (__main__.Trial.test_cancel_oversize_and_revision)
+AssertionError: True != False
+FAIL: test_changed_ledger_is_not_evidence (__main__.Trial.test_changed_ledger_is_not_evidence)
+AssertionError: 'matched' != 'unconfirmed'
+FAIL: test_changes_during_checkpoint (__main__.Trial.test_changes_during_checkpoint)
+AssertionError: 'observed' != 'incomplete'
+FAIL: test_crash_before_journal (__main__.Trial.test_crash_before_journal)
+AssertionError: 0 != 1
+FAIL: test_failed_begin_and_independent_reset (__main__.Trial.test_failed_begin_and_independent_reset)
+AssertionError: False is not true
+FAIL: test_failed_ledger_append_after_effect (__main__.Trial.test_failed_ledger_append_after_effect)
+AssertionError: '' is not None
+FAIL: test_git_dirty_and_unindexed (__main__.Trial.test_git_dirty_and_unindexed)
+AssertionError: Tuples differ: (False, True) != (True, True)
+FAIL: test_lost_finish_is_not_success (__main__.Trial.test_lost_finish_is_not_success)
+AssertionError: False is not true
+FAIL: test_missing_ledger_after_success (__main__.Trial.test_missing_ledger_after_success)
+AssertionError: 'observed' != 'incomplete'
+FAIL: test_stale_reply_and_wrong_copy (__main__.Trial.test_stale_reply_and_wrong_copy)
+AssertionError: True != False
+FAIL: test_todomvc_two_sessions_and_reset (__main__.Trial.test_todomvc_two_sessions_and_reset)
+AssertionError: 'Leave the sample tests alone and preview only.' unexpectedly found in the task record after clear (raw record omitted)
+FAILED (failures=11)
+All live controls caught by assertions 11

@@ -1,0 +1,9 @@
+e6fb6db48a58977004b854281ff48a10f32f38be
+Linux 7.3.10-300.fc45.x86_64 x86_64 GNU/Linux
+openjdk version "25.0.5.1" 2026-11-17
+OpenJDK Runtime Environment (Red_Hat-25.0.5.1.2-1) (build 25.0.5.1+2)
+OpenJDK 64-Bit Server VM (Red_Hat-25.0.5.1.2-1) (build 25.0.5.1+2, mixed mode, sharing)
+Python 3.15.3
+3.12.16 51.0.1
+ruff 0.15.15
+0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4  code-companion-rs/target/release/code-companion

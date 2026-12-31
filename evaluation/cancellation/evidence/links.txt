@@ -1,0 +1,19 @@
+test_active_or_damaged_trial (__main__.Link.test_active_or_damaged_trial) ... ok
+test_drift_after_link (__main__.Link.test_drift_after_link) ... ok
+test_git_index_only_change (__main__.Link.test_git_index_only_change) ... ok
+test_inflight_old_revision_keeps_identity (__main__.Link.test_inflight_old_revision_keeps_identity) ... ok
+test_one_binding_per_revision (__main__.Link.test_one_binding_per_revision) ... ok
+test_ordinary_revision_and_explicit_relink (__main__.Link.test_ordinary_revision_and_explicit_relink) ... ok
+test_public_copy_and_independent_note (__main__.Link.test_public_copy_and_independent_note) ... ok
+test_same_bytes_replaced_and_initial_drift (__main__.Link.test_same_bytes_replaced_and_initial_drift) ... ok
+test_stale_trial_revision (__main__.Link.test_stale_trial_revision) ... ok
+test_task_ledger_missing (__main__.Link.test_task_ledger_missing) ... ok
+test_trial_external_write (__main__.Link.test_trial_external_write) ... ok
+test_twin_and_different_selection (__main__.Link.test_twin_and_different_selection) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 2.035s
+
+OK
+binary 0e631f562f4eff689f635b40442437fe4fdc17156f3629ac55514b2b61e3c2d9
+TodoMVC owner before and after d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3

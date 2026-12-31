@@ -1,0 +1,2 @@
+Both stores restored. Database-only result provisional
+exit 1

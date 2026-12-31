@@ -1,0 +1,355 @@
+{
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 4,
+  "cases": [
+    {
+      "case": "unsafe-text",
+      "actual": "invalid-display",
+      "expected": "invalid-display",
+      "disabled": "issued"
+    },
+    {
+      "case": "expired",
+      "actual": "expired",
+      "expected": "expired",
+      "disabled": "displayed"
+    },
+    {
+      "case": "before-display",
+      "actual": "unseen",
+      "expected": "unseen",
+      "disabled": "recorded"
+    },
+    {
+      "case": "request-pipe-choice",
+      "actual": "wrong-channel",
+      "expected": "wrong-channel",
+      "disabled": "recorded"
+    },
+    {
+      "case": "altered-goal",
+      "actual": "wrong-display",
+      "expected": "wrong-display",
+      "disabled": "recorded"
+    },
+    {
+      "case": "unrecognized",
+      "actual": "invalid-choice",
+      "expected": "invalid-choice",
+      "disabled": "recorded"
+    },
+    {
+      "case": "reverse-decline",
+      "actual": "already-answered",
+      "expected": "already-answered",
+      "disabled": "recorded"
+    },
+    {
+      "case": "project-fixture-mount",
+      "actual": false,
+      "expected": false,
+      "disabled": true
+    },
+    {
+      "case": "unanswered",
+      "actual": "unanswered",
+      "expected": "unanswered",
+      "disabled": "provisional"
+    },
+    {
+      "case": "scripted-input-still-works",
+      "actual": "provisional",
+      "expected": "provisional"
+    },
+    {
+      "case": "decline",
+      "actual": "declined",
+      "expected": "declined"
+    },
+    {
+      "case": "unsigned-provisional",
+      "actual": "invalid",
+      "expected": "invalid",
+      "disabled": "provisional"
+    },
+    {
+      "case": "unsigned-declined",
+      "actual": "invalid",
+      "expected": "invalid",
+      "disabled": "declined"
+    },
+    {
+      "case": "identical-task-swap",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "different-reviewer-key",
+      "actual": "invalid",
+      "expected": "invalid",
+      "disabled": "provisional"
+    },
+    {
+      "case": "changed-decline",
+      "actual": "invalid",
+      "expected": "invalid",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-task",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-revision",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-workspace",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-file",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-digest",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-snapshot",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-client",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-session",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-operation",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-ledger",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-nonce",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-until",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "signed-consequence",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "disconnected-task-screen",
+      "actual": "wrong-request",
+      "expected": "wrong-request",
+      "disabled": "provisional"
+    },
+    {
+      "case": "decision-at-deadline",
+      "actual": "expired",
+      "expected": "expired",
+      "disabled": "provisional"
+    },
+    {
+      "case": "preserve-saved-reply",
+      "actual": "replayed",
+      "expected": "replayed",
+      "disabled": "provisional"
+    },
+    {
+      "case": "preserve-lost-response",
+      "actual": "unknown",
+      "expected": "unknown",
+      "disabled": "provisional"
+    },
+    {
+      "case": "preserve-eight-collectors",
+      "actual": 1,
+      "expected": 1,
+      "disabled": 8
+    },
+    {
+      "case": "decline-saved-reply",
+      "actual": "replayed",
+      "expected": "replayed",
+      "disabled": "declined"
+    },
+    {
+      "case": "decline-lost-response",
+      "actual": "unknown",
+      "expected": "unknown",
+      "disabled": "declined"
+    },
+    {
+      "case": "decline-eight-collectors",
+      "actual": 1,
+      "expected": 1,
+      "disabled": 8
+    },
+    {
+      "case": "reviewer-restart",
+      "actual": "unknown",
+      "expected": "unknown",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-revision",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-revision",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-edit",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-edit",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-edit-revert",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-edit-revert",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-same-bytes-replacement",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-same-bytes-replacement",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-workspace-replaced",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-workspace-replaced",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-second-session",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-second-session",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-ledger-deleted",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-ledger-deleted",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-ledger-invalid",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-ledger-invalid",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-task-deleted",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-task-deleted",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "late-task-invalid",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    },
+    {
+      "case": "while-displayed-task-invalid",
+      "actual": "stale",
+      "expected": "stale",
+      "disabled": "provisional"
+    }
+  ],
+  "human_input": false,
+  "owner_proven": false,
+  "authority_granted": false
+}

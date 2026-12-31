@@ -1,0 +1,38 @@
+{
+  "plain_start": {
+    "exit": 0,
+    "ms": 19.733
+  },
+  "no_baseline": true,
+  "plain_static": {
+    "exit": 1,
+    "ms": 31.079
+  },
+  "git_required": true,
+  "checkpoint": {
+    "exit": 0,
+    "ms": 55.966
+  },
+  "restore": {
+    "exit": 0,
+    "ms": 75.453
+  },
+  "lost_or_changed": [
+    "dist/template.js"
+  ],
+  "original_git_created": false,
+  "owner_output_restored": false,
+  "output_still_trial_bytes": true,
+  "source_restored": true,
+  "start": {
+    "exit": 0,
+    "ms": 17.105
+  },
+  "stop": {
+    "exit": 0,
+    "ms": 36.073
+  },
+  "unverified": true,
+  "unchanged_baseline": true,
+  "clean_passes": 0
+}

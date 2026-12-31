@@ -1,0 +1,191 @@
+{
+  "binary": "code-companion-rs/target/release/code-companion",
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 1,
+  "summary": {
+    "passed": 0,
+    "failed": 24,
+    "unverified": 0,
+    "ignored": 0,
+    "total": 24,
+    "by_group": {
+      "provenance": {
+        "passed": 0,
+        "failed": 5,
+        "total": 5
+      },
+      "click_events": {
+        "passed": 0,
+        "failed": 8,
+        "total": 8
+      },
+      "isolation": {
+        "passed": 0,
+        "failed": 3,
+        "total": 3
+      },
+      "security_bounds": {
+        "passed": 0,
+        "failed": 8,
+        "total": 8
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "prov_reject_model_reported_verify",
+      "group": "provenance",
+      "passed": false,
+      "error": "AssertionError: baseline run: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "prov_reject_model_reported_compare",
+      "group": "provenance",
+      "passed": false,
+      "error": "AssertionError: baseline run failed: error: unrecognized subcommand 'replay'\n\nUsage: code-companion [OPTIONS] [COMMAND]\n\nFor more information, try '--help'.\n"
+    },
+    {
+      "id": "prov_reject_forged_observed_mac",
+      "group": "provenance",
+      "passed": false,
+      "error": "AssertionError: baseline run: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "prov_reject_tampered_stderr_record",
+      "group": "provenance",
+      "passed": false,
+      "error": "AssertionError: "
+    },
+    {
+      "id": "prov_reject_incomplete_missing_terminal",
+      "group": "provenance",
+      "passed": false,
+      "error": "AssertionError: baseline run: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "click_run_command_closed_stdin_vs_replay",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: click replay ok: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "click_eof_baseline_clean_abort",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: click eof baseline: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "click_false_success_stopiteration_caught",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: "
+    },
+    {
+      "id": "click_upstream_fix_matches_repeated",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: base piped: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "click_multistep_interactive_and_partial_eof",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: multistep full: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "event_midstream_interrupt_recorded",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: midstream interrupt: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "event_timeout_recorded_and_process_group_killed",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: timeout run: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "event_repeat_disagreement_retained",
+      "group": "click_events",
+      "passed": false,
+      "error": "AssertionError: "
+    },
+    {
+      "id": "iso_original_tree_and_git_preserved",
+      "group": "isolation",
+      "passed": false,
+      "error": "AssertionError: mutating replay: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "iso_repeat_reset_clean_slate",
+      "group": "isolation",
+      "passed": false,
+      "error": "AssertionError: repeat reset: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "iso_disposable_staging_cleaned_up",
+      "group": "isolation",
+      "passed": false,
+      "error": "AssertionError: cleanup replay: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "sec_reject_secret_in_input_fixture",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: unexpected refusal message: error: unrecognized subcommand 'replay'\n\nUsage: code-companion [OPTIONS] [COMMAND]\n\nFor more information, try '--help'.\n"
+    },
+    {
+      "id": "sec_redact_secret_in_output_and_flag_compare",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: "
+    },
+    {
+      "id": "sec_decoy_env_tripwire_and_no_real_secret",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: "
+    },
+    {
+      "id": "sec_network_isolated_by_default",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: net probe: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "sec_bwrap_blocks_host_outside_read",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: outside read: expected JSON stdout (rc=2); stderr=\"error: unrecognized subcommand 'replay'\\n\\nUsage: code-companion [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\""
+    },
+    {
+      "id": "sec_fail_closed_when_cleanroom_unavailable",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: unexpected err: error: unrecognized subcommand 'replay'\n\nUsage: code-companion [OPTIONS] [COMMAND]\n\nFor more information, try '--help'.\n"
+    },
+    {
+      "id": "sec_reject_overbound_fixture_steps_and_bytes",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: replay subcommand unavailable: error: unrecognized subcommand 'replay'\n\nUsage: code-companion [OPTIONS] [COMMAND]\n\nFor more information, try '--help'.\n"
+    },
+    {
+      "id": "sec_reject_shell_operators_and_untrusted_bin",
+      "group": "security_bounds",
+      "passed": false,
+      "error": "AssertionError: expected Security Block for shell operator, got: error: unrecognized subcommand 'replay'\n\nUsage: code-companion [OPTIONS] [COMMAND]\n\nFor more information, try '--help'.\n"
+    }
+  ],
+  "release_mcp_probe": {
+    "tool_count": 24,
+    "run_command_properties": [
+      "command",
+      "cwd"
+    ],
+    "run_command_lacks_transcript_param": true,
+    "run_command_click_closed_stdin_aborted": true,
+    "run_command_mutated_live_root": true,
+    "replay_subcommand_available": false
+  }
+}

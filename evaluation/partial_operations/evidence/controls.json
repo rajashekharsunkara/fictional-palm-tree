@@ -1,0 +1,19 @@
+{
+  "disabled": {
+    "binary": "d2068af64717c2aa53bd489a4a85549d867083f3a35b3538b659329c2d5fba65",
+    "exit": 1,
+    "passed": 0,
+    "detected": {
+      "publication receipt count": 12,
+      "creation bypassed incomplete archive": 24
+    }
+  },
+  "rollback": {
+    "binary": "15092ee26ab995136f555ca1edf7663d678eab5de76ba7829c8450511ad1f1ae",
+    "exit": 1,
+    "passed": 30,
+    "detected": {
+      "competing path overwritten": 6
+    }
+  }
+}

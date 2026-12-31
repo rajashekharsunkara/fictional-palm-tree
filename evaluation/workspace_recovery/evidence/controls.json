@@ -1,0 +1,10 @@
+{
+  "server_assertions": 21,
+  "extractor_unexpected_successes": [
+    "identity",
+    "symlink",
+    "destination",
+    "grow"
+  ],
+  "checks_detecting_faults": 25
+}

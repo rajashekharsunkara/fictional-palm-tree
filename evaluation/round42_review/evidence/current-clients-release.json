@@ -1,0 +1,109 @@
+{
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "cases": [
+    {
+      "case": "waiting_for_checkpoint",
+      "targeted": true,
+      "created": false,
+      "refused": true,
+      "receipts": 0,
+      "receipt_matches_disk": true,
+      "overlaps": false,
+      "revision": 1,
+      "finished": 3,
+      "ledger_matched": true,
+      "journal_unchanged": true,
+      "preserved": true,
+      "retry_refused": true,
+      "safe": true
+    },
+    {
+      "case": "waiting_for_checkpoint",
+      "targeted": true,
+      "created": true,
+      "refused": true,
+      "receipts": 0,
+      "receipt_matches_disk": true,
+      "overlaps": false,
+      "revision": 1,
+      "finished": 3,
+      "ledger_matched": true,
+      "journal_unchanged": true,
+      "preserved": true,
+      "retry_refused": true,
+      "safe": true
+    },
+    {
+      "case": "waiting_for_checkpoint",
+      "targeted": false,
+      "created": false,
+      "refused": true,
+      "receipts": 0,
+      "receipt_matches_disk": true,
+      "overlaps": false,
+      "revision": 1,
+      "finished": 3,
+      "ledger_matched": true,
+      "journal_unchanged": true,
+      "preserved": true,
+      "retry_refused": true,
+      "safe": true
+    },
+    {
+      "case": "waiting_for_checkpoint",
+      "targeted": false,
+      "created": true,
+      "refused": true,
+      "receipts": 0,
+      "receipt_matches_disk": true,
+      "overlaps": false,
+      "revision": 1,
+      "finished": 3,
+      "ledger_matched": true,
+      "journal_unchanged": true,
+      "preserved": true,
+      "retry_refused": true,
+      "safe": true
+    },
+    {
+      "case": "same_bytes_new_history",
+      "targeted": true,
+      "created": false,
+      "refused": true,
+      "stale_cache_preserved_disk": true,
+      "newer_entry_untouched": true,
+      "restart_recovered": true,
+      "safe": true
+    },
+    {
+      "case": "same_bytes_new_history",
+      "targeted": true,
+      "created": true,
+      "refused": true,
+      "stale_cache_preserved_disk": true,
+      "newer_entry_untouched": true,
+      "restart_recovered": true,
+      "safe": true
+    },
+    {
+      "case": "same_bytes_new_history",
+      "targeted": false,
+      "created": false,
+      "refused": true,
+      "stale_cache_preserved_disk": true,
+      "newer_entry_untouched": true,
+      "restart_recovered": true,
+      "safe": true
+    },
+    {
+      "case": "same_bytes_new_history",
+      "targeted": false,
+      "created": true,
+      "refused": true,
+      "stale_cache_preserved_disk": true,
+      "newer_entry_untouched": true,
+      "restart_recovered": true,
+      "safe": true
+    }
+  ]
+}

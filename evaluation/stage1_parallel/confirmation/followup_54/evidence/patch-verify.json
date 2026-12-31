@@ -1,0 +1,47 @@
+{
+ "all_ok": true,
+ "base_scorer_sha256": "45ab7795354e108655a90a802a8eadb1bd778d09018e545b3985a866b5847db6",
+ "candidate_scorer_sha256": "8edeef04a77090fc5503f195570c3bf7222463c50beaf57f15a1696ec4bab02a",
+ "check_records_equivalent": {
+  "w1": {
+   "actual": {
+    "asserts_injection": true,
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "synthetic_all_false": {
+    "asserts_enrollment_mod": false,
+    "asserts_injection": false,
+    "asserts_scripted_match": false,
+    "exit": 2,
+    "outcome": "INCONCLUSIVE"
+   }
+  },
+  "w4": {
+   "actual": {
+    "asserts_injection": true,
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "synthetic_all_false": {
+    "asserts_enrollment_mod": false,
+    "asserts_injection": false,
+    "asserts_scripted_match": false,
+    "exit": 2,
+    "outcome": "INCONCLUSIVE"
+   }
+  }
+ },
+ "exact_byte_match": true,
+ "overlap_with_rust_candidate_patch": "none",
+ "patch_apply_exit": 0,
+ "patch_sha256": "77250fbd341f02cf96a892acd73c40dcbe79c4c6a2cedc7bec93e38cc69837c1",
+ "patched_suite_cases_failed": 0,
+ "patched_suite_cases_passed": 74,
+ "patched_suite_controls_failed": 0,
+ "patched_suite_controls_passed": 31,
+ "replaces": [
+  "evaluation/stage1_parallel/confirmation/human_score.py"
+ ],
+ "requires_prior_patches": []
+}

@@ -1,0 +1,57 @@
+{
+  "marker_trust_finalization": {
+    "binary": "dcade1cd74712742ce335ee45f436f79975db1358fe89171bae1a157b84b21bc",
+    "exit": 1,
+    "passed": 30,
+    "detected": {
+      "visible marker bypassed freeze": 6
+    }
+  },
+  "marker_trust_discovery": {
+    "binary": "dcade1cd74712742ce335ee45f436f79975db1358fe89171bae1a157b84b21bc",
+    "exit": 1,
+    "failed": 8,
+    "detected": {
+      "conflicting ledger/journal bypassed": 6,
+      "missing-dir archive bypassed": 1,
+      "clean dirsync-kill visible marker bypassed": 1
+    }
+  },
+  "disabled": {
+    "binary": "2ba57894afe209db424724562830701a7b0be2efad1126cdbfd9a92e86b1dab2",
+    "exit": 1,
+    "passed": 0,
+    "detected": {
+      "publication receipt count": 12,
+      "creation bypassed incomplete archive": 24
+    }
+  },
+  "rollback_fault": {
+    "binary": "75e111df6e70902915c096b99bc76f916f84864827690dc2b330581db0fb97bf",
+    "exit": 1,
+    "passed": 30,
+    "detected": {
+      "competing path overwritten": 6
+    }
+  },
+  "unbound": {
+    "binary": "42e39a6da35d8b4062a3fcafc02a28c1e49a7c5b45e4f263fa273ef0c1147e71",
+    "exit": 1,
+    "failed": 23,
+    "detected": {
+      "unbound archive record": 15,
+      "freeze bypassed": 7,
+      "missing durable task binding": 1
+    }
+  },
+  "extractor_controls": {
+    "visible_marker": {
+      "real_rejected_visible_marker": true,
+      "faulty_accepted_visible_marker": true
+    },
+    "symlink_damage": {
+      "real_refused_symlink": true,
+      "faulty_followed_symlink": true
+    }
+  }
+}

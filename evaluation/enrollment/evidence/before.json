@@ -1,0 +1,216 @@
+{
+  "workers": 1,
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "identities": [
+    {
+      "case": "worker-with-exact-packet",
+      "disabled": "provisional",
+      "actual": "wrong-peer"
+    },
+    {
+      "case": "wrong-server",
+      "disabled": "sent",
+      "actual": "wrong-broker"
+    },
+    {
+      "case": "expired",
+      "disabled": "provisional",
+      "actual": "expired"
+    },
+    {
+      "case": "repeat",
+      "disabled": "provisional",
+      "actual": "consumed"
+    },
+    {
+      "case": "real-revision-change",
+      "disabled": "provisional",
+      "actual": "stale"
+    },
+    {
+      "case": "mismatch-task",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-workspace",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-file",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-digest",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-session",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-client",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-revision",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-operation",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-consequence",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-version",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-nonce",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "mismatch-expires",
+      "disabled": "provisional",
+      "actual": "wrong-request"
+    },
+    {
+      "case": "decline",
+      "actual": "declined"
+    },
+    {
+      "case": "script-as-reviewer",
+      "actual": "provisional"
+    }
+  ],
+  "enrollment": {
+    "cases": [
+      {
+        "case": "worker-pair",
+        "disabled": "paired",
+        "actual": "wrong-account"
+      },
+      {
+        "case": "worker-answer",
+        "disabled": "provisional",
+        "actual": "wrong-account"
+      },
+      {
+        "case": "worker-revoke",
+        "disabled": "revoked",
+        "actual": "wrong-account"
+      },
+      {
+        "case": "wrong-verifier",
+        "disabled": "delivered",
+        "actual": "wrong-verifier"
+      },
+      {
+        "case": "replace",
+        "disabled": "paired",
+        "actual": "already-bound"
+      },
+      {
+        "case": "other-phone",
+        "disabled": "provisional",
+        "actual": "pairing"
+      },
+      {
+        "case": "revoke-during-verification",
+        "disabled": "provisional",
+        "actual": "closed"
+      },
+      {
+        "case": "missing-db",
+        "disabled": "provisional",
+        "actual": "state-unavailable"
+      },
+      {
+        "case": "preserve-restart",
+        "disabled": "provisional",
+        "actual": "closed"
+      },
+      {
+        "case": "preserve-rollback",
+        "disabled": "provisional",
+        "actual": "blocked-by-reviewer"
+      },
+      {
+        "case": "decline-restart",
+        "disabled": "declined",
+        "actual": "closed"
+      },
+      {
+        "case": "decline-rollback",
+        "disabled": "declined",
+        "actual": "blocked-by-reviewer"
+      },
+      {
+        "case": "revoked-rollback",
+        "disabled": "provisional",
+        "actual": "blocked-by-reviewer"
+      },
+      {
+        "case": "broker-read",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "broker-write",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "broker-replace",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "reviewer-read",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "reviewer-write",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "reviewer-replace",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "private-copy-of-source-read",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "private-copy-of-source-write",
+        "disabled": "exposed",
+        "actual": "blocked"
+      },
+      {
+        "case": "private-copy-of-source-replace",
+        "disabled": "exposed",
+        "actual": "blocked"
+      }
+    ],
+    "both_stores_restored": "provisional"
+  },
+  "owner_proven": false,
+  "authority_granted": false
+}

@@ -1,0 +1,2 @@
+{"trial": false, "event": "kill", "boundary": "before", "changed": false, "journal": 0, "written": 0, "status": null, "cancelled": null, "start": 1, "finish": null, "resumed": 3, "history": null, "restart_separate": true}
+{"trial": false, "event": "kill", "boundary": "after", "changed": true, "journal": 0, "written": 0, "status": null, "cancelled": null, "start": 1, "finish": null, "resumed": 3, "history": null, "restart_separate": true}

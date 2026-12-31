@@ -1,0 +1,131 @@
+{
+  "binary": "a1cc1abf51c774773ef546ce70d689bd2bb6447f2eaa66c457a96f02d0c0de9a",
+  "total": 20,
+  "passed": [
+    {
+      "group": "allowed_general",
+      "path": "src/core/engine.py",
+      "sealed": true,
+      "extracted": true
+    },
+    {
+      "group": "allowed_general",
+      "path": "docs/api/index.md",
+      "sealed": true,
+      "extracted": true
+    },
+    {
+      "group": "allowed_general",
+      "path": ".env.example",
+      "sealed": true,
+      "extracted": true
+    },
+    {
+      "group": "allowed_general",
+      "path": "config/.env.sample",
+      "sealed": true,
+      "extracted": true
+    },
+    {
+      "group": "checkpoint_excluded",
+      "path": "dist/bundle.js",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "checkpoint_excluded",
+      "path": "build/output.txt",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "checkpoint_excluded",
+      "path": "node_modules/pkg/index.js",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "checkpoint_excluded",
+      "path": "target/generated.rs",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "checkpoint_excluded",
+      "path": ".venv/lib/site.py",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "checkpoint_excluded",
+      "path": "__pycache__/cached.txt",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "checkpoint_excluded",
+      "path": "src/compiled.pyc",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "nested_git",
+      "path": "vendor/subrepo/lib.py",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "protected_secret_path",
+      "path": ".env",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "protected_secret_path",
+      "path": "sub/.env.local",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "protected_secret_path",
+      "path": "keys/id_ed25519",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "protected_secret_path",
+      "path": "sub/credentials.json",
+      "refused": true,
+      "archive_entries": 0
+    },
+    {
+      "group": "secret_content",
+      "kind": "before_aws",
+      "refused": true,
+      "archive_entries": 0,
+      "leaked": false
+    },
+    {
+      "group": "secret_content",
+      "kind": "before_pem",
+      "refused": true,
+      "archive_entries": 0,
+      "leaked": false
+    },
+    {
+      "group": "secret_content",
+      "kind": "after_github",
+      "refused": true,
+      "archive_entries": 0,
+      "leaked": false
+    },
+    {
+      "group": "secret_content",
+      "kind": "post_displacement_secret",
+      "privacy_blocked": true,
+      "extract_refused": true,
+      "leaked": false
+    }
+  ],
+  "failed": []
+}

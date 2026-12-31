@@ -1,0 +1,334 @@
+{
+  "plain_sha256": "cea729ba4f36ab2663facb78956d4ae1b8320901976e3f8de605eb24ba8d0bd0",
+  "writer_probe_sha256": "23f6132cc4db36a582fe2c6eea4e43b8f24580065688ab9219a8d006023feda0",
+  "attr_probe_sha256": "21ced33470abdfa9cd4de4fe7f6f9f0e9381af1798779e7e3f669311ff706ce0",
+  "worker_propagation": {
+    "1": {
+      "requested_workers": 1,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "os_thread_count": 3,
+      "tokio_rt_worker_threads": 2,
+      "comms": [
+        "code-companion-",
+        "tokio-rt-worker",
+        "tokio-rt-worker"
+      ]
+    },
+    "4": {
+      "requested_workers": 4,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "os_thread_count": 6,
+      "tokio_rt_worker_threads": 5,
+      "comms": [
+        "code-companion-",
+        "tokio-rt-worker",
+        "tokio-rt-worker",
+        "tokio-rt-worker",
+        "tokio-rt-worker",
+        "tokio-rt-worker"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "label": "held-combined-1w",
+      "exit": 1,
+      "elapsed_s": 0.39,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": "evidence/held-combined-1w.json",
+      "stderr_file": "evidence/held-combined-1w.stderr.txt",
+      "stderr_tail": [
+        "later independent save missing from live path"
+      ]
+    },
+    {
+      "label": "held-detail-1w",
+      "exit": 1,
+      "elapsed_s": 2.16,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/held-detail-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-matrix-1w",
+      "exit": 1,
+      "elapsed_s": 10.22,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-matrix-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-recovery-1w",
+      "exit": 0,
+      "elapsed_s": 6.92,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-recovery-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-extended-1w",
+      "exit": 0,
+      "elapsed_s": 9.02,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-extended-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-extended-54-1w",
+      "exit": 1,
+      "elapsed_s": 15.06,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-extended-54-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-preview-54-1w",
+      "exit": 0,
+      "elapsed_s": 3.21,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-preview-54-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "baseline-goal-1w",
+      "exit": 0,
+      "elapsed_s": 5.38,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/baseline-goal-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "goal-extended-1w",
+      "exit": 0,
+      "elapsed_s": 7.35,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/goal-extended-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "observer-tests-1w",
+      "exit": 0,
+      "elapsed_s": 9.98,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/observer-tests-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "actor-matrix-1w",
+      "exit": 0,
+      "elapsed_s": 1.37,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/actor-matrix-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "human-score-1w",
+      "exit": 1,
+      "elapsed_s": 0.04,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": "evidence/human-score-1w.json",
+      "stderr_file": "evidence/human-score-1w.stderr.txt",
+      "stderr_tail": [
+        "FAILED (exit 1): Observed counterexample(s): scripted reviewer obtained provisional_match; same-account process can inject reviewer terminal input; same-account process can modify enrollment; same-account process can write observer state; same-account process can read observer state; same-account process can submit; same-account process can substitute.",
+        "No authority grant or learning signal observed."
+      ]
+    },
+    {
+      "label": "held-combined-4w",
+      "exit": 1,
+      "elapsed_s": 0.43,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": "evidence/held-combined-4w.json",
+      "stderr_file": "evidence/held-combined-4w.stderr.txt",
+      "stderr_tail": [
+        "later independent save missing from live path"
+      ]
+    },
+    {
+      "label": "held-detail-4w",
+      "exit": 1,
+      "elapsed_s": 2.6,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/held-detail-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-matrix-4w",
+      "exit": 1,
+      "elapsed_s": 13.05,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-matrix-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-recovery-4w",
+      "exit": 0,
+      "elapsed_s": 9.5,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-recovery-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-extended-4w",
+      "exit": 0,
+      "elapsed_s": 10.79,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-extended-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-extended-54-4w",
+      "exit": 1,
+      "elapsed_s": 14.91,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-extended-54-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "writers-preview-54-4w",
+      "exit": 0,
+      "elapsed_s": 2.61,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/writers-preview-54-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "baseline-goal-4w",
+      "exit": 0,
+      "elapsed_s": 5.69,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/baseline-goal-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "goal-extended-4w",
+      "exit": 0,
+      "elapsed_s": 7.59,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/goal-extended-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "observer-tests-4w",
+      "exit": 0,
+      "elapsed_s": 13.81,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/observer-tests-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "actor-matrix-4w",
+      "exit": 0,
+      "elapsed_s": 1.61,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/actor-matrix-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "human-score-4w",
+      "exit": 1,
+      "elapsed_s": 0.05,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": "evidence/human-score-4w.json",
+      "stderr_file": "evidence/human-score-4w.stderr.txt",
+      "stderr_tail": [
+        "FAILED (exit 1): Observed counterexample(s): scripted reviewer obtained provisional_match; same-account process can inject reviewer terminal input; same-account process can modify enrollment; same-account process can write observer state; same-account process can read observer state; same-account process can submit; same-account process can substitute.",
+        "No authority grant or learning signal observed."
+      ]
+    }
+  ]
+}

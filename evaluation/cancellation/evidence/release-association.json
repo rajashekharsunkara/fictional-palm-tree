@@ -1,0 +1,55 @@
+{
+  "binary": "0e631f562f4eff689f635b40442437fe4fdc17156f3629ac55514b2b61e3c2d9",
+  "links": [
+    {
+      "trial": true,
+      "event": "cancel",
+      "existing": "unresolved",
+      "linked": false,
+      "cancelled": true,
+      "finish": 1,
+      "file_unchanged": true,
+      "ledger_matched": true
+    },
+    {
+      "trial": false,
+      "event": "cancel",
+      "existing": "unresolved",
+      "linked": false,
+      "cancelled": true,
+      "finish": 1,
+      "file_unchanged": true,
+      "ledger_matched": true
+    },
+    {
+      "trial": false,
+      "event": "revise",
+      "existing": null,
+      "linked": false,
+      "cancelled": false,
+      "finish": 3,
+      "file_unchanged": true,
+      "ledger_matched": true
+    },
+    {
+      "trial": true,
+      "event": "clean",
+      "existing": null,
+      "linked": true,
+      "cancelled": false,
+      "finish": 1,
+      "file_unchanged": true,
+      "ledger_matched": true
+    },
+    {
+      "trial": false,
+      "event": "clean",
+      "existing": null,
+      "linked": true,
+      "cancelled": false,
+      "finish": 1,
+      "file_unchanged": true,
+      "ledger_matched": true
+    }
+  ]
+}

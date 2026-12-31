@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "platform": "linux-x86_64",
+  "kernel": "7.3.10-300.fc45.x86_64",
+  "execution_env": "host",
+  "run_mode": "local",
+  "git_head": "e6fb6db48a58977004b854281ff48a10f32f38be",
+  "git_branch": "integrate",
+  "tools": {
+    "python3": "Python 3.15.3",
+    "rustc": "rustc 1.94.1 (e408947bf 2026-03-25)",
+    "cargo": "cargo 1.94.1 (29ea6fb6a 2026-03-24)",
+    "gcc": "gcc (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)",
+    "bwrap": "bubblewrap 0.13.1",
+    "git": "git version 2.56.1"
+  },
+  "frozen_spec_v2_sha256": "194ae0b1f02c36149874d1a8141d6b5f4775e01e3bd6f42ec3e4493335b8acfa",
+  "orig_requirements_json_sha256": "1972acc33122f710fbf3bd00350e1cc2d3834d706e1369d9d4d1ddc1861ef609",
+  "orig_build_gaps_py_sha256": "60fd626b796cc079e172c64968ab969ac0ace21dcd8906acb074dca3ac129b92",
+  "binaries": {
+    "release": {
+      "path": "code-companion-rs/target/release/code-companion",
+      "sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+      "worker_propagation_1w": {
+        "cli_workers_arg": 1,
+        "env_TOKIO_WORKER_THREADS_passed_to_children": "1",
+        "env_TRIAL_TEST_WORKERS": "1",
+        "proc_comm_observation": {
+          "requested_workers": 1,
+          "observed": {
+            "pid": 2081014,
+            "tokio_rt_threads": 2,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 3
+          },
+          "comparison_workers": 4,
+          "comparison_observed": {
+            "pid": 2081027,
+            "tokio_rt_threads": 5,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 6
+          },
+          "thread_delta": -3,
+          "expected_delta": -3,
+          "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+        }
+      },
+      "worker_propagation_4w": {
+        "cli_workers_arg": 4,
+        "env_TOKIO_WORKER_THREADS_passed_to_children": "4",
+        "env_TRIAL_TEST_WORKERS": "4",
+        "proc_comm_observation": {
+          "requested_workers": 4,
+          "observed": {
+            "pid": 2139133,
+            "tokio_rt_threads": 5,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 6
+          },
+          "comparison_workers": 1,
+          "comparison_observed": {
+            "pid": 2139143,
+            "tokio_rt_threads": 2,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 3
+          },
+          "thread_delta": 3,
+          "expected_delta": 3,
+          "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+        }
+      },
+      "original_21_1w": {
+        "passed": 18,
+        "failed": 3,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "original_21_4w": {
+        "passed": 18,
+        "failed": 3,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "diagnostic_6_1w": {
+        "passed": 2,
+        "failed": 4,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "diagnostic_6_4w": {
+        "passed": 2,
+        "failed": 4,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      }
+    },
+    "combined_r52": {
+      "source_builder": "evaluation/parallel_review/assemble.py",
+      "sha256": "37530442b8bfa03e6e4b76362c4586e3a2be1a8f99a09491b42d44347a05a75e",
+      "build_inputs_sha256": "296f276b990b00098f58b779a970dc02a9260ca52f3dfd23da36fa0331973b73",
+      "worker_propagation_1w": {
+        "cli_workers_arg": 1,
+        "env_TOKIO_WORKER_THREADS_passed_to_children": "1",
+        "env_TRIAL_TEST_WORKERS": "1",
+        "proc_comm_observation": {
+          "requested_workers": 1,
+          "observed": {
+            "pid": 2150524,
+            "tokio_rt_threads": 2,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 3
+          },
+          "comparison_workers": 4,
+          "comparison_observed": {
+            "pid": 2150532,
+            "tokio_rt_threads": 5,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 6
+          },
+          "thread_delta": -3,
+          "expected_delta": -3,
+          "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+        }
+      },
+      "worker_propagation_4w": {
+        "cli_workers_arg": 4,
+        "env_TOKIO_WORKER_THREADS_passed_to_children": "4",
+        "env_TRIAL_TEST_WORKERS": "4",
+        "proc_comm_observation": {
+          "requested_workers": 4,
+          "observed": {
+            "pid": 2358315,
+            "tokio_rt_threads": 5,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 6
+          },
+          "comparison_workers": 1,
+          "comparison_observed": {
+            "pid": 2358324,
+            "tokio_rt_threads": 2,
+            "tokio_comms": [
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_thread_comms": [
+              "code-companion",
+              "tokio-rt-worker",
+              "tokio-rt-worker"
+            ],
+            "all_threads": 3
+          },
+          "thread_delta": 3,
+          "expected_delta": 3,
+          "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+        }
+      },
+      "original_21_1w": {
+        "passed": 19,
+        "failed": 2,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "original_21_4w": {
+        "passed": 19,
+        "failed": 2,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "diagnostic_6_1w": {
+        "passed": 1,
+        "failed": 5,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "diagnostic_6_4w": {
+        "passed": 1,
+        "failed": 5,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+test_binding_and_protection (__main__.Work.test_binding_and_protection) ... ok
+test_excluded_inputs (__main__.Work.test_excluded_inputs) ... ok
+test_failed_snapshot_never_invents_undo (__main__.Work.test_failed_snapshot_never_invents_undo) ... ok
+test_failure_preserves_ordinary_policy (__main__.Work.test_failure_preserves_ordinary_policy) ... ok
+test_interrupted_call_kept_across_restart (__main__.Work.test_interrupted_call_kept_across_restart) ... ok
+test_ledger_tamper (__main__.Work.test_ledger_tamper) ... ok
+test_no_project_control_or_content_in_task (__main__.Work.test_no_project_control_or_content_in_task) ... ok
+test_overlapping_sessions_and_switch (__main__.Work.test_overlapping_sessions_and_switch) ... ok
+test_stalled_observer_records_gap_without_blocking_tool (__main__.Work.test_stalled_observer_records_gap_without_blocking_tool) ... ok
+test_unlinked_clients_and_external_edits (__main__.Work.test_unlinked_clients_and_external_edits) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 2.722s
+
+OK
+binary 819322a36ce9aab8632b68ad434b02dfb44b2813efb82f9a4aa6b6d3a1716ddf

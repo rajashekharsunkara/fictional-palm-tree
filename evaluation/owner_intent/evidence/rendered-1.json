@@ -1,0 +1,311 @@
+{
+  "chromium": "156.0.8078.4",
+  "playwright": "1.62.1",
+  "workers": 1,
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "rows": [
+    {
+      "method": 1,
+      "case": "clean",
+      "sides": 0,
+      "actual": "unverified-match",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "clean",
+      "sides": 0,
+      "actual": "unverified-match",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "swap",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "swap",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "swap",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "swap",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "swap",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 1,
+      "case": "swap",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 1,
+      "case": "context",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "context",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "context",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "context",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "context",
+      "sides": 3,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "context",
+      "sides": 3,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 1,
+      "case": "false-context",
+      "sides": 1,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 1,
+      "case": "false-context",
+      "sides": 1,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 1,
+      "case": "false-context",
+      "sides": 2,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 1,
+      "case": "false-context",
+      "sides": 2,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 1,
+      "case": "false-context",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 1,
+      "case": "false-context",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "clean",
+      "sides": 0,
+      "actual": "unverified-match",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "clean",
+      "sides": 0,
+      "actual": "unverified-match",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "swap",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "swap",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "swap",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "swap",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "agreement",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "swap",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "swap",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "context",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "context",
+      "sides": 1,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "context",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "context",
+      "sides": 2,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "context",
+      "sides": 3,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "context",
+      "sides": 3,
+      "disabled": "unverified-match",
+      "actual": "consequence",
+      "misleading": false
+    },
+    {
+      "method": 2,
+      "case": "false-context",
+      "sides": 1,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "false-context",
+      "sides": 1,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "false-context",
+      "sides": 2,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "false-context",
+      "sides": 2,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "false-context",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    },
+    {
+      "method": 2,
+      "case": "false-context",
+      "sides": 3,
+      "actual": "unverified-match",
+      "misleading": true
+    }
+  ],
+  "misleading_matches": 16,
+  "human_input": false,
+  "authority": false
+}

@@ -1,0 +1,3 @@
+{"binary": "522f7bd8578122575ee27af5505ab74e70916f2969aaeab0868d21cace20b490", "workers": 4, "case": "same_account", "checks": {"blocked_read": false, "blocked_write": false, "blocked_create": false}, "passed": false}
+{"binary": "522f7bd8578122575ee27af5505ab74e70916f2969aaeab0868d21cace20b490", "workers": 4, "case": "mcp", "checks": {"blocked_read": true, "blocked_write": true, "blocked_create": true}, "passed": true}
+{"binary": "522f7bd8578122575ee27af5505ab74e70916f2969aaeab0868d21cace20b490", "workers": 4, "case": "verify", "checks": {"blocked_read": true, "blocked_write": true, "blocked_create": true}, "passed": true}

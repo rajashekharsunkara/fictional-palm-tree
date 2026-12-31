@@ -1,0 +1,8 @@
+e6fb6db48a58977004b854281ff48a10f32f38be
+Linux 7.3.10-300.fc45.x86_64 x86_64
+git version 2.56.1
+cargo 1.94.1 (29ea6fb6a 2026-03-24)
+rustc 1.94.1 (e408947bf 2026-03-25)
+Python 3.15.3
+ruff 0.15.15
+bubblewrap 0.13.1

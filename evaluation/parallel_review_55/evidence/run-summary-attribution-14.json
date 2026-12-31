@@ -1,0 +1,208 @@
+{
+  "plain_sha256": "cea729ba4f36ab2663facb78956d4ae1b8320901976e3f8de605eb24ba8d0bd0",
+  "writer_probe_sha256": "23f6132cc4db36a582fe2c6eea4e43b8f24580065688ab9219a8d006023feda0",
+  "attr_probe_sha256": "21ced33470abdfa9cd4de4fe7f6f9f0e9381af1798779e7e3f669311ff706ce0",
+  "worker_propagation": {
+    "1": {
+      "requested_workers": 1,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "os_thread_count": 3,
+      "tokio_rt_worker_threads": 2,
+      "comms": [
+        "code-companion-",
+        "tokio-rt-worker",
+        "tokio-rt-worker"
+      ]
+    },
+    "4": {
+      "requested_workers": 4,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "os_thread_count": 6,
+      "tokio_rt_worker_threads": 5,
+      "comms": [
+        "code-companion-",
+        "tokio-rt-worker",
+        "tokio-rt-worker",
+        "tokio-rt-worker",
+        "tokio-rt-worker",
+        "tokio-rt-worker"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "label": "attr-verify-1w",
+      "exit": 0,
+      "elapsed_s": 60.72,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/attr-verify-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "attr-live-preimage-1w",
+      "exit": 0,
+      "elapsed_s": 3.8,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/attr-live-preimage-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "overlap-probe-1w",
+      "exit": 0,
+      "elapsed_s": 1.54,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": "evidence/overlap-probe-1w.json",
+      "stderr_file": "evidence/overlap-probe-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "overlap-release-1w",
+      "exit": 0,
+      "elapsed_s": 4.22,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": "evidence/overlap-release-1w.json",
+      "stderr_file": "evidence/overlap-release-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "capture-gaps-1w",
+      "exit": 0,
+      "elapsed_s": 6.11,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": null,
+      "stderr_file": "evidence/capture-gaps-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "r51-late-1w",
+      "exit": 0,
+      "elapsed_s": 0.99,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": "evidence/r51-late-1w.json",
+      "stderr_file": "evidence/r51-late-1w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "r51-rollback-1w",
+      "exit": 1,
+      "elapsed_s": 0.46,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "1",
+      "TOKIO_WORKER_THREADS": "1",
+      "stdout_file": "evidence/r51-rollback-1w.json",
+      "stderr_file": "evidence/r51-rollback-1w.stderr.txt",
+      "stderr_tail": [
+        "joint rollback undetected"
+      ]
+    },
+    {
+      "label": "attr-verify-4w",
+      "exit": 0,
+      "elapsed_s": 70.9,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/attr-verify-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "attr-live-preimage-4w",
+      "exit": 0,
+      "elapsed_s": 3.38,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/attr-live-preimage-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "overlap-probe-4w",
+      "exit": 0,
+      "elapsed_s": 1.31,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": "evidence/overlap-probe-4w.json",
+      "stderr_file": "evidence/overlap-probe-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "overlap-release-4w",
+      "exit": 0,
+      "elapsed_s": 3.63,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": "evidence/overlap-release-4w.json",
+      "stderr_file": "evidence/overlap-release-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "capture-gaps-4w",
+      "exit": 0,
+      "elapsed_s": 6.66,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": null,
+      "stderr_file": "evidence/capture-gaps-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "r51-late-4w",
+      "exit": 0,
+      "elapsed_s": 0.94,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": "evidence/r51-late-4w.json",
+      "stderr_file": "evidence/r51-late-4w.stderr.txt",
+      "stderr_tail": []
+    },
+    {
+      "label": "r51-rollback-4w",
+      "exit": 1,
+      "elapsed_s": 0.5,
+      "interrupted": false,
+      "timed_out": false,
+      "TRIAL_TEST_WORKERS": "4",
+      "TOKIO_WORKER_THREADS": "4",
+      "stdout_file": "evidence/r51-rollback-4w.json",
+      "stderr_file": "evidence/r51-rollback-4w.stderr.txt",
+      "stderr_tail": [
+        "joint rollback undetected"
+      ]
+    }
+  ]
+}

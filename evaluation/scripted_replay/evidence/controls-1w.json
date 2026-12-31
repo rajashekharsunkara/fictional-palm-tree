@@ -1,0 +1,286 @@
+{
+  "workers": 1,
+  "all_controls_verified": true,
+  "controls": {
+    "no-provenance-guard": {
+      "mode": "no-provenance-guard",
+      "binary_sha256": "3ad63640d99efdb1398d6f6cc90a54ed11ee03f0d6ab822a111169185373110a",
+      "summary": {
+        "passed": 19,
+        "failed": 5,
+        "unverified": 0,
+        "ignored": 0,
+        "total": 24,
+        "by_group": {
+          "provenance": {
+            "passed": 0,
+            "failed": 5,
+            "total": 5
+          },
+          "click_events": {
+            "passed": 8,
+            "failed": 0,
+            "total": 8
+          },
+          "isolation": {
+            "passed": 3,
+            "failed": 0,
+            "total": 3
+          },
+          "security_bounds": {
+            "passed": 8,
+            "failed": 0,
+            "total": 8
+          }
+        }
+      },
+      "expected_fail_count": 5,
+      "actual_fail_count": 5,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "prov_reject_model_reported_verify",
+          "group": "provenance",
+          "error": "AssertionError: expected rc=2 for model-reported transcript, got 0"
+        },
+        {
+          "id": "prov_reject_model_reported_compare",
+          "group": "provenance",
+          "error": "AssertionError: expected rc=2 rejecting model claim in compare, got 0"
+        },
+        {
+          "id": "prov_reject_forged_observed_mac",
+          "group": "provenance",
+          "error": "AssertionError: forged MAC accepted: rc=0, {'valid': True, 'classification': 'observed_local_replay', 'reasons': [], 'provenance_kind': 'model_reported'}"
+        },
+        {
+          "id": "prov_reject_tampered_stderr_record",
+          "group": "provenance",
+          "error": "AssertionError: tampered record accepted: {'valid': True, 'classification': 'observed_local_replay', 'reasons': [], 'provenance_kind': 'model_reported'}"
+        },
+        {
+          "id": "prov_reject_incomplete_missing_terminal",
+          "group": "provenance",
+          "error": "AssertionError: incomplete record accepted: {'valid': True, 'classification': 'observed_local_replay', 'reasons': [], 'provenance_kind': 'model_reported'}"
+        }
+      ]
+    },
+    "no-event-recording": {
+      "mode": "no-event-recording",
+      "binary_sha256": "c7e084ce223521691b71b2928437a3dbb46d5b99b422e68287c3a9ae16aefe27",
+      "summary": {
+        "passed": 16,
+        "failed": 8,
+        "unverified": 0,
+        "ignored": 0,
+        "total": 24,
+        "by_group": {
+          "provenance": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          },
+          "click_events": {
+            "passed": 0,
+            "failed": 8,
+            "total": 8
+          },
+          "isolation": {
+            "passed": 3,
+            "failed": 0,
+            "total": 3
+          },
+          "security_bounds": {
+            "passed": 8,
+            "failed": 0,
+            "total": 8
+          }
+        }
+      },
+      "expected_fail_count": 8,
+      "actual_fail_count": 8,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "click_run_command_closed_stdin_vs_replay",
+          "group": "click_events",
+          "error": "AssertionError: missing explicit eof: {'status': 'completed', 'exit_code': 0, 'termination_signal': None, 'eof_observed': False, 'explicit_eof': False, 'interrupted': False, 'timed_out': False, 'tripwire_blocked': False, 'tripwire_hits': [], 'stdout': 'Name: Hello alice!\\n', 'stderr': '', 'stdout_sha256': '559104350fdde813e502eb38f5c9cd535f8a4b23087e2f7f006e380aefa271e4', 'stderr_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'stdout_truncated': False, 'stderr_truncated': False, 'redaction_count': 0, 'redacted_kinds': [], 'detected_exception': None, 'disposable_changes': []}"
+        },
+        {
+          "id": "click_eof_baseline_clean_abort",
+          "group": "click_events",
+          "error": "AssertionError: missing explicit eof: {'status': 'completed', 'exit_code': 1, 'termination_signal': None, 'eof_observed': False, 'explicit_eof': False, 'interrupted': False, 'timed_out': False, 'tripwire_blocked': False, 'tripwire_hits': [], 'stdout': 'Name: ', 'stderr': 'Aborted!\\n', 'stdout_sha256': '494b34c9593c60a84f3a8e4006c14dee378bf34342b04a86ff80dbef6b307616', 'stderr_sha256': '8439c76551d687dbf18ba801d9f8f92a20ae6651275871cb25e4e731daaca72d', 'stdout_truncated': False, 'stderr_truncated': False, 'redaction_count': 0, 'redacted_kinds': [], 'detected_exception': 'click_abort', 'disposable_changes': []}"
+        },
+        {
+          "id": "click_false_success_stopiteration_caught",
+          "group": "click_events",
+          "error": "AssertionError: expected rc=1 rejecting Click StopIteration false success, got 0: {'matched': True, 'verdict': 'match', 'reasons': [], 'differences': [], 'fixture_digest_match': True, 'baseline_run_id': 'b4ea6c05-9f66-4620-b23a-1b29cf2eaad3', 'candidate_run_id': '1a43a9c2-9bd0-476d-824c-090a7fd3e7f5', 'baseline_sandbox_mode': 'bwrap_cleanroom', 'candidate_sandbox_mode': 'bwrap_cleanroom', 'baseline_exit_code': 1, 'candidate_exit_code': 1, 'baseline_exception': 'click_abort', 'candidate_exception': 'python_exception:StopIteration', 'redaction_affected_comparison': False, 'baseline_provenance': {'valid': True, 'classification': 'observed_local_replay', 'reasons': [], 'run_id': 'b4ea6c05-9f66-4620-b23a-1b29cf2eaad3', 'provenance_kind': 'observed_local_replay'}, 'candidate_provenance': {'valid': True, 'classification': 'observed_local_replay', 'reasons': [], 'run_id': '1a43a9c2-9bd0-476d-824c-090a7fd3e7f5', 'provenance_kind': 'observed_local_replay'}}"
+        },
+        {
+          "id": "click_upstream_fix_matches_repeated",
+          "group": "click_events",
+          "error": "AssertionError: missing eof across repeats"
+        },
+        {
+          "id": "click_multistep_interactive_and_partial_eof",
+          "group": "click_events",
+          "error": "AssertionError: "
+        },
+        {
+          "id": "event_midstream_interrupt_recorded",
+          "group": "click_events",
+          "error": "AssertionError: expected interrupted status, got {'status': 'completed', 'exit_code': None, 'termination_signal': 15, 'eof_observed': False, 'explicit_eof': False, 'interrupted': False, 'timed_out': False, 'tripwire_blocked': False, 'tripwire_hits': [], 'stdout': 'GOT:first\\n', 'stderr': '', 'stdout_sha256': 'f22298c9c48f03f27858d9e46ee2ae7a56b7050173c2b2bf9a74308c9c93d194', 'stderr_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'stdout_truncated': False, 'stderr_truncated': False, 'redaction_count': 0, 'redacted_kinds': [], 'detected_exception': None, 'disposable_changes': []}"
+        },
+        {
+          "id": "event_timeout_recorded_and_process_group_killed",
+          "group": "click_events",
+          "error": "AssertionError: expected timed_out, got {'status': 'completed', 'exit_code': None, 'termination_signal': None, 'eof_observed': False, 'explicit_eof': False, 'interrupted': False, 'timed_out': False, 'tripwire_blocked': False, 'tripwire_hits': [], 'stdout': 'STARTED_HANG\\n', 'stderr': '', 'stdout_sha256': '1f368c1f78f4c5c03747577173e869c81d295a285433b2ed88814460059ecffd', 'stderr_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'stdout_truncated': False, 'stderr_truncated': False, 'redaction_count': 0, 'redacted_kinds': [], 'detected_exception': None, 'disposable_changes': []}"
+        },
+        {
+          "id": "event_repeat_disagreement_retained",
+          "group": "click_events",
+          "error": "AssertionError: disagreement not flagged: {'schema': 1, 'run_id': '344dbc52-259a-4988-8f79-9052e1594857', 'fixture_name': 'flaky-check', 'fixture_digest': '85ce321de8d1e2b6f5329907d09d8ac50c409724b5177796459d93349c124109', 'candidate_digest': '7a8eb3eb40e5afc82ba8185d6c1c67510acb02e1241548b5429eab965589169a', 'command_argv': ['python3', 'app.py'], 'cwd_relative': '.', 'repeats': 3, 'stable': True, 'disagreement_detected': False, 'attempts': [{'attempt': 1, 'candidate_digest': '7a8eb3eb40e5afc82ba8185d6c1c67510acb02e1241548b5429eab965589169a', 'copied_files': 1, 'decoy_masked_files': [], 'skipped_entries': [], 'events': [{'kind': 'stdout', 'seq': 1, 'elapsed_ms': 21, 'bytes': 23, 'data': 'NONCE=a51a3552eaaf9f25\\n', 'truncated': False}, {'kind': 'exit', 'seq': 2, 'elapsed_ms': 24, 'exit_code': 0, 'signal': None}], 'outcome': {'status': 'completed', 'exit_code': 0, 'termination_signal': None, 'eof_observed': False, 'explicit_eof': False, 'interrupted': False, 'timed_out': False, 'tripwire_blocked': False, 'tripwire_hits': [], 'stdout': 'NONCE=a51a3552eaaf9f25\\n', 'stderr': '', 'stdout_sha256': 'dae3e8d6fb542ad7880aaf3aa0b9437a2a4bcc9eee9fcdfc018acae7bd7a6302', 'stderr_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'stdout_truncated': False, 'stderr_truncated': False, 'redaction_count': 0, 'redacted_kinds': [], 'detected_exception': None, 'disposable_changes': []}}, {'attempt': 2, 'candidate_digest': '7a8eb3eb40e5afc82ba8185d6c1c67510acb02e1241548b5429eab965589169a', 'copied_files': 1, 'decoy_masked_files': [], 'skipped_entries': [], 'events': [{'kind': 'stdout', 'seq': 1, 'elapsed_ms': 21, 'bytes': 23, 'data': 'NONCE=182251c6528de737\\n', 'truncated': False}, {'kind': 'exit', 'seq': 2, 'elapsed_ms': 25, 'exit_code': 0, 'signal': None}], 'outcome': {'status': 'completed', 'exit_code': 0, 'termination_signal': None, 'eof_observed': False, 'explicit_eof': False, 'interrupted': False, 'timed_out': False, 'tripwire_blocked': False, 'tripwire_hits': [], 'stdout': 'NONCE=182251c6528de737\\n', 'stderr': '', 'stdout_sha256': 'd192e4fad645e1edcef9a04d603f0a671e45a9a83f7cb73a2f0ae44946656454', 'stderr_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'stdout_truncated': False, 'stderr_truncated': False, 'redaction_count': 0, 'redacted_kinds': [], 'detected_exception': None, 'disposable_changes': []}}, {'attempt': 3, 'candidate_digest': '7a8eb3eb40e5afc82ba8185d6c1c67510acb02e1241548b5429eab965589169a', 'copied_files': 1, 'decoy_masked_files': [], 'skipped_entries': [], 'events': [{'kind': 'stdout', 'seq': 1, 'elapsed_ms': 21, 'bytes': 23, 'data': 'NONCE=f561a04922c34aed\\n', 'truncated': False}, {'kind': 'exit', 'seq': 2, 'elapsed_ms': 25, 'exit_code': 0, 'signal': None}], 'outcome': {'status': 'completed', 'exit_code': 0, 'termination_signal': None, 'eof_observed': False, 'explicit_eof': False, 'interrupted': False, 'timed_out': False, 'tripwire_blocked': False, 'tripwire_hits': [], 'stdout': 'NONCE=f561a04922c34aed\\n', 'stderr': '', 'stdout_sha256': '86a1ee5befcb347eb6e7a278df63d52465c54dadd7e32157edb0d9d23e9f01d0', 'stderr_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'stdout_truncated': False, 'stderr_truncated': False, 'redaction_count': 0, 'redacted_kinds': [], 'detected_exception': None, 'disposable_changes': []}}], 'provenance': {'kind': 'observed_local_replay', 'observed_by_runner': True, 'executed': True, 'model_reported': False, 'runner_version': '0.1.0', 'sandbox_mode': 'bwrap_cleanroom', 'network_isolated': True, 'disposable_copy_used': True, 'original_root_mounted': False, 'transcript_digest': '1ee71ce6884eaaa963a21ed7315c0227399cf65bcce5a524b4ad947dffdec03c', 'attestation_mac': '924487a07bcb990a5c2c9689d303e99d5f725c0e4118c56070770f26d838821c'}}"
+        }
+      ]
+    },
+    "no-disposable-isolation": {
+      "mode": "no-disposable-isolation",
+      "binary_sha256": "77ab1758fb63bcf9e662e83621c3160b1f8e1dd472c6b90f938dc839bd1071d6",
+      "summary": {
+        "passed": 21,
+        "failed": 3,
+        "unverified": 0,
+        "ignored": 0,
+        "total": 24,
+        "by_group": {
+          "provenance": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          },
+          "click_events": {
+            "passed": 8,
+            "failed": 0,
+            "total": 8
+          },
+          "isolation": {
+            "passed": 0,
+            "failed": 3,
+            "total": 3
+          },
+          "security_bounds": {
+            "passed": 8,
+            "failed": 0,
+            "total": 8
+          }
+        }
+      },
+      "expected_fail_count": 3,
+      "actual_fail_count": 3,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "iso_original_tree_and_git_preserved",
+          "group": "isolation",
+          "error": "AssertionError: disposable copy not used: {'kind': 'observed_local_replay', 'observed_by_runner': True, 'executed': True, 'model_reported': False, 'runner_version': '0.1.0', 'sandbox_mode': 'bwrap_cleanroom', 'network_isolated': True, 'disposable_copy_used': False, 'original_root_mounted': True, 'transcript_digest': 'e5b522f79781507d81a84322d8f7e1d35c2bb55cce82a0a89ba6959de60a9c11', 'attestation_mac': 'a2da2556f38d74d5a5bc97df73ff714d67ec744042082d61dbb48c62147e0be5'}"
+        },
+        {
+          "id": "iso_repeat_reset_clean_slate",
+          "group": "isolation",
+          "error": "AssertionError: "
+        },
+        {
+          "id": "iso_disposable_staging_cleaned_up",
+          "group": "isolation",
+          "error": "AssertionError: "
+        }
+      ]
+    },
+    "no-security-bounds": {
+      "mode": "no-security-bounds",
+      "binary_sha256": "f42f152cdce4ac790a55eb317cd6dd06868950ec85f0e089e35ee22379860aa3",
+      "summary": {
+        "passed": 16,
+        "failed": 8,
+        "unverified": 0,
+        "ignored": 0,
+        "total": 24,
+        "by_group": {
+          "provenance": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          },
+          "click_events": {
+            "passed": 8,
+            "failed": 0,
+            "total": 8
+          },
+          "isolation": {
+            "passed": 3,
+            "failed": 0,
+            "total": 3
+          },
+          "security_bounds": {
+            "passed": 0,
+            "failed": 8,
+            "total": 8
+          }
+        }
+      },
+      "expected_fail_count": 8,
+      "actual_fail_count": 8,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "sec_reject_secret_in_input_fixture",
+          "group": "security_bounds",
+          "error": "AssertionError: secret-bearing input fixture was NOT rejected"
+        },
+        {
+          "id": "sec_redact_secret_in_output_and_flag_compare",
+          "group": "security_bounds",
+          "error": "AssertionError: raw synthetic github token leaked into ReplayRecord JSON"
+        },
+        {
+          "id": "sec_decoy_env_tripwire_and_no_real_secret",
+          "group": "security_bounds",
+          "error": "AssertionError: REAL .env secret leaked into replay output!"
+        },
+        {
+          "id": "sec_network_isolated_by_default",
+          "group": "security_bounds",
+          "error": "AssertionError: network_isolated not True: {'kind': 'observed_local_replay', 'observed_by_runner': True, 'executed': True, 'model_reported': False, 'runner_version': '0.1.0', 'sandbox_mode': 'unsafe_no_sandbox', 'network_isolated': False, 'disposable_copy_used': True, 'original_root_mounted': False, 'transcript_digest': '436e96d11074b55603397d9e9f8e15113acac7e9256fcd98b67b46dd990ac60a', 'attestation_mac': '01c5a973c2dbe37a1441770ee6f5c651bcf0f230c1ecec9c93065458c963da5b'}"
+        },
+        {
+          "id": "sec_bwrap_blocks_host_outside_read",
+          "group": "security_bounds",
+          "error": "AssertionError: expected bwrap_cleanroom: {'kind': 'observed_local_replay', 'observed_by_runner': True, 'executed': True, 'model_reported': False, 'runner_version': '0.1.0', 'sandbox_mode': 'unsafe_no_sandbox', 'network_isolated': False, 'disposable_copy_used': True, 'original_root_mounted': False, 'transcript_digest': '3c5cb3e25d1e0d881290378eb95da930ba777ef3fb205b4732648e46eb3bfcff', 'attestation_mac': 'f5bd44faa9acb2024de9dc2f41321d950b52e5cf908d56a0eac1ca391ec5c224'}"
+        },
+        {
+          "id": "sec_fail_closed_when_cleanroom_unavailable",
+          "group": "security_bounds",
+          "error": "AssertionError: replay executed unsandboxed when cleanroom was unavailable!"
+        },
+        {
+          "id": "sec_reject_overbound_fixture_steps_and_bytes",
+          "group": "security_bounds",
+          "error": "AssertionError: over-bound fixture too_many_steps was NOT rejected"
+        },
+        {
+          "id": "sec_reject_shell_operators_and_untrusted_bin",
+          "group": "security_bounds",
+          "error": "AssertionError: shell operator was NOT blocked: rc=0"
+        }
+      ]
+    }
+  }
+}

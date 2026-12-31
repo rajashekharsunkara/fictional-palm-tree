@@ -1,0 +1,27 @@
+{
+  "release": "ffa9ed036579c011a7b4eba857f1fe10bc8fdc46dea7c7bf2f4aad4db09ba3e9",
+  "source_base": "e6fb6db48a58977004b854281ff48a10f32f38be",
+  "prior": {
+    "exit": 1,
+    "pytest": [
+      "passed"
+    ],
+    "critical_pem_lines": [
+      27,
+      31,
+      35,
+      40,
+      102,
+      108
+    ],
+    "text_digest": "6a50e0e5a8c62ae411f57627a7cc91de43ebc4cf2e39fcbbbb96ecacab4b493b"
+  },
+  "current": {
+    "exit": 0,
+    "pytest": [
+      "passed"
+    ],
+    "critical_pem_lines": [],
+    "text_digest": "c0ceb42d3abd338d9d2bf74f268aa5f27822f01577c255a72a6376c3a1e35c6e"
+  }
+}

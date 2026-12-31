@@ -1,0 +1,1 @@
+Per run: 9 file controls, 46 paired protocol cases, 3 scripted paths, 93 write/undo pairs. Matching results at 1 and 4 workers.

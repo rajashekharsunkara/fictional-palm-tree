@@ -1,0 +1,15 @@
+Intermediate build before yielding the runtime worker
+ed1f66d6079484132defe05c7d800e1121367fc8549e2a3da3ddafeea7084c83
+Traceback (most recent call last):
+  File "evaluation/cancellation/windows.py", line 190, in <module>
+    rows.append(window(fixture, *case))
+                ~~~~~~^^^^^^^^^^^^^^^^
+  File "evaluation/cancellation/windows.py", line 100, in window
+    cancel(c)
+    ~~~~~~^^^
+  File "evaluation/cancellation/windows.py", line 26, in cancel
+    reply = json.loads(client._lines.get(timeout=10))
+                       ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/usr/lib64/python3.15/queue.py", line 209, in get
+    raise Empty
+_queue.Empty

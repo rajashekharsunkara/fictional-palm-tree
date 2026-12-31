@@ -1,0 +1,14 @@
+{
+  "binary": "d304bed2306afa0b8a37a1cbbf15d8a49558fbb469b636078d72a0af8d5c5f98",
+  "writes": 501,
+  "undos": 501,
+  "journal_entries": 500,
+  "first_edit_expired": true,
+  "first_observation_preserved": true,
+  "task_operations": 1002,
+  "ledger": "matched",
+  "restart_undo": true,
+  "task_bytes": 674848,
+  "elapsed_first_50_pairs_seconds": 10.969,
+  "elapsed_last_50_pairs_seconds": 12.751
+}

@@ -1,0 +1,523 @@
+--- a/crates/cc-storage/src/operations.rs
++++ b/crates/cc-storage/src/operations.rs
+@@ -11,6 +11,7 @@
+ 
+ use chrono::Utc;
+ use serde::{Deserialize, Serialize};
++use sha2::{Digest, Sha256};
+ 
+ use crate::{
+     ensure_state_dir, set_owner_only_permissions, CaptureStatus, FileLockGuard, StorageError,
+@@ -61,16 +62,15 @@
+     pub note: Option<String>,
+ }
+ 
+-fn default_operations_version() -> u32 {
+-    1
+-}
+-
+-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
++#[derive(Debug, Clone, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
+ struct OperationsDisk {
+-    #[serde(default = "default_operations_version")]
+     version: u32,
+-    #[serde(default)]
+     records: Vec<OperationRecord>,
++}
++
++fn unavailable() -> StorageError {
++    StorageError::InvalidInput("Operation history incomplete or unavailable".into())
+ }
+ 
+ /// Advisory liveness lock held by an active server session for the lifetime of the process.
+@@ -134,6 +134,9 @@
+     /// Acquires an exclusive advisory liveness lock for `session_id` under `.code-companion/op_sessions/`.
+     pub fn acquire_session_lock(&self, session_id: &str) -> Result<SessionLockGuard, StorageError> {
+         ensure_private_dir(&self.sessions_dir)?;
++        if !self.sessions_dir.symlink_metadata()?.is_dir() {
++            return Err(unavailable());
++        }
+         let path = self.session_lock_path(session_id);
+         let file = open_session_lock_file(&path)?;
+         lock_session_file(&file, false)?;
+@@ -165,10 +168,50 @@
+             .lock
+             .lock()
+             .unwrap_or_else(|poisoned| poisoned.into_inner());
+-        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+-        let mut disk = self.load_unlocked()?;
+-        if disk.version == 0 {
+-            disk.version = default_operations_version();
++        let mut guard = self.guard(true)?;
++        let mut disk = self.load_unlocked(&guard)?;
++        if disk.records.iter().any(|r| r.operation_id == operation_id) {
++            return Err(unavailable());
++        }
++        // A pre-crash undo receipt can still match a later independent save.
++        // Refuse even in-memory and batch undo before entering either handler.
++        if tool == "undo_last_edit"
++            && disk.records.iter().any(|r| {
++                matches!(
++                    r.state,
++                    OperationState::Incomplete | OperationState::InProgress
++                )
++            })
++        {
++            return Err(StorageError::InvalidInput(
++                "Interrupted or incomplete operation. Undo refused.".into(),
++            ));
++        }
++        // A partial undo has its own per-file retry markers. A live writer
++        // can also still own the verified in-memory snapshot for its edit.
++        if tool == "undo_last_edit"
++            && disk.records.iter().any(|r| {
++                r.state == OperationState::Partial
++                    && r.tool != "undo_last_edit"
++                    && r.session_id != session_id
++            })
++        {
++            return Err(StorageError::InvalidInput(
++                "Partial edit without reliable undo journal".into(),
++            ));
++        }
++        if disk.records.len() == MAX_OPERATION_RECORDS {
++            let victim = disk
++                .records
++                .iter()
++                .position(|r| {
++                    r.state == OperationState::Completed
++                        && r.finished_at.is_some()
++                        && !r.interrupted_on_restart
++                        && matches!(r.capture_status, None | Some(CaptureStatus::Complete))
++                })
++                .ok_or_else(unavailable)?;
++            disk.records.remove(victim);
+         }
+         let record = OperationRecord {
+             operation_id: operation_id.to_string(),
+@@ -185,11 +228,7 @@
+             note: None,
+         };
+         disk.records.push(record.clone());
+-        if disk.records.len() > MAX_OPERATION_RECORDS {
+-            let excess = disk.records.len() - MAX_OPERATION_RECORDS;
+-            disk.records.drain(0..excess);
+-        }
+-        self.save_unlocked(&disk)?;
++        self.save_unlocked(&disk, &mut guard)?;
+         Ok(record)
+     }
+ 
+@@ -207,8 +246,8 @@
+             .lock
+             .lock()
+             .unwrap_or_else(|poisoned| poisoned.into_inner());
+-        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+-        let mut disk = self.load_unlocked()?;
++        let mut guard = self.guard(true)?;
++        let mut disk = self.load_unlocked(&guard)?;
+         let mut updated = false;
+         if let Some(rec) = disk
+             .records
+@@ -216,6 +255,14 @@
+             .rev()
+             .find(|r| r.operation_id == operation_id)
+         {
++            if rec.state != OperationState::InProgress
++                || !matches!(
++                    state,
++                    OperationState::Completed | OperationState::Partial | OperationState::Failed
++                )
++            {
++                return Err(unavailable());
++            }
+             rec.state = state;
+             if capture_status.is_some() {
+                 rec.capture_status = capture_status;
+@@ -234,7 +281,7 @@
+             updated = true;
+         }
+         if updated {
+-            self.save_unlocked(&disk)?;
++            self.save_unlocked(&disk, &mut guard)?;
+         }
+         Ok(updated)
+     }
+@@ -253,8 +300,8 @@
+             .lock
+             .lock()
+             .unwrap_or_else(|poisoned| poisoned.into_inner());
+-        let _os_lock = FileLockGuard::lock_exclusive(&self.lock_path)?;
+-        let mut disk = self.load_unlocked()?;
++        let mut guard = self.guard(true)?;
++        let mut disk = self.load_unlocked(&guard)?;
+         let mut transitioned = Vec::new();
+         let now = Utc::now().to_rfc3339();
+         let mut stale_lock_paths = Vec::new();
+@@ -281,7 +328,7 @@
+         }
+ 
+         if !transitioned.is_empty() {
+-            self.save_unlocked(&disk)?;
++            self.save_unlocked(&disk, &mut guard)?;
+             for path in stale_lock_paths {
+                 let _ = fs::remove_file(path);
+             }
+@@ -295,8 +342,8 @@
+             .lock
+             .lock()
+             .unwrap_or_else(|poisoned| poisoned.into_inner());
+-        let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
+-        Ok(self.load_unlocked()?.records)
++        let guard = self.guard(false)?;
++        Ok(self.load_unlocked(&guard)?.records)
+     }
+ 
+     /// Returns all records marked `Incomplete` (interrupted on restart).
+@@ -346,37 +393,73 @@
+         self.sessions_dir.join(format!("{leaf}.lock"))
+     }
+ 
+-    fn load_unlocked(&self) -> Result<OperationsDisk, StorageError> {
+-        let raw = match fs::read_to_string(&self.journal_path) {
+-            Ok(raw) => raw,
+-            Err(err) if err.kind() == io::ErrorKind::NotFound => {
++    // Keep the digest on the already locked inode. A crash between publication
++    // and digest sync stops new mutations instead of accepting a stale snapshot.
++    fn guard(&self, exclusive: bool) -> Result<FileLockGuard, StorageError> {
++        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
++        let file = OpenOptions::new()
++            .create(true)
++            .truncate(false)
++            .read(true)
++            .write(true)
++            .mode(0o600)
++            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++            .open(&self.lock_path)?;
++        if !file.metadata()?.is_file() || file.metadata()?.nlink() != 1 {
++            return Err(unavailable());
++        }
++        crate::lock_file(&file, exclusive)?;
++        Ok(FileLockGuard { file })
++    }
++
++    fn load_unlocked(&self, guard: &FileLockGuard) -> Result<OperationsDisk, StorageError> {
++        use std::io::Read;
++        use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
++        let size = guard.file.metadata()?.len();
++        let mut file = match OpenOptions::new()
++            .read(true)
++            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++            .open(&self.journal_path)
++        {
++            Ok(file) => file,
++            Err(e) if e.kind() == io::ErrorKind::NotFound && size == 0 => {
+                 return Ok(OperationsDisk {
+-                    version: default_operations_version(),
+-                    records: Vec::new(),
++                    version: 1,
++                    records: vec![],
+                 });
+             }
+-            Err(err) => return Err(StorageError::Io(err)),
++            Err(e) => return Err(e.into()),
+         };
+-        if raw.trim().is_empty() {
++        if !file.metadata()?.is_file() || file.metadata()?.nlink() != 1 {
++            return Err(unavailable());
++        }
++        let mut raw = Vec::new();
++        file.read_to_end(&mut raw)?;
++        if raw.is_empty() {
+             return Err(StorageError::InvalidInput(
+-                "operations journal is empty or truncated; cannot assume no interrupted operations"
+-                    .to_string(),
++                "operations journal is empty or truncated".into(),
+             ));
+         }
+-        let disk: OperationsDisk = serde_json::from_str(&raw)?;
+-        if disk.version != 1 {
+-            return Err(StorageError::InvalidInput(format!(
+-                "unsupported operations journal version: {}",
+-                disk.version
+-            )));
++        let mut expected = [0u8; 32];
++        if size != 32
++            || guard.file.read_at(&mut expected, 0)? != 32
++            || Sha256::digest(&raw)[..] != expected
++        {
++            return Err(unavailable());
++        }
++        let disk: OperationsDisk = serde_json::from_slice(&raw)?;
++        if disk.version != 1 || disk.records.len() > MAX_OPERATION_RECORDS {
++            return Err(unavailable());
+         }
+         Ok(disk)
+     }
+ 
+-    fn save_unlocked(&self, disk: &OperationsDisk) -> Result<(), StorageError> {
+-        if let Some(parent) = self.journal_path.parent() {
+-            fs::create_dir_all(parent)?;
+-        }
++    fn save_unlocked(
++        &self,
++        disk: &OperationsDisk,
++        guard: &mut FileLockGuard,
++    ) -> Result<(), StorageError> {
++        use std::os::unix::fs::OpenOptionsExt;
+         let nanos = std::time::SystemTime::now()
+             .duration_since(std::time::UNIX_EPOCH)
+             .map(|d| d.as_nanos())
+@@ -385,27 +468,29 @@
+             ".{OPERATIONS_JOURNAL_FILE}.tmp.{}.{nanos}",
+             std::process::id()
+         ));
+-        let serialized = serde_json::to_string_pretty(disk)?;
++        let serialized = serde_json::to_string(disk)?;
+         {
+             let mut file = OpenOptions::new()
+-                .create(true)
++                .create_new(true)
++                .mode(0o600)
+                 .write(true)
+-                .truncate(true)
+                 .open(&tmp_path)?;
+             file.write_all(serialized.as_bytes())?;
+             file.flush()?;
+             file.sync_data()?;
+         }
+-        let _ = set_owner_only_permissions(&tmp_path);
+         if let Err(err) = fs::rename(&tmp_path, &self.journal_path) {
+             let _ = fs::remove_file(&tmp_path);
+             return Err(StorageError::Io(err));
+         }
+-        let _ = set_owner_only_permissions(&self.journal_path);
+         #[cfg(unix)]
+         if let Some(parent) = self.journal_path.parent() {
+             File::open(parent)?.sync_all()?;
+         }
++        guard
++            .file
++            .write_all(&Sha256::digest(serialized.as_bytes()))?;
++        guard.file.sync_all()?;
+         Ok(())
+     }
+ }
+@@ -422,7 +507,10 @@
+     #[cfg(unix)]
+     {
+         use std::os::unix::fs::DirBuilderExt;
+-        fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
++        fs::DirBuilder::new()
++            .recursive(true)
++            .mode(0o700)
++            .create(dir)?;
+         Ok(())
+     }
+     #[cfg(not(unix))]
+@@ -475,11 +563,15 @@
+ }
+ 
+ fn session_is_dead(lock_path: &Path) -> io::Result<bool> {
+-    let file = match OpenOptions::new().read(true).write(true).open(lock_path) {
+-        Ok(file) => file,
+-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(true),
+-        Err(err) => return Err(err),
+-    };
++    use std::os::unix::fs::OpenOptionsExt;
++    let file = OpenOptions::new()
++        .read(true)
++        .write(true)
++        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++        .open(lock_path)?;
++    if !file.metadata()?.is_file() {
++        return Err(io::Error::other("Liveness lock unavailable"));
++    }
+     let acquired = lock_session_file(&file, true)?;
+     if acquired {
+         #[cfg(unix)]
+--- a/crates/cc-cli/src/server.rs
++++ b/crates/cc-cli/src/server.rs
+@@ -475,6 +475,7 @@
+     pub checkpoints: CheckpointManager,
+     pub undo_journal: UndoJournal,
+     pub operations: OperationJournal,
++    recovery_available: bool,
+ }
+ 
+ impl WorkspaceHandle {
+@@ -487,18 +488,16 @@
+             );
+         }
+         let operations = OperationJournal::new(root)?;
+-        if let Err(e) = operations.reconcile_on_restart(None) {
+-            tracing::warn!(
+-                root = %root.display(),
+-                error = %e,
+-                "Failed to reconcile interrupted operations on workspace attach"
+-            );
++        let recovery_available = operations.reconcile_on_restart(None).is_ok();
++        if !recovery_available {
++            tracing::warn!("Operation history unavailable. Mutations disabled on this attachment.");
+         }
+         Ok(Self {
+             ledger: ActivityLedger::new(root)?,
+             checkpoints: CheckpointManager::new(root)?,
+             undo_journal: UndoJournal::new(root)?,
+             operations,
++            recovery_available,
+         })
+     }
+ }
+@@ -901,26 +900,17 @@
+         Ok(info.id)
+     }
+ 
+-    #[allow(dead_code)]
+-    fn ensure_op_session_lock(&self, root: &Path, handle: &WorkspaceHandle) {
++    fn ensure_op_session_lock(&self, root: &Path, handle: &WorkspaceHandle) -> bool {
+         let key = (root.to_path_buf(), self.session_id.clone());
+-        if self
+-            .state
+-            .op_session_locks
+-            .read()
+-            .expect("op_session_locks lock poisoned")
+-            .contains_key(&key)
+-        {
+-            return;
+-        }
+-        if let Ok(guard) = handle.operations.acquire_session_lock(&self.session_id) {
+-            self.state
+-                .op_session_locks
+-                .write()
+-                .expect("op_session_locks lock poisoned")
+-                .entry(key)
+-                .or_insert_with(|| Arc::new(guard));
+-        }
++        let mut sessions = self.state.op_session_locks.write()
++            .expect("op_session_locks lock poisoned");
++        if let std::collections::btree_map::Entry::Vacant(slot) = sessions.entry(key) {
++            let Ok(guard) = handle.operations.acquire_session_lock(&self.session_id) else {
++                return false;
++            };
++            slot.insert(Arc::new(guard));
++        }
++        true
+     }
+ 
+     #[allow(dead_code)]
+@@ -3256,7 +3246,7 @@
+             // never mint an unrecorded ID that looks observed.
+             None
+         };
+-        let mutating_op_id = if self.trial.is_none()
++        let reservation = if self.trial.is_none()
+             && !call.request_cancel.is_cancelled()
+             && attempt.as_ref().and_then(|a| a.refusal.as_ref()).is_none()
+             && tool_profile.allows_tool(&name)
+@@ -3275,11 +3265,9 @@
+                     .and_then(|v| v.as_str())
+                     .is_some()))
+         {
+-            if let (Some(op_id), Some(handle)) = (
+-                call.operation_id.clone(),
+-                call.current_handle_for(&client_id),
+-            ) {
+-                call.ensure_op_session_lock(&origin, &handle);
++            if let Some(handle) = call.current_handle_for(&client_id) {
++                // The storage-only ID cannot impersonate an observed task receipt.
++                let op_id = call.operation_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                 let mut targets = Vec::new();
+                 for key in ["file_path", "screenshot_path"] {
+                     if let Some(p) = args.get(key).and_then(|v| v.as_str()) {
+@@ -3292,26 +3280,38 @@
+                         targets.push(rel);
+                     }
+                 }
+-                let _ = tokio::task::block_in_place(|| {
++                tokio::task::block_in_place(|| {
++                    if !handle.recovery_available || !call.ensure_op_session_lock(&origin, &handle) {
++                        return Err("Operation history unavailable. Mutation refused.");
++                    }
+                     handle.operations.begin_operation(
+                         &op_id,
+                         &self.session_id,
+                         &client_id,
+                         &name,
+                         targets,
+-                    )
+-                });
+-                Some(op_id)
++                    ).map(|_| Some((op_id, handle))).map_err(|err| match err {
++                        cc_storage::StorageError::InvalidInput(ref msg)
++                            if msg == "Interrupted or incomplete operation. Undo refused." =>
++                                "An interrupted operation is incomplete. Undo refused.",
++                        cc_storage::StorageError::InvalidInput(ref msg)
++                            if msg == "Partial edit without reliable undo journal" =>
++                                "A prior partial edit makes the undo journal unreliable. Undo refused.",
++                        _ => "Operation history unavailable or full. Mutation refused.",
++                    })
++                })
+             } else {
+-                None
++                Err("Operation history unavailable. Mutation refused.")
+             }
+         } else {
+-            None
++            Ok(None)
+         };
+ 
+         // Even a cancelled request queued behind the trial gate gets its own
+         // attempt. Never let it reach dispatch once its turn arrives.
+-        let mut outcome = if call.request_cancel.is_cancelled() {
++        let mut outcome = if let Err(msg) = reservation {
++            ToolExecutionOutput::err_text(msg).with_capture(CaptureStatus::Failed, false)
++        } else if call.request_cancel.is_cancelled() {
+             ToolExecutionOutput::err_text("Cancelled before dispatch.")
+         } else if let Some(reason) = attempt.as_ref().and_then(|a| a.refusal.as_ref()) {
+             ToolExecutionOutput::blocked_text(reason.clone())
+@@ -3398,9 +3398,8 @@
+             is_error = true;
+         }
+ 
+-        if let (Some(op_id), Some(handle)) =
+-            (mutating_op_id.as_deref(), call.current_handle_for(&client_id))
+-        {
++        let mut recorded = true;
++        if let Ok(Some((op_id, handle))) = reservation {
+             let final_state = if !is_error && outcome.status == EntryStatus::Allowed {
+                 OperationState::Completed
+             } else if recorded_writes > 0 {
+@@ -3408,18 +3407,26 @@
+             } else {
+                 OperationState::Failed
+             };
+-            let _ = tokio::task::block_in_place(|| {
++            recorded = matches!(tokio::task::block_in_place(|| {
+                 handle.operations.finish_operation(
+-                    op_id,
++                    &op_id,
+                     final_state,
+                     outcome.capture_status,
+                     None,
+                     &written_paths_for_op,
+                     if is_error { Some("error_or_partial".to_string()) } else { None },
+                 )
+-            });
+-        }
+-        if let Some((observer, id)) = observed {
++            }), Ok(true));
++            if !recorded {
++                is_error = true;
++                outcome.capture_status = Some(CaptureStatus::Failed);
++                outcome.capture_recoverable = Some(false);
++                final_content = vec![ContentBlock::text(
++                    "Operation history incomplete. Effects uncertain. Inspect before retrying."
++                )];
++            }
++        }
++        if let Some((observer, id)) = observed.filter(|_| recorded) {
+             if observer
+                 .finish(
+                     &id,

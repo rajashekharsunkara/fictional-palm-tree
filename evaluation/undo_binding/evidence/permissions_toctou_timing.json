@@ -1,0 +1,36 @@
+{
+  "binary": "7f9fc7a38e46c22ee0f1e9920e5b90cf1b60a18041dcbfde256189b8cd295ec4",
+  "iterations": 25,
+  "live_0400_window": {
+    "min_ns": 4594,
+    "median_ns": 8613,
+    "p95_ns": 13696,
+    "max_ns": 15770,
+    "median_us": 8.613,
+    "p95_us": 13.696
+  },
+  "check_to_change_fstat_to_fchmod": {
+    "min_ns": 4183,
+    "median_ns": 8215,
+    "p95_ns": 13073,
+    "max_ns": 15108,
+    "median_us": 8.215,
+    "p95_us": 13.073
+  },
+  "post_check_to_fchmod_toctou": {
+    "min_ns": 2464,
+    "median_ns": 4579,
+    "p95_ns": 8626,
+    "max_ns": 8634,
+    "median_us": 4.579,
+    "p95_us": 8.626
+  },
+  "fchmod_sync": {
+    "min_ns": 1822676,
+    "median_ns": 2690885,
+    "p95_ns": 4568606,
+    "max_ns": 4823114,
+    "median_us": 2690.885,
+    "p95_us": 4568.606
+  }
+}

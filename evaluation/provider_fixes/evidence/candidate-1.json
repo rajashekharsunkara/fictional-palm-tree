@@ -1,0 +1,133 @@
+{
+  "suite": "provider_fixes",
+  "binary": "<disposable>/code-companion",
+  "binary_sha256": "64f4d86b466c4118a25dc7378317c217b04f53614da7981043b119ecbdc9479a",
+  "workers": 1,
+  "tokio_worker_threads": 1,
+  "total": 8,
+  "passed": 8,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "fix1_rs02_mixed_rollover_same_file_honest",
+      "category": "fix1_rs02_rollover",
+      "expected": "Mixed rolled-over + recent-undone edits on same file return isError=True explaining 500-record rollover truncation while keeping recent-only files accurate and live bytes untouched",
+      "falsifier": "2nd undo returns isError=False claiming all edits undone, omits rollover metadata, or mutates live bytes",
+      "passed": true,
+      "details": {
+        "rolled_over_records": 3,
+        "mixed_in_rolled_over_pending_files": true,
+        "second_undo_is_error": true,
+        "second_undo_mentions_500_rollover": true,
+        "recent_only_honestly_all_undone": true,
+        "live_mixed_preserved_at_v1": true
+      }
+    },
+    {
+      "id": "fix1_rs02_legacy_rolled_over_journal_compat",
+      "category": "fix1_rs02_rollover",
+      "expected": "Legacy Round 42 rolled-over undo_journal.json without new fields still refuses false all-undone claim",
+      "falsifier": "Legacy rolled-over journal fails to parse or returns isError=False claiming all edits undone",
+      "passed": true,
+      "details": {
+        "legacy_schema_parsed": true,
+        "legacy_rollover_refused_with_error": true,
+        "live_file_preserved": true
+      }
+    },
+    {
+      "id": "fix2_rs04_deleted_checkpoints_git_task_status_and_doctor",
+      "category": "fix2_rs04_readability",
+      "expected": "Deleted checkpoints.git is flagged unreadable in read-only task status (completion=unknown) and fails closed (rc!=0) in doctor while clean workspaces pass",
+      "falsifier": "task status reports completed/healthy, mutates .code-companion, or doctor exits 0 with pending journal refs",
+      "passed": true,
+      "details": {
+        "clean_doctor_rc": 0,
+        "healthy_doctor_rc": 0,
+        "deleted_task_status_checkpoints_readable": false,
+        "deleted_prior_edit_completion": "unknown",
+        "deleted_prior_edit_checkpoint_readable": false,
+        "deleted_doctor_rc": 1,
+        "task_status_stayed_readonly": true
+      }
+    },
+    {
+      "id": "fix2_rs04_corrupt_blob_and_index_task_status_and_doctor",
+      "category": "fix2_rs04_readability",
+      "expected": "Deleted loose blob and corrupted checkpoints.index are flagged unreadable in task status and fail closed in doctor",
+      "falsifier": "task status reports completed or doctor exits 0 when referenced blob or index is missing/corrupted",
+      "passed": true,
+      "details": {
+        "missing_blob_flagged_in_status": true,
+        "missing_blob_doctor_rc": 1,
+        "corrupt_index_flagged_in_status": true,
+        "corrupt_index_doctor_rc": 1
+      }
+    },
+    {
+      "id": "fix3_plain_folder_fail_closed_without_baseline",
+      "category": "fix3_plain_verify",
+      "expected": "Plain folder without Git or baseline snapshot fails closed on verify, verify --run-tests, and hook run-stop while explicitly reporting unavailable history",
+      "falsifier": "verify or hook run-stop falsely passes, initializes .git, or omits missing-baseline error",
+      "passed": true,
+      "details": {
+        "static_verify_rc": 1,
+        "run_tests_verify_rc": 1,
+        "run_stop_rc": 1,
+        "explicit_unavailable_history_error": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "fix3_plain_folder_task_snapshot_verify_and_hooks",
+      "category": "fix3_plain_verify",
+      "expected": "First-observation task snapshot enables plain-folder verify & hooks (diff + baseline test rerun) without .git, marks pre-observation history unavailable, and fails closed on wrong workspace or missing blob",
+      "falsifier": "plain-folder snapshot mutates folder, creates .git, misses semantic test tamper, leaks .env, or fails open on missing blob",
+      "passed": true,
+      "details": {
+        "snapshot_captured_without_mutating_project": true,
+        "clean_verify_passed": true,
+        "provider": "plain_folder_snapshot",
+        "pre_observation_history": "unavailable",
+        "env_secret_excluded_and_unleaked": true,
+        "semantic_tamper_caught_by_snapshot_baseline": true,
+        "hook_run_stop_sendback_rc": 2,
+        "wrong_workspace_refused": true,
+        "missing_snapshot_blob_marked_incomplete": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "fix4_nested_git_fsmonitor_blocked_and_boundary_metadata",
+      "category": "fix4_nested_verify",
+      "expected": "Outer verify blocks hostile nested core.fsmonitor and emits explicit nested_git and submodule boundary metadata in JSON, text, and markdown reports",
+      "falsifier": "nested fsmonitor executes, nested_repositories metadata is absent/incomplete, or outer verify fails",
+      "passed": true,
+      "details": {
+        "hostile_nested_fsmonitor_blocked": true,
+        "outer_files_changed": 1,
+        "nested_repositories_paths": [
+          "dist/sub",
+          "sub",
+          "vendor/mod"
+        ],
+        "submodule_classified": true,
+        "text_and_markdown_render_boundaries": true
+      }
+    },
+    {
+      "id": "fix5_tracked_dist_and_build_preserved_in_baseline_rerun",
+      "category": "fix5_excluded_verify",
+      "expected": "Baseline orig_verify_* reruns preserve Git-tracked dist/ and build/ files while masking tracked dist/.env secrets and keeping global checkpoint exclusions intact",
+      "falsifier": "baseline rerun drops tracked dist/build files, leaks tracked dist/.env secret, or relaxes global checkpoint exclusions",
+      "passed": true,
+      "details": {
+        "valid_tracked_dist_build_baseline_passed": true,
+        "untracked_dist_build_omitted_from_baseline": true,
+        "dist_env_secret_masked_and_unleaked": true,
+        "broken_tracked_dist_caught_by_baseline": true,
+        "global_checkpoint_exclusion_preserved": true
+      }
+    }
+  ]
+}

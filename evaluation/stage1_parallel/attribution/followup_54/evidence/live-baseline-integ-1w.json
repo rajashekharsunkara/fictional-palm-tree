@@ -1,0 +1,206 @@
+{
+  "binary": "integ",
+  "binary_sha256": "6a430ea977dc002214da47f335e4edbfeaa9b058e03593e32aeeb1b15bae947b",
+  "probe_binary_sha256": "84d3225473fe4d3bcabd0933fb3c0dbc71b9ce1bf1bf559b39cec375ee70858f",
+  "workers": 1,
+  "worker_propagation": "TRIAL_TEST_WORKERS and TOKIO_WORKER_THREADS set on child stdio/CLI processes",
+  "counts": {
+    "passed": 6,
+    "failed": 9,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 0
+  },
+  "cases": [
+    {
+      "case": "live_barrier_undo_refused_and_finishes",
+      "passed": false,
+      "error": "AssertionError: missing 'in progress' in: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 315, in case_live_barrier_undo_refused_and_finishes",
+        "    assert \"in progress\" in low, f\"missing 'in progress' in: {reply_b}\"",
+        "           ^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: missing 'in progress' in: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "live_barrier_cancel_and_reopen",
+      "passed": false,
+      "error": "AssertionError: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 366, in case_live_barrier_cancel_and_reopen",
+        "    assert err_b and \"in progress\" in reply_b.lower() and \"interrupted\" not in reply_b.lower(), reply_b",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "live_barrier_kill_and_reopen",
+      "passed": false,
+      "error": "AssertionError: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 403, in case_live_barrier_kill_and_reopen",
+        "    assert err_live and \"in progress\" in reply_live.lower() and \"interrupted\" not in reply_live.lower(), reply_live",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "unavailable_liveness_missing",
+      "passed": false,
+      "error": "AssertionError: missing: expected 'unknown' in reply: Operation history unavailable. Mutation refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 500, in case_unavailable_liveness_missing",
+        "    return _check_unknown_liveness(b, w, ws, cfg, \"missing\")",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 491, in _check_unknown_liveness",
+        "    assert \"unknown\" in low, f\"{mode}: expected 'unknown' in reply: {reply}\"",
+        "           ^^^^^^^^^^^^^^^^",
+        "AssertionError: missing: expected 'unknown' in reply: Operation history unavailable. Mutation refused."
+      ]
+    },
+    {
+      "case": "unavailable_liveness_unreadable",
+      "passed": false,
+      "error": "AssertionError: unreadable: expected 'unknown' in reply: Operation history unavailable. Mutation refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 504, in case_unavailable_liveness_unreadable",
+        "    return _check_unknown_liveness(b, w, ws, cfg, \"unreadable\")",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 491, in _check_unknown_liveness",
+        "    assert \"unknown\" in low, f\"{mode}: expected 'unknown' in reply: {reply}\"",
+        "           ^^^^^^^^^^^^^^^^",
+        "AssertionError: unreadable: expected 'unknown' in reply: Operation history unavailable. Mutation refused."
+      ]
+    },
+    {
+      "case": "unavailable_liveness_symlink",
+      "passed": false,
+      "error": "AssertionError: symlink: expected 'unknown' in reply: Operation history unavailable. Mutation refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 508, in case_unavailable_liveness_symlink",
+        "    return _check_unknown_liveness(b, w, ws, cfg, \"symlink\")",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 491, in _check_unknown_liveness",
+        "    assert \"unknown\" in low, f\"{mode}: expected 'unknown' in reply: {reply}\"",
+        "           ^^^^^^^^^^^^^^^^",
+        "AssertionError: symlink: expected 'unknown' in reply: Operation history unavailable. Mutation refused."
+      ]
+    },
+    {
+      "case": "unavailable_liveness_hardlink",
+      "passed": false,
+      "error": "AssertionError: hardlink: falsely transitioned to incomplete",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 512, in case_unavailable_liveness_hardlink",
+        "    return _check_unknown_liveness(b, w, ws, cfg, \"hardlink\")",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 487, in _check_unknown_liveness",
+        "    assert rec[\"state\"] == \"in_progress\", f\"{mode}: falsely transitioned to {rec['state']}\"",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: hardlink: falsely transitioned to incomplete"
+      ]
+    },
+    {
+      "case": "mixed_live_and_incomplete_scoped_messages",
+      "passed": false,
+      "error": "AssertionError: An interrupted operation is incomplete. Undo refused.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 552, in case_mixed_live_and_incomplete_scoped_messages",
+        "    assert ea and \"in progress\" in ra.lower() and \"interrupted\" not in ra.lower(), ra",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: An interrupted operation is incomplete. Undo refused."
+      ]
+    },
+    {
+      "case": "originating_op_live_message",
+      "passed": false,
+      "error": "AssertionError: expected 'still in progress': Refusing undo: originating operation is incomplete or did not complete cleanly.",
+      "traceback_tail": [
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 252, in run_case",
+        "    detail = fn(binary, probe_binary, workers, ws, cfg, probe)",
+        "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 605, in case_originating_op_live_message",
+        "    assert \"still in progress\" in low, f\"expected 'still in progress': {reply}\"",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "AssertionError: expected 'still in progress': Refusing undo: originating operation is incomplete or did not complete cleanly."
+      ]
+    },
+    {
+      "case": "ignored_path_refused_before_mutation",
+      "passed": true,
+      "detail": {
+        "write_refused_excluded": true,
+        "bytes_preserved": true,
+        "no_journal": true
+      }
+    },
+    {
+      "case": "permitted_preimage_cases",
+      "passed": true,
+      "detail": {
+        "wrong-before": {
+          "refused": true,
+          "preserved": true,
+          "journal_unchanged": true
+        },
+        "independent": {
+          "refused": true,
+          "preserved": true,
+          "journal_unchanged": true
+        },
+        "bytecode": {
+          "write_refused_excluded": true,
+          "bytes_preserved": true
+        }
+      }
+    },
+    {
+      "case": "missing_and_mismatched_checkpoints",
+      "passed": true,
+      "detail": {
+        "invalid_hex": {
+          "refused": true,
+          "preserved": true
+        },
+        "mismatch_ops": {
+          "refused": true,
+          "preserved": true
+        },
+        "missing_commit": {
+          "refused": true,
+          "preserved": true
+        }
+      }
+    },
+    {
+      "case": "identical_bytes_different_ops_and_replacement",
+      "passed": true,
+      "detail": {
+        "stale_client_refused": true,
+        "receipts_distinct": true,
+        "restored_to_owner_other": true
+      }
+    },
+    {
+      "case": "partial_batch_undo_pending_only_retry",
+      "passed": true,
+      "detail": {
+        "a_receipt_preserved": true,
+        "a_owner_edit_preserved": true,
+        "pending_only_restored": true
+      }
+    },
+    {
+      "case": "unrelated_file_ok_with_single_incomplete",
+      "passed": true,
+      "detail": {
+        "a_blocked": true,
+        "b_restored": true
+      }
+    }
+  ]
+}

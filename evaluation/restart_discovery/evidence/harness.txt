@@ -1,0 +1,62 @@
+prior
+
+running 13 tests
+test http_auth_health_redirect_and_revocation ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown ... FAILED
+test ordinary_editor_io_failures_never_report_success ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits ... FAILED
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+failures:
+
+---- conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown stdout ----
+
+thread 'conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown' (240935) panicked at crates/cc-cli/tests/integration_tests.rs:1133:5:
+assertion `left == right` failed: stale undo journal was not flagged as conflicting: {"at_capacity":false,"authority_granted":false,"authorship":"unknown","baseline":"0682c5f2076f099c34cfdd15a9e063849ed437a49677e6fcc5b4198c76575be5","calls":[{"begin":1,"completion":"completed","end":2,"ledger_matched":true,"operation":{"arguments_sha256":"fc96fbbedbad1fa36a31507f7d2dcd9275fd9eb1c3e45953c54e5084aa091219","before":"0682c5f2076f099c34cfdd15a9e063849ed437a49677e6fcc5b4198c76575be5","client":"default","expected":null,"id":"9310dc91-97b5-4576-b315-1a5d8e4b0271","outcome":{"after":"d67e2e944994496c8d8ec76eed0cf9f09679448d584b532bebf941852a37f5ed","cancellation_observed":false,"finish_revision":1,"finished":"2026-12-29T06:53:11.415580737+00:00","ledger_hash":"3e15165b539a7b24a9f09c260d6094d1a171d9e9b076eb4f87a626c350cc5628","status":"allowed"},"revision":1,"session":"8c19a6eb-db04-476c-859f-ceadd0e9cb1c","started":"2026-12-29T06:53:11.378171818+00:00","tool":"write_file"},"origin":"49d9f8d6496e6abaa213827079eefe6e6aca172b9e030914ee76b56d096894ba","overlaps":false,"prior_gap":false,"recorded_writes":1,"selected_effect":"different_bytes"},{"begin":3,"completion":"completed","end":4,"ledger_matched":true,"operation":{"arguments_sha256":"894f08a3f12c43d65559ce2a82baf929bb1dcbc250de5cd540b1b0063a3c86fc","before":"d67e2e944994496c8d8ec76eed0cf9f09679448d584b532bebf941852a37f5ed","client":"default","expected":null,"id":"abbb47e3-93fc-4374-9b23-5005062aa825","outcome":{"after":"0682c5f2076f099c34cfdd15a9e063849ed437a49677e6fcc5b4198c76575be5","cancellation_observed":false,"finish_revision":1,"finished":"2026-12-29T06:53:11.427268200+00:00","ledger_hash":"26b835a3d6b8af6349ab3f63ca19f43476c9aeea4e5887a71ad43c9c80fe3aa9","status":"allowed"},"revision":1,"session":"8c19a6eb-db04-476c-859f-ceadd0e9cb1c","started":"2026-12-29T06:53:11.420683195+00:00","tool":"undo_last_edit"},"origin":"49d9f8d6496e6abaa213827079eefe6e6aca172b9e030914ee76b56d096894ba","overlaps":false,"prior_gap":false,"recorded_writes":1,"selected_effect":"different_bytes"}],"coverage":"partial","current":"0682c5f2076f099c34cfdd15a9e063849ed437a49677e6fcc5b4198c76575be5","current_gap":false,"delivery":"unknown","file":"draft.txt","link":null,"observation_gap_recorded":false,"other_files":"unobserved","revision":1,"roots":["49d9f8d6496e6abaa213827079eefe6e6aca172b9e030914ee76b56d096894ba"],"sample_scope":"one primary file","schema":1,"task":"513ab188-39ca-445f-948a-43ab042974cd","unresolved":0,"verified_behavior":false}
+  left: String("completed")
+ right: "unknown"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits stdout ----
+
+thread 'undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits' (241273) panicked at crates/cc-cli/tests/integration_tests.rs:1041:5:
+assertion `left == right` failed: missing first operation binding
+  left: None
+ right: Some("6e9f23c2-f184-470e-a30f-3c5903ef1ab0")
+
+
+failures:
+    conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown
+    undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits
+
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+
+release
+
+running 13 tests
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... ok
+test http_auth_health_redirect_and_revocation ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test ordinary_editor_io_failures_never_report_success ... ok
+test conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+test undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+

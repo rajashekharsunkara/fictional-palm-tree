@@ -1,0 +1,28 @@
+Faulty binary ca1146c3d4f846cda689bb28cf249be7659b8da5cc893b97173c2a4164bddb64
+FAIL: test_active_or_damaged_trial (__main__.Link.test_active_or_damaged_trial)
+AssertionError: True != False : b''
+FAIL: test_drift_after_link (__main__.Link.test_drift_after_link)
+AssertionError: 'matched_start' != 'unresolved'
+FAIL: test_git_index_only_change (__main__.Link.test_git_index_only_change)
+AssertionError: 'matched_start' != 'unresolved'
+FAIL: test_inflight_old_revision_keeps_identity (__main__.Link.test_inflight_old_revision_keeps_identity)
+AssertionError: True != False : b''
+FAIL: test_one_binding_per_revision (__main__.Link.test_one_binding_per_revision)
+AssertionError: True != False : b''
+FAIL: test_ordinary_revision_and_explicit_relink (__main__.Link.test_ordinary_revision_and_explicit_relink)
+AssertionError: True != False : b''
+FAIL: test_public_copy_and_independent_note (__main__.Link.test_public_copy_and_independent_note)
+AssertionError: 'matched_start' != 'unresolved'
+FAIL: test_same_bytes_replaced_and_initial_drift (__main__.Link.test_same_bytes_replaced_and_initial_drift)
+AssertionError: True != False : b''
+FAIL: test_stale_trial_revision (__main__.Link.test_stale_trial_revision)
+AssertionError: True != False : b''
+FAIL: test_task_ledger_missing (__main__.Link.test_task_ledger_missing)
+AssertionError: 'matched_start' != 'unresolved'
+FAIL: test_trial_external_write (__main__.Link.test_trial_external_write)
+AssertionError: 'matched_start' != 'unresolved'
+FAIL: test_twin_and_different_selection (__main__.Link.test_twin_and_different_selection)
+AssertionError: True != False : b''
+FAILED (failures=12)
+Caught all 12 cases by assertion
+Caught acceptance of a trial missing its original file identity

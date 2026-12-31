@@ -1,0 +1,34 @@
+[orig PASS      ] meta_worker_propagation (139.8 ms)
+[orig PASS      ] e2e_lifecycle_ordinary_observation (551.1 ms)
+[orig PASS      ] e2e_unobserved_vs_unchanged (480.2 ms)
+[orig PASS      ] e2e_lifecycle_client_and_workspace_switch (1467.0 ms)
+[orig PASS      ] e2e_lifecycle_trial_selected_output (561.3 ms)
+[orig PASS      ] e2e_lifecycle_trial_reset_and_retry_key (661.6 ms)
+[orig PASS      ] e2e_lifecycle_provisional_goal_no_echo (717.8 ms)
+[orig PASS      ] e2e_lifecycle_revision_and_link (540.1 ms)
+[orig PASS      ] e2e_lifecycle_cancellation_and_late_completion (247.4 ms)
+[orig PASS      ] e2e_lifecycle_undo_restart_and_caches (905.5 ms)
+[orig PASS      ] e2e_provider_clean_git (885.7 ms)
+[orig PASS      ] e2e_provider_dirty_git (954.7 ms)
+[orig PASS      ] e2e_provider_plain_folder (628.0 ms)
+[orig FAIL      ] e2e_provider_selected_excluded_and_nested_git (332.4 ms) :: AssertionError at line 839: assert not c.call_tool("write_file", {"file_path": "dist/bundle.js", "content": DIST_V1})[1]
+[orig FAIL      ] e2e_provider_unavailable_snapshots_and_rollover (104365.9 ms) :: S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."
+[orig PASS      ] e2e_provider_unexpected_extra_roots (167.8 ms)
+[orig PASS      ] e2e_isolation_working_bwrap (1266.8 ms)
+[orig PASS      ] e2e_isolation_restricted_and_forced_fail (1018.1 ms)
+[orig PASS      ] e2e_stop_semantics_and_tamper (2839.2 ms)
+[orig PASS      ] e2e_security_invariants_and_no_optout (85.3 ms)
+[orig PASS      ] e2e_privacy_permission_error_injection (115.4 ms)
+[diag FAIL      ] diag_excluded_ordinary_write (223.4 ms) :: ordinary write to excluded dist/bundle.js refused (bytes intact): Error: Pre-edit capture excluded 'dist/bundle.js' from shadow-git checkpoints; recovery cannot be verified or promised. No change attempted.
+[diag PASS      ] diag_excluded_permitted_selected_output (502.4 ms)
+[diag FAIL      ] diag_nested_git_boundaries (352.0 ms) :: verify JSON report missing nested_repositories metadata
+[diag FAIL      ] diag_tracked_dist_baseline_verify (1405.6 ms) :: tracked dist/bundle.js omitted in verify baseline rerun
+[diag FAIL      ] diag_missing_snapshot_rs04 (465.0 ms) :: rs_04 gap: rs04_doctor_rc=0, rs04_status_checks_cp=False
+[diag FAIL      ] diag_rollover_incomplete_undo_rs02 (102379.1 ms) :: rs_02 gap: second undo returned isError=False with msg="Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."
+DONE label=combined_r52-4w w=4 orig={'passed': 19, 'failed': 2, 'ignored': 0, 'filtered': 0, 'unverified': 0} diag={'passed': 1, 'failed': 5, 'ignored': 0, 'filtered': 0, 'unverified': 0}
+=== fp 4w plain_folder ===
+fp 4w plain_folder rc= 0
+=== fp 4w dirty_git ===
+fp 4w dirty_git rc= 1
+=== fp 4w rollover_snapshots ===
+fp 4w rollover_snapshots rc= 1

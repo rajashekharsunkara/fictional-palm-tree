@@ -1,0 +1,330 @@
+{
+  "binary": "9b2e4c12f22ca0faba8d8f292fc4a9609961bde3a583e2a1ea95e7090a065a1a",
+  "passed": [
+    {
+      "route": "write",
+      "scenario": "installed",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "installed",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "installed",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "installed",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "installed",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "installed",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "rollback",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "original path",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "rollback",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "original path",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "rollback",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "original path",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "rollback",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "original path",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "rollback",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "original path",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "rollback",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "original path",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "compete",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "compete",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "compete",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "compete",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "compete",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "compete",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "drift",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "drift",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "drift",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "drift",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "drift",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "drift",
+      "completion": "partial",
+      "published_receipts": 1,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "kill-before",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "kill-before",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "kill-before",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "kill-before",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": false,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "kill-before",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "kill-before",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "write",
+      "scenario": "kill-after",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "replace",
+      "scenario": "kill-after",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "undo",
+      "scenario": "kill-after",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "restart",
+      "scenario": "kill-after",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "delete",
+      "scenario": "kill-after",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    },
+    {
+      "route": "remove",
+      "scenario": "kill-after",
+      "completion": "unknown",
+      "published_receipts": 0,
+      "live_matches_proposal": true,
+      "recovery": "private export",
+      "retry_blocked": true
+    }
+  ],
+  "failed": []
+}

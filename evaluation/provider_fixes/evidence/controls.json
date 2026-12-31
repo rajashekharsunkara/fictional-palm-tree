@@ -1,0 +1,130 @@
+{
+  "suite": "provider_fixes_negative_controls",
+  "patch_sha256": "0009fb337b6afd600c20dd5da1b2dcab1d61121a89492db2318f44ac766aaa23",
+  "restored_binary": "<disposable>/restored-code-companion",
+  "restored_binary_sha256": "64f4d86b466c4118a25dc7378317c217b04f53614da7981043b119ecbdc9479a",
+  "workers": 4,
+  "tokio_worker_threads": 4,
+  "total_controls": 5,
+  "passed_controls": 5,
+  "failed_controls": 0,
+  "controls": [
+    {
+      "id": "ctrl_01_rollover_truncation_disabled",
+      "description": "Disable journal rollover truncation check in server.rs (revert to has_any_record_for_file)",
+      "target_cases": [
+        "fix1_rs02_mixed_rollover_same_file_honest",
+        "fix1_rs02_legacy_rolled_over_journal_compat"
+      ],
+      "total_suite_cases_run_on_faulty": 8,
+      "control_passed": true,
+      "missed_targets": [],
+      "extra_failures": [],
+      "faulty_failed_ids": [
+        "fix1_rs02_legacy_rolled_over_journal_compat",
+        "fix1_rs02_mixed_rollover_same_file_honest"
+      ],
+      "faulty_errors": {
+        "fix1_rs02_mixed_rollover_same_file_honest": "AssertionError: Expected isError=True on rolled-over same-file undo, got ok: \"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\"",
+        "fix1_rs02_legacy_rolled_over_journal_compat": "AssertionError: Legacy rolled-over journal must not claim all edits undone: \"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\""
+      },
+      "restored_passed_count": 2,
+      "restored_passed_ids": [
+        "fix1_rs02_mixed_rollover_same_file_honest",
+        "fix1_rs02_legacy_rolled_over_journal_compat"
+      ]
+    },
+    {
+      "id": "ctrl_02_checkpoint_readability_disabled",
+      "description": "Disable read-only shadow-git checkpoint readability checks used by task status and doctor",
+      "target_cases": [
+        "fix2_rs04_deleted_checkpoints_git_task_status_and_doctor",
+        "fix2_rs04_corrupt_blob_and_index_task_status_and_doctor"
+      ],
+      "total_suite_cases_run_on_faulty": 8,
+      "control_passed": true,
+      "missed_targets": [],
+      "extra_failures": [],
+      "faulty_failed_ids": [
+        "fix2_rs04_corrupt_blob_and_index_task_status_and_doctor",
+        "fix2_rs04_deleted_checkpoints_git_task_status_and_doctor"
+      ],
+      "faulty_errors": {
+        "fix2_rs04_deleted_checkpoints_git_task_status_and_doctor": "AssertionError: expected checkpoints_readable=False after delete, got True",
+        "fix2_rs04_corrupt_blob_and_index_task_status_and_doctor": "AssertionError: missing blob: expected checkpoints_readable=False, got True"
+      },
+      "restored_passed_count": 2,
+      "restored_passed_ids": [
+        "fix2_rs04_deleted_checkpoints_git_task_status_and_doctor",
+        "fix2_rs04_corrupt_blob_and_index_task_status_and_doctor"
+      ]
+    },
+    {
+      "id": "ctrl_03_plain_folder_provider_and_history_guard_disabled",
+      "description": "Disable plain-folder baseline snapshot provider and missing-history non-Git refusal in cc-verify",
+      "target_cases": [
+        "fix3_plain_folder_fail_closed_without_baseline",
+        "fix3_plain_folder_task_snapshot_verify_and_hooks"
+      ],
+      "total_suite_cases_run_on_faulty": 8,
+      "control_passed": true,
+      "missed_targets": [],
+      "extra_failures": [],
+      "faulty_failed_ids": [
+        "fix3_plain_folder_fail_closed_without_baseline",
+        "fix3_plain_folder_task_snapshot_verify_and_hooks"
+      ],
+      "faulty_errors": {
+        "fix3_plain_folder_fail_closed_without_baseline": "AssertionError: static verify unexpectedly exited 0",
+        "fix3_plain_folder_task_snapshot_verify_and_hooks": "AssertionError: {'timestamp': '2026-12-30T11:33:39.536002099+00:00', 'workspace_root': '/var/tmp/cc-pfix-pgafpmzk/fix3_plain_snap', 'base_ref': None, 'passed': True, 'overall_status': 'pass', 'files_changed': 0, 'lines_a"
+      },
+      "restored_passed_count": 2,
+      "restored_passed_ids": [
+        "fix3_plain_folder_fail_closed_without_baseline",
+        "fix3_plain_folder_task_snapshot_verify_and_hooks"
+      ]
+    },
+    {
+      "id": "ctrl_04_nested_repo_boundary_metadata_disabled",
+      "description": "Disable nested-repository / submodule boundary metadata emission in VerificationReport",
+      "target_cases": [
+        "fix4_nested_git_fsmonitor_blocked_and_boundary_metadata"
+      ],
+      "total_suite_cases_run_on_faulty": 8,
+      "control_passed": true,
+      "missed_targets": [],
+      "extra_failures": [],
+      "faulty_failed_ids": [
+        "fix4_nested_git_fsmonitor_blocked_and_boundary_metadata"
+      ],
+      "faulty_errors": {
+        "fix4_nested_git_fsmonitor_blocked_and_boundary_metadata": "AssertionError: expected 3 nested_repositories entries, got None"
+      },
+      "restored_passed_count": 1,
+      "restored_passed_ids": [
+        "fix4_nested_git_fsmonitor_blocked_and_boundary_metadata"
+      ]
+    },
+    {
+      "id": "ctrl_05_tracked_excluded_baseline_preservation_disabled",
+      "description": "Disable Git-tracked dist/ and build/ preservation in copy_dir_filtered baseline reruns",
+      "target_cases": [
+        "fix5_tracked_dist_and_build_preserved_in_baseline_rerun"
+      ],
+      "total_suite_cases_run_on_faulty": 8,
+      "control_passed": true,
+      "missed_targets": [],
+      "extra_failures": [],
+      "faulty_failed_ids": [
+        "fix5_tracked_dist_and_build_preserved_in_baseline_rerun"
+      ],
+      "faulty_errors": {
+        "fix5_tracked_dist_and_build_preserved_in_baseline_rerun": "AssertionError: expected tracked dist/build baseline rerun rc=0, got rc=1"
+      },
+      "restored_passed_count": 1,
+      "restored_passed_ids": [
+        "fix5_tracked_dist_and_build_preserved_in_baseline_rerun"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+test_duplicate_json (test_observe.TestObserver.test_duplicate_json) ... ok
+test_missing_isolation_cannot_succeed (test_observe.TestObserver.test_missing_isolation_cannot_succeed) ... ok
+test_process_visibility (test_observe.TestObserver.test_process_visibility) ... ok
+test_public_delivery (test_observe.TestObserver.test_public_delivery) ... ok
+test_reject_unsupported_delivery (test_observe.TestObserver.test_reject_unsupported_delivery) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.049s
+
+OK

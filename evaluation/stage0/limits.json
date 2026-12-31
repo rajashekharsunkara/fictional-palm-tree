@@ -1,0 +1,17 @@
+{
+  "revision": "e6fb6db48a58977004b854281ff48a10f32f38be",
+  "workspace_tree": "cac5804a6f9008eaf37d4f2d8d952efda476fc7a",
+  "pairs_per_size": 20,
+  "warmups_per_size": 1,
+  "questions_per_revision": 1,
+  "reasoning_p95_ms_exclusive": 50,
+  "hook_added_p95_ms_exclusive": 50,
+  "small_explanation_ms_exclusive": 1000,
+  "onboarding_seconds": 600,
+  "search": {"relations":3,"learned_exception_depth":1,"candidate_rules":32,"plan_steps":3},
+  "sizes": {
+    "small":  {"files":32,   "facts":1024,  "edges_per_resource":32, "supports_per_conclusion":8, "interpretations":8, "join_rows":8192,  "passes":16,"snapshot_bytes":1048576, "replays":2,"workers":1,"cpu_ms":500, "rss_mib":64, "disk_mib":16, "wall_ms":1000},
+    "medium": {"files":256,  "facts":8192,  "edges_per_resource":64, "supports_per_conclusion":16,"interpretations":12,"join_rows":65536, "passes":24,"snapshot_bytes":8388608, "replays":3,"workers":2,"cpu_ms":1500,"rss_mib":128,"disk_mib":64, "wall_ms":3000},
+    "large":  {"files":1024, "facts":32768, "edges_per_resource":128,"supports_per_conclusion":32,"interpretations":16,"join_rows":262144,"passes":32,"snapshot_bytes":33554432,"replays":4,"workers":2,"cpu_ms":3000,"rss_mib":256,"disk_mib":128,"wall_ms":6000}
+  }
+}

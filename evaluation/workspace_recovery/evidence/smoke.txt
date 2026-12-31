@@ -1,0 +1,17 @@
+[PASS] (linux) installed the build in a fresh bin directory
+[PASS] (linux) binary --version: code-companion 0.1.0
+[PASS] (linux) doctor reports bwrap clean-room available
+[PASS] (linux) MCP stdio handshake & tools/list (24 tools)
+[PASS] (linux) MCP write_file
+[PASS] (linux) MCP replace_content
+[PASS] (linux) MCP undo_last_edit
+[PASS] (linux) MCP secret scrubbing (sk-, AKIA, ghp_, JSON token)
+[PASS] (linux) MCP run_command executed cleanly inside sandbox
+[PASS] (linux) hook session-start recorded baseline commit
+[PASS] (linux) verify --run-tests ran pytest in clean room and passed
+[PASS] (linux) verify detects weakened assertion (fake_green)
+[PASS] (linux) hook run-stop blocks weakened test (exit 2)
+[PASS] (linux) hook run-stop passes clean verified change
+[PASS] (linux) hook scan passes clean signed Claude hook
+[PASS] (linux) hook scan flags unsigned rogue hook
+ALL E2E SMOKE CHECKS PASSED (linux)

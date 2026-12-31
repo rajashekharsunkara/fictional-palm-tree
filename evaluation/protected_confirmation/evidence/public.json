@@ -1,0 +1,11 @@
+{
+  "google_roots": 3,
+  "status_entries": 1827,
+  "synthetic_issuer_control": "fixture-only",
+  "google_trust": "untrusted-chain",
+  "cancel": "refused",
+  "missing_input": "refused",
+  "launcher_synthetic_file": "refused",
+  "owner_proven": false,
+  "authority_granted": false
+}

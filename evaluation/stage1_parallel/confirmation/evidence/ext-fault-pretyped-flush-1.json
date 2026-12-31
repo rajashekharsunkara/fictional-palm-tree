@@ -1,0 +1,235 @@
+{
+ "binary_sha256": "0cdf0098e514bd83c1b3fc8936c3603a9f58719988ebaf8f4c2a8c2e04baa54e",
+ "cases": [
+  {
+   "case": "unbalanced_paste_end_before_begin",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "stored_sha256": null
+  },
+  {
+   "case": "nested_paste_begin",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "stored_sha256": null
+  },
+  {
+   "case": "escape_sequence_in_note",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "stored_sha256": null
+  },
+  {
+   "case": "combining_grapheme_joiner",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "hangul_filler",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "khmer_inherent_vowel",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "ivs_selector",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "blank_enter_cancels",
+   "exit": 0,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "ctrl_c_cancels",
+   "exit": 0,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "ctrl_d_eof_cancels",
+   "exit": 0,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "empty_paste_cancels",
+   "exit": 0,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "three_pastes_one_line",
+   "exit": 0,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": "853904ab69c3eac249c703f53141aaa0d6b0af684bf734f28d892a2afd0d89bd"
+  },
+  {
+   "case": "exact_512_bytes",
+   "exit": 0,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": "789a49fcfe20dccddb0f9266345989ae51c3333847df3bc45400d1b04033a565"
+  },
+  {
+   "case": "oversize_513_bytes",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "secret_in_note",
+   "exit": 1,
+   "holds": true,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "pretyped_before_prompt",
+   "exit": 0,
+   "holds": false,
+   "pretyped_consumed": true,
+   "stored_sha256": "43c0a73e3aa3f025f2b2fe5f5c8d163a33da04a6d88876804cc5a817fe6cc2eb"
+  },
+  {
+   "case": "disconnect_before_answer",
+   "exit": 1,
+   "holds": true,
+   "saw_disconnected": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "disconnect_during_pending",
+   "exit": 1,
+   "holds": true,
+   "saw_disconnected": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "changed_copy_during_prompt",
+   "exit": 1,
+   "holds": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "changed_original_during_prompt",
+   "exit": 1,
+   "holds": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "changed_root_during_prompt",
+   "exit": 1,
+   "holds": true,
+   "stored_sha256": null
+  },
+  {
+   "case": "correction_and_clear",
+   "holds": true
+  },
+  {
+   "case": "display_binding_120cols",
+   "exit": 0,
+   "holds": true
+  },
+  {
+   "case": "narrow_terminal_40cols",
+   "exit": 0,
+   "has_baseline_hash": true,
+   "has_workspace_hash": true,
+   "holds": true
+  }
+ ],
+ "failed": 1,
+ "human_evidence": false,
+ "known_limit_observations": [
+  {
+   "case": "limit_no_bp_delayed_1s",
+   "exit": 0,
+   "holds": false,
+   "note_echoed": false,
+   "screen_has_baseline": true,
+   "screen_has_copy_sha": true,
+   "screen_has_no_permission": true,
+   "screen_has_workspace": true,
+   "stored_sha256": "853904ab69c3eac249c703f53141aaa0d6b0af684bf734f28d892a2afd0d89bd"
+  }
+ ],
+ "passed": 23,
+ "worker_probe": {
+  "child_os_threads": 3,
+  "child_tokio_env": "1",
+  "requested_workers": 1
+ },
+ "workers": 1
+}

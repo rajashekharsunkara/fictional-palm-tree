@@ -1,0 +1,3277 @@
+diff --git a/crates/cc-cli/src/cli.rs b/crates/cc-cli/src/cli.rs
+index d3f86f6..5ef600a 100644
+--- a/crates/cc-cli/src/cli.rs
++++ b/crates/cc-cli/src/cli.rs
+@@ -274,6 +274,14 @@ pub enum Commands {
+         #[arg(long)]
+         base: Option<String>,
+ 
++        /// Task ID created by `task start` on a plain non-Git folder to verify against its first-observation baseline snapshot.
++        #[arg(long, conflicts_with = "baseline_snapshot")]
++        task: Option<String>,
++
++        /// Explicit immutable plain-folder baseline snapshot directory (outside the workspace root).
++        #[arg(long, conflicts_with = "task")]
++        baseline_snapshot: Option<PathBuf>,
++
+         /// Optional PR description text to check claims against the actual diff.
+         #[arg(long)]
+         pr_body: Option<String>,
+@@ -524,6 +532,14 @@ pub enum HookAction {
+         #[arg(long)]
+         base: Option<String>,
+ 
++        /// Task ID created by `task start` on a plain non-Git folder to verify against its first-observation baseline snapshot.
++        #[arg(long, conflicts_with = "baseline_snapshot")]
++        task: Option<String>,
++
++        /// Explicit immutable plain-folder baseline snapshot directory (outside the workspace root).
++        #[arg(long, conflicts_with = "task")]
++        baseline_snapshot: Option<PathBuf>,
++
+         /// Allow host/external network access inside the clean-room sandbox (disabled by default; private loopback still works).
+         #[arg(long, default_value_t = false)]
+         allow_network: bool,
+diff --git a/crates/cc-cli/src/commands.rs b/crates/cc-cli/src/commands.rs
+index 9720ce9..8078019 100644
+--- a/crates/cc-cli/src/commands.rs
++++ b/crates/cc-cli/src/commands.rs
+@@ -7,7 +7,10 @@ use cc_core::{
+     build_scrubbed_env, find_binary, validate_public_url, OAuthClientManager, TokenManager,
+     WorkspacePolicy,
+ };
+-use cc_storage::{ensure_state_dir, ActivityLedger, CheckpointManager, EntryStatus, LedgerEntry};
++use cc_storage::{
++    ensure_state_dir, verify_checkpoints_readable_readonly, ActivityLedger, CheckpointManager,
++    EntryStatus, LedgerEntry, UndoJournal,
++};
+ use cc_tools::browser::find_chromium_binary;
+ use cc_verify::{
+     approve_current_test_changes, evaluate_stop_gate_with_options,
+@@ -265,7 +268,56 @@ pub fn run_doctor(root: Option<PathBuf>) -> anyhow::Result<i32> {
+ 
+     match CheckpointManager::new(&workspace) {
+         Ok(cp) => match cp.list_checkpoints(1000) {
+-            Ok(items) => println!("  [OK]   checkpoints {} stored (shadow-git)", items.len()),
++            Ok(items) => {
++                let journal_path = workspace
++                    .join(cc_storage::STATE_DIR_NAME)
++                    .join(cc_storage::UNDO_JOURNAL_FILE);
++                if journal_path.exists() {
++                    match UndoJournal::new(&workspace).and_then(|j| {
++                        j.read_records().map_err(std::io::Error::other)
++                    }) {
++                        Ok(records) => {
++                            let pending: Vec<&cc_storage::PersistedEditRecord> = records
++                                .iter()
++                                .filter(|r| !r.undone && r.files.iter().any(|f| !f.undone))
++                                .collect();
++                            if pending.is_empty() {
++                                println!(
++                                    "  [OK]   checkpoints {} stored (shadow-git)",
++                                    items.len()
++                                );
++                            } else {
++                                let errs = verify_checkpoints_readable_readonly(&workspace, &pending);
++                                if errs.is_empty() {
++                                    println!(
++                                        "  [OK]   checkpoints {} stored (shadow-git; {} pending journal ref(s) verified)",
++                                        items.len(),
++                                        pending.len()
++                                    );
++                                } else {
++                                    let sample = errs
++                                        .values()
++                                        .next()
++                                        .map(String::as_str)
++                                        .unwrap_or("unreadable shadow-git checkpoint");
++                                    println!(
++                                        "  [FAIL] checkpoints {} of {} pending undo journal record(s) reference missing/unreadable shadow-git checkpoints ({sample})",
++                                        errs.len(),
++                                        pending.len()
++                                    );
++                                    has_failure = true;
++                                }
++                            }
++                        }
++                        Err(e) => {
++                            println!("  [FAIL] checkpoints undo_journal unreadable: {e}");
++                            has_failure = true;
++                        }
++                    }
++                } else {
++                    println!("  [OK]   checkpoints {} stored (shadow-git)", items.len());
++                }
++            }
+             Err(e) => {
+                 println!("  [FAIL] checkpoints {e}");
+                 has_failure = true;
+@@ -517,6 +569,8 @@ pub fn run_checkpoint(root: Option<PathBuf>, action: CheckpointAction) -> anyhow
+ pub fn run_verify(
+     root: Option<PathBuf>,
+     base: Option<String>,
++    task: Option<String>,
++    baseline_snapshot: Option<PathBuf>,
+     pr_body: Option<String>,
+     run_tests: bool,
+     run_tests_mode: Option<RunTestsModeArg>,
+@@ -528,6 +582,14 @@ pub fn run_verify(
+     unsafe_no_sandbox: bool,
+ ) -> anyhow::Result<i32> {
+     let workspace = resolve_workspace_root(root)?;
++    let resolved_snapshot = match (task, baseline_snapshot) {
++        (Some(tid), None) => Some(crate::task::resolve_baseline_snapshot(&tid, &workspace)?),
++        (None, Some(path)) => Some(path),
++        (None, None) => None,
++        (Some(_), Some(_)) => {
++            anyhow::bail!("Pass either --task or --baseline-snapshot, not both")
++        }
++    };
+     let effective_mode = match run_tests_mode {
+         Some(mode) => RunTestsMode::from(mode),
+         None if run_tests => RunTestsMode::Always,
+@@ -535,6 +597,7 @@ pub fn run_verify(
+     };
+     let mut opts = VerifyOptions::new();
+     opts.base_ref = base;
++    opts.baseline_snapshot = resolved_snapshot;
+     opts.pr_body = pr_body;
+     opts.run_tests = effective_mode != RunTestsMode::Never;
+     opts.run_tests_mode = Some(effective_mode);
+@@ -601,13 +664,24 @@ pub fn run_hook(root: Option<PathBuf>, max_retries: u32, action: HookAction) ->
+             no_run_tests,
+             session_id,
+             base,
++            task,
++            baseline_snapshot,
+             allow_network,
+             unsafe_no_sandbox,
+         } => {
+             let (effective_session_id, has_json_hook_stdin) = resolve_hook_input(session_id);
++            let resolved_snapshot = match (task, baseline_snapshot) {
++                (Some(tid), None) => Some(crate::task::resolve_baseline_snapshot(&tid, &workspace)?),
++                (None, Some(path)) => Some(path),
++                (None, None) => None,
++                (Some(_), Some(_)) => {
++                    anyhow::bail!("Pass either --task or --baseline-snapshot, not both")
++                }
++            };
+ 
+             let mut opts = VerifyOptions::new();
+             opts.base_ref = base;
++            opts.baseline_snapshot = resolved_snapshot;
+             opts.run_tests = !no_run_tests;
+             opts.run_tests_mode = Some(if no_run_tests {
+                 RunTestsMode::Never
+diff --git a/crates/cc-cli/src/main.rs b/crates/cc-cli/src/main.rs
+index 913e7fd..44a6a69 100644
+--- a/crates/cc-cli/src/main.rs
++++ b/crates/cc-cli/src/main.rs
+@@ -179,6 +179,8 @@ async fn main() -> anyhow::Result<()> {
+         Some(Commands::Verify {
+             root,
+             base,
++            task,
++            baseline_snapshot,
+             pr_body,
+             run_tests,
+             run_tests_mode,
+@@ -191,6 +193,8 @@ async fn main() -> anyhow::Result<()> {
+         }) => run_verify(
+             root,
+             base,
++            task,
++            baseline_snapshot,
+             pr_body,
+             run_tests,
+             run_tests_mode,
+diff --git a/crates/cc-cli/src/server.rs b/crates/cc-cli/src/server.rs
+index 83ca9a5..b1dabcc 100644
+--- a/crates/cc-cli/src/server.rs
++++ b/crates/cc-cli/src/server.rs
+@@ -15,8 +15,8 @@ use cc_core::{
+ };
+ use cc_storage::{
+     diff_workspace_digests, sha256_hex, snapshot_workspace_digests, ActivityLedger,
+-    CheckpointManager, EntryStatus, FileReadRecord, FileWriteRecord, LedgerEntryDraft,
+-    PersistedFileMutation, UndoJournal,
++    CheckpointManager, EntryStatus, FileJournalStatus, FileReadRecord, FileWriteRecord,
++    LedgerEntryDraft, PersistedFileMutation, UndoJournal, MAX_UNDO_JOURNAL_RECORDS,
+ };
+ use cc_tools::browser::{inspect_browser_page, BrowserOptions};
+ use cc_tools::context::{
+@@ -1585,13 +1585,23 @@ impl CodeCompanionServer {
+                                 ));
+                             }
+                             Ok(true) => {
+-                                return match handle.undo_journal.has_any_record_for_file(&rel) {
+-                                    Ok(true) => ToolExecutionOutput::ok_text(format!(
+-                                        "Nothing to undo for '{rel}': all recorded AI edits have already been undone."
+-                                    )),
+-                                    Ok(false) => ToolExecutionOutput::err_text(format!(
+-                                        "Refusing to revert '{rel}': no pending checkpointed AI edit record is available in undo_journal.json."
++                                return match handle.undo_journal.file_history_status(&rel) {
++                                    Ok(FileJournalStatus::AllUndone) => {
++                                        ToolExecutionOutput::ok_text(format!(
++                                            "Nothing to undo for '{rel}': all recorded AI edits have already been undone."
++                                        ))
++                                    }
++                                    Ok(FileJournalStatus::RolledOver {
++                                        dropped_records,
++                                        max_records,
++                                    }) => ToolExecutionOutput::err_text(format!(
++                                        "Refusing to undo '{rel}': earlier AI edit(s) rolled off the {max_records}-record undo journal ({dropped_records} record(s) truncated) and cannot be undone. File left untouched."
+                                     )),
++                                    Ok(FileJournalStatus::NoRecord | FileJournalStatus::Pending) => {
++                                        ToolExecutionOutput::err_text(format!(
++                                            "Refusing to revert '{rel}': no pending checkpointed AI edit record is available in undo_journal.json."
++                                        ))
++                                    }
+                                     Err(e) => ToolExecutionOutput::err_text(format!(
+                                         "Refusing to revert '{rel}': failed to read undo journal ({e})."
+                                     )),
+@@ -1683,7 +1693,14 @@ impl CodeCompanionServer {
+                 //    pending PersistedEditRecord (NEVER run full-workspace restore_checkpoint!).
+                 let record = match handle.undo_journal.latest_pending_record() {
+                     Ok(Some(rec)) => rec,
+-                    Ok(None) => return ToolExecutionOutput::err_text(mem.message),
++                    Ok(None) => {
++                        if let Ok(Some(dropped)) = handle.undo_journal.rolled_over_pending_count() {
++                            return ToolExecutionOutput::err_text(format!(
++                                "Refusing to undo: no pending retained records remain, and earlier AI edit(s) rolled off the {MAX_UNDO_JOURNAL_RECORDS}-record undo journal ({dropped} record(s) truncated) and cannot be undone."
++                            ));
++                        }
++                        return ToolExecutionOutput::err_text(mem.message);
++                    }
+                     Err(e) => {
+                         return ToolExecutionOutput::err_text(format!(
+                             "Refusing to undo: failed to read undo journal ({e})."
+diff --git a/crates/cc-cli/src/task/linux.rs b/crates/cc-cli/src/task/linux.rs
+index fb223ed..e1b6d5d 100644
+--- a/crates/cc-cli/src/task/linux.rs
++++ b/crates/cc-cli/src/task/linux.rs
+@@ -199,7 +199,7 @@ impl Local {
+         Ok(())
+     }
+ 
+-    fn observed_calls(&self, trace: &Trace) -> (Vec<Value>, bool) {
++    fn observed_calls(&self, trace: &Trace) -> (Vec<Value>, bool, bool) {
+         let logs: HashMap<_, _> = self
+             .policy
+             .all_roots()
+@@ -227,7 +227,39 @@ impl Local {
+             .filter(|(_, key)| trace.calls.iter().any(|c| c.origin == **key))
+             .map(|(root, key)| (key, journal(root)))
+             .collect();
++        let checkpoint_errors: HashMap<_, _> = self
++            .policy
++            .all_roots()
++            .into_iter()
++            .zip(&self.roots)
++            .filter_map(|(root, key)| {
++                let JournalObservation::Loaded(records) = journals.get(key)? else {
++                    return None;
++                };
++                let op_ids: HashSet<&str> = trace
++                    .calls
++                    .iter()
++                    .filter(|c| c.origin == *key)
++                    .map(|c| c.operation.id.as_str())
++                    .collect();
++                let referenced: Vec<&cc_storage::PersistedEditRecord> = records
++                    .iter()
++                    .filter(|rec| {
++                        rec.operation_id
++                            .as_deref()
++                            .is_some_and(|id| op_ids.contains(id))
++                            || rec
++                                .undo_operations
++                                .iter()
++                                .any(|id| op_ids.contains(id.as_str()))
++                    })
++                    .collect();
++                let errs = cc_storage::verify_checkpoints_readable_readonly(root, &referenced);
++                Some((key, errs))
++            })
++            .collect();
+         let mut consistent = true;
++        let mut all_checkpoints_readable = true;
+         let mut attempts = Vec::new();
+         let mut previous = HashMap::new();
+         for call in &trace.calls {
+@@ -253,7 +285,29 @@ impl Local {
+             let matched = receipt.is_some();
+             let conflict =
+                 receipt.is_some_and(|row| journal_conflicts(call, row, journals.get(&call.origin)));
+-            let completion = if conflict {
++            let matched_record_id = receipt.and_then(|_| {
++                let JournalObservation::Loaded(records) = journals.get(&call.origin)? else {
++                    return None;
++                };
++                records
++                    .iter()
++                    .find(|r| {
++                        r.operation_id.as_deref() == Some(op.id.as_str())
++                            || r.undo_operations.iter().any(|u| u == &op.id)
++                    })
++                    .map(|r| r.id)
++            });
++            let checkpoint_error = matched_record_id.and_then(|rec_id| {
++                checkpoint_errors
++                    .get(&call.origin)
++                    .and_then(|errs| errs.get(&rec_id))
++                    .cloned()
++            });
++            let checkpoint_unreadable = checkpoint_error.is_some();
++            if checkpoint_unreadable {
++                all_checkpoints_readable = false;
++            }
++            let completion = if conflict || checkpoint_unreadable {
+                 "unknown"
+             } else {
+                 receipt.map_or("unknown", |row| {
+@@ -264,6 +318,7 @@ impl Local {
+             // attempt only. It must not establish a clean start for a later link.
+             consistent &= matched
+                 && !conflict
++                && !checkpoint_unreadable
+                 && !matches!(completion, "partial" | "unknown")
+                 && op.finished_in_revision_without_cancellation()
+                 && !call.overlaps
+@@ -276,6 +331,12 @@ impl Local {
+             if conflict {
+                 item["journal_conflict"] = true.into();
+             }
++            if matched_record_id.is_some() {
++                item["checkpoint_readable"] = (!checkpoint_unreadable).into();
++                if let Some(err) = checkpoint_error {
++                    item["checkpoint_error"] = err.into();
++                }
++            }
+             if let Some(row) = receipt {
+                 item["recorded_writes"] = row.files_written.len().into();
+             }
+@@ -287,7 +348,7 @@ impl Local {
+             }
+             attempts.push(item);
+         }
+-        (attempts, consistent)
++        (attempts, consistent, all_checkpoints_readable)
+     }
+ 
+     fn gap_recorded(&self) -> bool {
+@@ -297,7 +358,7 @@ impl Local {
+ 
+     fn report(&self) -> Result<Value> {
+         let trace = self.load()?;
+-        let (attempts, consistent) = self.observed_calls(&trace);
++        let (attempts, consistent, checkpoints_readable) = self.observed_calls(&trace);
+         let gap_recorded = self.gap_recorded();
+         let current = self.sample(&trace.file).ok();
+         let link = self.link_status(
+@@ -310,6 +371,7 @@ impl Local {
+             json!({"schema":trace.schema,"task":trace.id,"revision":trace.revision(),"link":link,"roots":trace.roots,
+             "file":trace.file,"baseline":trace.baseline,"current":current,
+             "current_gap":current.is_none() || current.as_ref()!=last,
++            "checkpoints_readable":checkpoints_readable,
+             "coverage":"partial","sample_scope":"one primary file","other_files":"unobserved",
+             "authorship":"unknown","delivery":"unknown","authority_granted":false,
+             "verified_behavior":false,"unresolved":open,"at_capacity":trace.calls.len()>=MAX_CALLS,
+@@ -614,6 +676,23 @@ pub fn attach(id: &str, config: &ServerRuntimeConfig) -> Result<Arc<dyn Observer
+     Ok(Arc::new(local))
+ }
+ 
++/// Resolve and validate the private first-observation plain-folder baseline snapshot directory
++/// captured when `task start` ran for `id` on `workspace_root`.
++pub fn resolve_baseline_snapshot(id: &str, workspace_root: &Path) -> Result<PathBuf> {
++    let policy = WorkspacePolicy::new(workspace_root)?;
++    let local = Local::open(id, policy, false)?;
++    let _trace = local.load()?;
++    let snap_dir = local.dir.join("baseline_snapshot");
++    private_dir(&snap_dir).context(
++        "No plain-folder baseline snapshot is stored for this task (pre-observation history is unavailable)",
++    )?;
++    ensure!(
++        snap_dir.join("manifest.json").is_file(),
++        "Task baseline snapshot manifest is missing"
++    );
++    Ok(snap_dir)
++}
++
+ fn policy(scope: TaskRoots) -> Result<WorkspacePolicy> {
+     Ok(WorkspacePolicy::new(scope.root)?.with_allowed_roots(scope.allow_roots)?)
+ }
+@@ -631,6 +710,19 @@ pub fn run(action: TaskAction) -> Result<()> {
+             let selection =
+                 crate::trial::linux::selection_key(&local.policy.workspace_root, &file, &baseline)
+                     .ok();
++            // For plain non-Git folders, capture an immutable first-observation task snapshot in
++            // private task storage without initializing `.git` or mutating the workspace folder.
++            let baseline_snapshot_captured =
++                if cc_verify::current_git_head_or_empty_tree(&local.policy.workspace_root).is_none()
++                {
++                    cc_verify::capture_plain_folder_snapshot(
++                        &local.policy.workspace_root,
++                        &local.dir.join("baseline_snapshot"),
++                    )?;
++                    true
++                } else {
++                    false
++                };
+             let trace = Trace {
+                 selection,
+                 revision: None,
+@@ -645,6 +737,7 @@ pub fn run(action: TaskAction) -> Result<()> {
+             };
+             local.save(&trace)?;
+             json!({"task":trace.id,"revision":trace.revision(),"linkable":trace.selection.is_some(),"file":trace.file,"baseline":trace.baseline,"roots":trace.roots,
++                "baseline_snapshot_captured":baseline_snapshot_captured,
+                 "coverage":"partial","authority_granted":false,"verified_behavior":false})
+         }
+         TaskAction::Revise {
+diff --git a/crates/cc-cli/src/task.rs b/crates/cc-cli/src/task.rs
+index 173f9e4..d9a43a4 100644
+--- a/crates/cc-cli/src/task.rs
++++ b/crates/cc-cli/src/task.rs
+@@ -4,6 +4,8 @@ use crate::{cli::TaskAction, server::ServerRuntimeConfig};
+ use anyhow::Result;
+ use cc_storage::EntryStatus;
+ use std::{path::Path, sync::Arc};
++#[cfg(not(target_os = "linux"))]
++use std::path::PathBuf;
+ 
+ pub trait Observer: Send + Sync {
+     fn begin(
+@@ -26,7 +28,7 @@ pub trait Observer: Send + Sync {
+ #[cfg(target_os = "linux")]
+ mod linux;
+ #[cfg(target_os = "linux")]
+-pub use linux::{attach, run};
++pub use linux::{attach, resolve_baseline_snapshot, run};
+ 
+ #[cfg(not(target_os = "linux"))]
+ pub fn attach(_: &str, _: &ServerRuntimeConfig) -> Result<Arc<dyn Observer>> {
+@@ -36,3 +38,7 @@ pub fn attach(_: &str, _: &ServerRuntimeConfig) -> Result<Arc<dyn Observer>> {
+ pub fn run(_: TaskAction) -> Result<()> {
+     anyhow::bail!("Task observation requires Linux with openat2. Use Linux or WSL2.")
+ }
++#[cfg(not(target_os = "linux"))]
++pub fn resolve_baseline_snapshot(_: &str, _: &Path) -> Result<PathBuf> {
++    anyhow::bail!("Task baseline snapshots require Linux with openat2. Use Linux or WSL2.")
++}
+diff --git a/crates/cc-storage/src/checkpoint.rs b/crates/cc-storage/src/checkpoint.rs
+index 8f3116b..7233932 100644
+--- a/crates/cc-storage/src/checkpoint.rs
++++ b/crates/cc-storage/src/checkpoint.rs
+@@ -4,16 +4,17 @@
+ //! with an isolated index at `<workspace>/.code-companion/checkpoints.index`, so `<workspace>/.git`
+ //! and the user's branches, staged index, and commit history are never touched.
+ 
+-use std::collections::BTreeSet;
++use std::collections::{BTreeMap, BTreeSet};
+ use std::ffi::OsStr;
+ use std::fs;
+-use std::io::Write as _;
++use std::io::{BufRead, BufReader, Read as _, Write as _};
+ use std::path::{Component, Path, PathBuf};
+ use std::process::{Command, Output, Stdio};
+ use std::sync::{Arc, Mutex};
+ 
+ use chrono::Utc;
+ use serde::{Deserialize, Serialize};
++use sha2::{Digest, Sha256};
+ 
+ use crate::{
+     ensure_state_dir, set_owner_only_permissions, FileLockGuard, StorageError, STATE_DIR_NAME,
+@@ -34,7 +35,12 @@ pub const UNDO_JOURNAL_FILE: &str = "undo_journal.json";
+ /// Cross-process lock filename for the persistent undo journal inside `.code-companion/`.
+ pub const UNDO_JOURNAL_LOCK_FILE: &str = "undo_journal.json.lock";
+ 
+-const MAX_UNDO_JOURNAL_RECORDS: usize = 500;
++/// Maximum number of persisted edit records retained in `undo_journal.json`.
++pub const MAX_UNDO_JOURNAL_RECORDS: usize = 500;
++
++/// Maximum number of distinct rolled-over file paths tracked explicitly before setting
++/// `rolled_over_files_truncated = true`.
++const MAX_ROLLED_OVER_FILES: usize = 4096;
+ 
+ /// Patterns written to `checkpoints.git/info/exclude`.
+ pub const CHECKPOINT_EXCLUDES: &[&str] = &[
+@@ -1057,12 +1063,46 @@ fn default_undo_journal_version() -> u32 {
+     1
+ }
+ 
++fn is_zero_u64(v: &u64) -> bool {
++    *v == 0
++}
++
++fn is_false(v: &bool) -> bool {
++    !*v
++}
++
++/// Summary of a file's undo-journal history, distinguishing genuinely undone files from files
++/// whose earlier edits rolled off the bounded 500-record journal.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum FileJournalStatus {
++    /// At least one un-undone record for this file is currently retained in the journal.
++    Pending,
++    /// At least one record for this file is retained and every recorded AI edit for it has been
++    /// undone, with no un-undone earlier edits lost to journal rollover.
++    AllUndone,
++    /// Earlier edit(s) rolled off the bounded journal and cannot be undone (either this file had
++    /// an un-undone record evicted, the tracked evicted-file set hit capacity, or a legacy
++    /// rolled-over journal lacks per-file rollover metadata).
++    RolledOver {
++        dropped_records: u64,
++        max_records: usize,
++    },
++    /// No record for this file exists in the journal and no untracked rollover hides one.
++    NoRecord,
++}
++
+ #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+ struct UndoJournalDisk {
+     #[serde(default = "default_undo_journal_version")]
+     version: u32,
+     #[serde(default)]
+     next_id: u64,
++    #[serde(default, skip_serializing_if = "is_zero_u64")]
++    rolled_over_records: u64,
++    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
++    rolled_over_pending_files: BTreeSet<String>,
++    #[serde(default, skip_serializing_if = "is_false")]
++    rolled_over_files_truncated: bool,
+     #[serde(default)]
+     records: Vec<PersistedEditRecord>,
+ }
+@@ -1170,7 +1210,27 @@ impl UndoJournal {
+         disk.records.push(record.clone());
+         if disk.records.len() > MAX_UNDO_JOURNAL_RECORDS {
+             let excess = disk.records.len() - MAX_UNDO_JOURNAL_RECORDS;
+-            disk.records.drain(0..excess);
++            for dropped in disk.records.drain(0..excess) {
++                disk.rolled_over_records = disk.rolled_over_records.saturating_add(1);
++                if !dropped.undone {
++                    for f in &dropped.files {
++                        if !f.undone {
++                            let norm = normalize_journal_rel_path(&f.path);
++                            if norm.is_empty() {
++                                continue;
++                            }
++                            if disk.rolled_over_pending_files.contains(&norm) {
++                                continue;
++                            }
++                            if disk.rolled_over_pending_files.len() < MAX_ROLLED_OVER_FILES {
++                                disk.rolled_over_pending_files.insert(norm);
++                            } else {
++                                disk.rolled_over_files_truncated = true;
++                            }
++                        }
++                    }
++                }
++            }
+         }
+         self.save_unlocked(&disk)?;
+         Ok(record)
+@@ -1228,6 +1288,87 @@ impl UndoJournal {
+         }))
+     }
+ 
++    /// Inspects retained records and rollover truncation metadata for `rel_path` so callers never
++    /// falsely report "all recorded AI edits have already been undone" when earlier edits for the
++    /// same file rolled off the 500-record journal (including legacy journals written before
++    /// per-file rollover metadata existed).
++    pub fn file_history_status(&self, rel_path: &str) -> Result<FileJournalStatus, StorageError> {
++        let target = normalize_journal_rel_path(rel_path);
++        if target.is_empty() {
++            return Ok(FileJournalStatus::NoRecord);
++        }
++        let _guard = self
++            .lock
++            .lock()
++            .unwrap_or_else(|poisoned| poisoned.into_inner());
++        let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
++        let disk = self.load_unlocked()?;
++
++        let has_pending = disk.records.iter().rev().any(|record| {
++            !record.undone
++                && record
++                    .files
++                    .iter()
++                    .any(|f| !f.undone && normalize_journal_rel_path(&f.path) == target)
++        });
++        if has_pending {
++            return Ok(FileJournalStatus::Pending);
++        }
++
++        let implied_dropped = match disk.records.first() {
++            Some(first) => first.id.saturating_sub(1),
++            None => disk.next_id.saturating_sub(1),
++        };
++        let dropped_records = disk.rolled_over_records.max(implied_dropped);
++        let legacy_untracked_rollover = implied_dropped > disk.rolled_over_records;
++        let rolled_over_for_file = disk.rolled_over_pending_files.contains(&target)
++            || disk.rolled_over_files_truncated
++            || legacy_untracked_rollover;
++        if rolled_over_for_file {
++            return Ok(FileJournalStatus::RolledOver {
++                dropped_records: dropped_records.max(1),
++                max_records: MAX_UNDO_JOURNAL_RECORDS,
++            });
++        }
++
++        let has_any = disk.records.iter().any(|record| {
++            record
++                .files
++                .iter()
++                .any(|f| normalize_journal_rel_path(&f.path) == target)
++        });
++        if has_any {
++            Ok(FileJournalStatus::AllUndone)
++        } else {
++            Ok(FileJournalStatus::NoRecord)
++        }
++    }
++
++    /// Returns `Some(dropped_records)` if any un-undone edits (or legacy untracked records) rolled
++    /// off the bounded 500-record journal.
++    pub fn rolled_over_pending_count(&self) -> Result<Option<u64>, StorageError> {
++        let _guard = self
++            .lock
++            .lock()
++            .unwrap_or_else(|poisoned| poisoned.into_inner());
++        let _os_lock = FileLockGuard::lock_shared(&self.lock_path)?;
++        let disk = self.load_unlocked()?;
++        let implied_dropped = match disk.records.first() {
++            Some(first) => first.id.saturating_sub(1),
++            None => disk.next_id.saturating_sub(1),
++        };
++        let dropped_records = disk.rolled_over_records.max(implied_dropped);
++        let legacy_untracked_rollover = implied_dropped > disk.rolled_over_records;
++        if !disk.rolled_over_pending_files.is_empty()
++            || disk.rolled_over_files_truncated
++            || legacy_untracked_rollover
++        {
++            Ok(Some(dropped_records.max(1)))
++        } else {
++            Ok(None)
++        }
++    }
++
+     /// Finds the latest edit record that still has at least one un-undone file mutation.
+     pub fn latest_pending_record(&self) -> Result<Option<PersistedEditRecord>, StorageError> {
+         let records = self.read_records()?;
+@@ -1371,6 +1512,9 @@ impl UndoJournal {
+                 return Ok(UndoJournalDisk {
+                     version: default_undo_journal_version(),
+                     next_id: 1,
++                    rolled_over_records: 0,
++                    rolled_over_pending_files: BTreeSet::new(),
++                    rolled_over_files_truncated: false,
+                     records: Vec::new(),
+                 });
+             }
+@@ -1380,6 +1524,9 @@ impl UndoJournal {
+             return Ok(UndoJournalDisk {
+                 version: default_undo_journal_version(),
+                 next_id: 1,
++                rolled_over_records: 0,
++                rolled_over_pending_files: BTreeSet::new(),
++                rolled_over_files_truncated: false,
+                 records: Vec::new(),
+             });
+         }
+@@ -1431,6 +1578,447 @@ fn normalize_journal_rel_path(path: &str) -> String {
+         .join("/")
+ }
+ 
++fn is_valid_checkpoint_ref(id: &str) -> bool {
++    let trimmed = id.trim();
++    !trimmed.is_empty()
++        && !trimmed.starts_with('-')
++        && !trimmed.contains(['\0', '\n', '\r', ' ', '\t', ':'])
++}
++
++fn trusted_readonly_shadow_git(workspace_root: &Path, git_dir: &Path) -> Result<Command, String> {
++    let policy = cc_core::WorkspacePolicy::new(workspace_root.to_path_buf())
++        .map_err(|e| format!("workspace policy error: {e}"))?;
++    let git = cc_core::resolve_trusted_command_binary("git", &policy)
++        .map_err(|e| format!("trusted git binary unavailable: {e}"))?;
++    let git_dir_clean = cc_core::strip_windows_verbatim_prefix(git_dir);
++    let hooks_path_arg = format!("core.hooksPath={}", cc_core::null_device_path());
++    let mut cmd = Command::new(git);
++    cmd.args([
++        "-c",
++        "core.fsmonitor=false",
++        "-c",
++        hooks_path_arg.as_str(),
++        "-c",
++        "protocol.file.allow=never",
++    ])
++    .arg("--git-dir")
++    .arg(&git_dir_clean)
++    .env("GIT_CONFIG_NOSYSTEM", "1")
++    .env("GIT_CONFIG_GLOBAL", cc_core::null_device_path())
++    .env("GIT_TERMINAL_PROMPT", "0")
++    .env("GIT_DIR", &git_dir_clean);
++    Ok(cmd)
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++enum BatchObjectResult {
++    Found { kind: String, sha256: String },
++    Missing,
++}
++
++fn run_cat_file_batch(
++    workspace_root: &Path,
++    git_dir: &Path,
++    specs: &[String],
++) -> Result<Vec<BatchObjectResult>, String> {
++    if specs.is_empty() {
++        return Ok(Vec::new());
++    }
++    let mut cmd = trusted_readonly_shadow_git(workspace_root, git_dir)?;
++    cmd.args(["cat-file", "--batch"])
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::piped());
++    let mut child = cmd
++        .spawn()
++        .map_err(|e| format!("failed to spawn git cat-file --batch: {e}"))?;
++
++    let mut stdin = child
++        .stdin
++        .take()
++        .ok_or_else(|| "missing stdin for git cat-file --batch".to_string())?;
++    let input_specs = specs.to_vec();
++    let writer = std::thread::spawn(move || {
++        for spec in input_specs {
++            if writeln!(stdin, "{spec}").is_err() {
++                break;
++            }
++        }
++    });
++
++    let stdout = child
++        .stdout
++        .take()
++        .ok_or_else(|| "missing stdout for git cat-file --batch".to_string())?;
++    let mut reader = BufReader::new(stdout);
++    let mut results = Vec::with_capacity(specs.len());
++    let mut parse_err: Option<String> = None;
++
++    for spec in specs {
++        let mut header = String::new();
++        match reader.read_line(&mut header) {
++            Ok(0) => {
++                parse_err = Some(format!(
++                    "unexpected EOF from git cat-file --batch while reading '{spec}'"
++                ));
++                break;
++            }
++            Ok(_) => {}
++            Err(e) => {
++                parse_err = Some(format!("failed reading git cat-file --batch header: {e}"));
++                break;
++            }
++        }
++        let line = header.trim_end_matches(['\r', '\n']);
++        if line.ends_with(" missing") || line.ends_with(" ambiguous") {
++            results.push(BatchObjectResult::Missing);
++            continue;
++        }
++        let parts: Vec<&str> = line.split_whitespace().collect();
++        if parts.len() != 3 {
++            parse_err = Some(format!("unexpected cat-file header '{line}' for '{spec}'"));
++            break;
++        }
++        let kind = parts[1].to_string();
++        let Ok(size) = parts[2].parse::<u64>() else {
++            parse_err = Some(format!("invalid object size in cat-file header '{line}'"));
++            break;
++        };
++
++        let mut hasher = Sha256::new();
++        let mut remaining = size;
++        let mut buf = [0u8; 8192];
++        while remaining > 0 {
++            let want = remaining.min(buf.len() as u64) as usize;
++            if let Err(e) = reader.read_exact(&mut buf[..want]) {
++                parse_err = Some(format!("truncated object stream for '{spec}': {e}"));
++                break;
++            }
++            hasher.update(&buf[..want]);
++            remaining -= want as u64;
++        }
++        if parse_err.is_some() {
++            break;
++        }
++        let mut trailing = [0u8; 1];
++        if let Err(e) = reader.read_exact(&mut trailing) {
++            parse_err = Some(format!("missing trailing newline for '{spec}': {e}"));
++            break;
++        }
++        results.push(BatchObjectResult::Found {
++            kind,
++            sha256: crate::hex_encode(&hasher.finalize()),
++        });
++    }
++
++    drop(reader);
++    let _ = writer.join();
++    let status = child
++        .wait()
++        .map_err(|e| format!("failed waiting for git cat-file --batch: {e}"))?;
++    if let Some(err) = parse_err {
++        return Err(err);
++    }
++    if !status.success() || results.len() != specs.len() {
++        return Err(format!(
++            "git cat-file --batch failed (exit {:?})",
++            status.code()
++        ));
++    }
++    Ok(results)
++}
++
++fn verify_single_commit_readable(
++    workspace_root: &Path,
++    git_dir: &Path,
++    commit_id: &str,
++) -> Result<(), String> {
++    for (kind, spec) in [
++        ("commit", format!("{commit_id}^{{commit}}")),
++        ("tree", format!("{commit_id}^{{tree}}")),
++    ] {
++        let mut cmd = trusted_readonly_shadow_git(workspace_root, git_dir)?;
++        let out = cmd
++            .args(["cat-file", kind, &spec])
++            .output()
++            .map_err(|e| format!("failed to inspect checkpoint {commit_id}: {e}"))?;
++        if !out.status.success() {
++            return Err(format!(
++                "shadow-git checkpoint commit '{commit_id}' ({kind}) is missing or corrupted"
++            ));
++        }
++    }
++    Ok(())
++}
++
++fn tree_contains_path_readonly(
++    workspace_root: &Path,
++    git_dir: &Path,
++    commit_id: &str,
++    rel_path: &str,
++) -> Result<bool, String> {
++    let mut cmd = trusted_readonly_shadow_git(workspace_root, git_dir)?;
++    let out = cmd
++        .args(["ls-tree", "-z", commit_id, "--", rel_path])
++        .output()
++        .map_err(|e| format!("failed running git ls-tree for checkpoint '{commit_id}': {e}"))?;
++    if !out.status.success() {
++        return Err(format!(
++            "shadow-git checkpoint tree '{commit_id}' is unreadable"
++        ));
++    }
++    Ok(!out.stdout.is_empty())
++}
++
++fn verify_single_blob_readable(
++    workspace_root: &Path,
++    git_dir: &Path,
++    commit_id: &str,
++    rel_path: &str,
++    expected_sha256: &str,
++) -> Result<(), String> {
++    if !tree_contains_path_readonly(workspace_root, git_dir, commit_id, rel_path)? {
++        // File was not captured in the checkpoint tree (e.g. gitignored or excluded).
++        return Ok(());
++    }
++    let spec = format!("{commit_id}:{rel_path}");
++    let mut cmd = trusted_readonly_shadow_git(workspace_root, git_dir)?;
++    let out = cmd
++        .args(["cat-file", "blob", &spec])
++        .output()
++        .map_err(|e| format!("failed reading blob '{spec}': {e}"))?;
++    if !out.status.success() {
++        return Err(format!(
++            "shadow-git checkpoint blob '{rel_path}' in '{commit_id}' is missing or corrupted"
++        ));
++    }
++    if crate::sha256_hex(&out.stdout) != expected_sha256 {
++        return Err(format!(
++            "shadow-git checkpoint blob '{rel_path}' in '{commit_id}' does not match recorded pre-edit digest"
++        ));
++    }
++    Ok(())
++}
++
++/// Strictly read-only verification that shadow-git storage (`checkpoints.git`, `checkpoints.index`,
++/// referenced commits/trees, and captured pre-edit file blobs) remains readable for `records`.
++///
++/// Never creates `.code-companion/`, `checkpoints.git`, or lock files. Returns a map of
++/// `record.id -> error reason` for every record whose checkpoint cannot be read cleanly.
++pub fn verify_checkpoints_readable_readonly(
++    workspace_root: &Path,
++    records: &[&PersistedEditRecord],
++) -> BTreeMap<u64, String> {
++    let mut errors = BTreeMap::new();
++    if records.is_empty() {
++        return errors;
++    }
++
++    let state_dir = workspace_root.join(STATE_DIR_NAME);
++    let git_dir = state_dir.join(CHECKPOINTS_GIT_DIR);
++    let index_file = state_dir.join(CHECKPOINTS_INDEX_FILE);
++
++    let repo_ok = fs::symlink_metadata(&git_dir)
++        .is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
++        && fs::symlink_metadata(git_dir.join("HEAD"))
++            .is_ok_and(|m| m.is_file() && !m.file_type().is_symlink());
++    if !repo_ok {
++        let msg = "shadow-git checkpoint store checkpoints.git is missing or unreadable".to_string();
++        for rec in records {
++            errors.insert(rec.id, msg.clone());
++        }
++        return errors;
++    }
++
++    match fs::symlink_metadata(&index_file) {
++        Ok(meta) => {
++            let mut magic = [0u8; 4];
++            let valid_index = meta.is_file()
++                && !meta.file_type().is_symlink()
++                && fs::File::open(&index_file)
++                    .and_then(|mut f| f.read_exact(&mut magic))
++                    .is_ok()
++                && &magic == b"DIRC";
++            if !valid_index {
++                let msg =
++                    "shadow-git checkpoint index checkpoints.index is corrupted or unreadable"
++                        .to_string();
++                for rec in records {
++                    errors.insert(rec.id, msg.clone());
++                }
++                return errors;
++            }
++        }
++        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
++        Err(_) => {
++            let msg = "shadow-git checkpoint index checkpoints.index is unreadable".to_string();
++            for rec in records {
++                errors.insert(rec.id, msg.clone());
++            }
++            return errors;
++        }
++    }
++
++    // 1. Verify unique checkpoint commits and root trees (fast single batch with per-commit fallback).
++    let mut unique_commits: Vec<String> = Vec::new();
++    let mut seen_commits = BTreeSet::new();
++    let mut commit_errors: BTreeMap<String, String> = BTreeMap::new();
++    for rec in records {
++        let cp = rec.checkpoint_id.trim();
++        if !is_valid_checkpoint_ref(cp) {
++            errors.insert(
++                rec.id,
++                format!("invalid checkpoint reference {:?}", rec.checkpoint_id),
++            );
++            continue;
++        }
++        if seen_commits.insert(cp.to_string()) {
++            unique_commits.push(cp.to_string());
++        }
++    }
++
++    let commit_specs: Vec<String> = unique_commits
++        .iter()
++        .flat_map(|id| [format!("{id}^{{commit}}"), format!("{id}^{{tree}}")])
++        .collect();
++    match run_cat_file_batch(workspace_root, &git_dir, &commit_specs) {
++        Ok(batch_res) => {
++            for (idx, commit_id) in unique_commits.iter().enumerate() {
++                let commit_ok = matches!(
++                    batch_res.get(idx * 2),
++                    Some(BatchObjectResult::Found { kind, .. }) if kind == "commit"
++                );
++                let tree_ok = matches!(
++                    batch_res.get(idx * 2 + 1),
++                    Some(BatchObjectResult::Found { kind, .. }) if kind == "tree"
++                );
++                if !commit_ok || !tree_ok {
++                    commit_errors.insert(
++                        commit_id.clone(),
++                        format!(
++                            "shadow-git checkpoint commit '{commit_id}' is missing or corrupted"
++                        ),
++                    );
++                }
++            }
++        }
++        Err(_) => {
++            for commit_id in &unique_commits {
++                if let Err(err) = verify_single_commit_readable(workspace_root, &git_dir, commit_id)
++                {
++                    commit_errors.insert(commit_id.clone(), err);
++                }
++            }
++        }
++    }
++
++    // 2. Collect unique (checkpoint_id, normalized_rel) blob queries for records with healthy commits.
++    let mut blob_queries: Vec<(String, String)> = Vec::new();
++    let mut seen_blobs = BTreeSet::new();
++    for rec in records {
++        if errors.contains_key(&rec.id) {
++            continue;
++        }
++        let cp = rec.checkpoint_id.trim();
++        if let Some(err) = commit_errors.get(cp) {
++            errors.insert(rec.id, err.clone());
++            continue;
++        }
++        for file in &rec.files {
++            if file.before_sha256.is_none() {
++                continue;
++            }
++            let Ok(norm) = normalize_checkpoint_rel_path(&file.path) else {
++                continue;
++            };
++            if !is_safe_workspace_rel_path(&norm) || norm.to_ascii_lowercase().ends_with(".pyc") {
++                continue;
++            }
++            let key = (cp.to_string(), norm);
++            if seen_blobs.insert(key.clone()) {
++                blob_queries.push(key);
++            }
++        }
++    }
++
++    let blob_specs: Vec<String> = blob_queries
++        .iter()
++        .map(|(cp, rel)| format!("{cp}:{rel}"))
++        .collect();
++    let batch_blobs = run_cat_file_batch(workspace_root, &git_dir, &blob_specs);
++
++    let mut blob_sha_map: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
++    let batch_succeeded = match batch_blobs {
++        Ok(results) => {
++            for (key, res) in blob_queries.into_iter().zip(results) {
++                match res {
++                    BatchObjectResult::Found { kind, sha256 } if kind == "blob" => {
++                        blob_sha_map.insert(key, Some(sha256));
++                    }
++                    _ => {
++                        blob_sha_map.insert(key, None);
++                    }
++                }
++            }
++            true
++        }
++        Err(_) => false,
++    };
++
++    for rec in records {
++        if errors.contains_key(&rec.id) {
++            continue;
++        }
++        let cp = rec.checkpoint_id.trim();
++        for file in &rec.files {
++            let Some(expected) = file.before_sha256.as_deref() else {
++                continue;
++            };
++            let Ok(norm) = normalize_checkpoint_rel_path(&file.path) else {
++                continue;
++            };
++            if !is_safe_workspace_rel_path(&norm) || norm.to_ascii_lowercase().ends_with(".pyc") {
++                continue;
++            }
++            if batch_succeeded {
++                match blob_sha_map.get(&(cp.to_string(), norm.clone())) {
++                    Some(Some(actual)) if actual == expected => {}
++                    Some(Some(_)) => {
++                        errors.insert(
++                            rec.id,
++                            format!(
++                                "shadow-git checkpoint blob '{norm}' in '{cp}' does not match recorded pre-edit digest"
++                            ),
++                        );
++                        break;
++                    }
++                    _ => {
++                        // Confirm whether the file was recorded in the checkpoint tree (missing loose blob)
++                        // vs omitted by .gitignore.
++                        if let Err(err) = verify_single_blob_readable(
++                            workspace_root,
++                            &git_dir,
++                            cp,
++                            &norm,
++                            expected,
++                        ) {
++                            errors.insert(rec.id, err);
++                            break;
++                        }
++                    }
++                }
++            } else if let Err(err) =
++                verify_single_blob_readable(workspace_root, &git_dir, cp, &norm, expected)
++            {
++                errors.insert(rec.id, err);
++                break;
++            }
++        }
++    }
++
++    errors
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -2035,4 +2623,191 @@ mod tests {
+         assert_eq!(records[1].operation_id.as_deref(), Some("op-write-1"));
+         assert_eq!(records[1].undo_operations, vec!["op-undo-1"]);
+     }
++
++    #[test]
++    fn undo_journal_tracks_rollover_truncation_and_legacy_compat() {
++        let dir = tempdir().unwrap();
++        let journal = UndoJournal::new(dir.path()).unwrap();
++
++        // Record #1 edits mixed.txt (will roll off un-undone).
++        journal
++            .append(
++                "client-1",
++                "write_file",
++                "cp-1",
++                vec![PersistedFileMutation {
++                    path: "mixed.txt".into(),
++                    before_sha256: Some("b0".into()),
++                    after_sha256: Some("b1".into()),
++                    undone: false,
++                }],
++            )
++            .unwrap();
++        // Record #2 edits undone_then_rolled.txt and IS undone before rollover.
++        let r2 = journal
++            .append(
++                "client-1",
++                "write_file",
++                "cp-2",
++                vec![PersistedFileMutation {
++                    path: "undone_then_rolled.txt".into(),
++                    before_sha256: Some("u0".into()),
++                    after_sha256: Some("u1".into()),
++                    undone: false,
++                }],
++            )
++            .unwrap();
++        journal
++            .mark_file_undone(r2.id, "undone_then_rolled.txt")
++            .unwrap();
++
++        // 499 churn edits -> #1 rolls off when #501 is appended, #2 rolls off when #502 is appended.
++        for i in 0..500 {
++            journal
++                .append(
++                    "client-1",
++                    "write_file",
++                    &format!("cp-churn-{i}"),
++                    vec![PersistedFileMutation {
++                        path: "churn.txt".into(),
++                        before_sha256: Some(format!("c{i}")),
++                        after_sha256: Some(format!("c{}", i + 1)),
++                        undone: false,
++                    }],
++                )
++                .unwrap();
++        }
++        // Retained edits on mixed.txt and recent_only.txt, both undone.
++        let r_mixed = journal
++            .append(
++                "client-1",
++                "write_file",
++                "cp-mixed-2",
++                vec![PersistedFileMutation {
++                    path: "mixed.txt".into(),
++                    before_sha256: Some("b1".into()),
++                    after_sha256: Some("b2".into()),
++                    undone: false,
++                }],
++            )
++            .unwrap();
++        journal.mark_file_undone(r_mixed.id, "mixed.txt").unwrap();
++
++        let r_recent = journal
++            .append(
++                "client-1",
++                "write_file",
++                "cp-recent-1",
++                vec![PersistedFileMutation {
++                    path: "recent_only.txt".into(),
++                    before_sha256: Some("r0".into()),
++                    after_sha256: Some("r1".into()),
++                    undone: false,
++                }],
++            )
++            .unwrap();
++        journal
++            .mark_file_undone(r_recent.id, "recent_only.txt")
++            .unwrap();
++
++        assert!(matches!(
++            journal.file_history_status("mixed.txt").unwrap(),
++            FileJournalStatus::RolledOver {
++                dropped_records: 4,
++                max_records: MAX_UNDO_JOURNAL_RECORDS
++            }
++        ));
++        assert_eq!(
++            journal.file_history_status("recent_only.txt").unwrap(),
++            FileJournalStatus::AllUndone
++        );
++        assert_eq!(
++            journal
++                .file_history_status("undone_then_rolled.txt")
++                .unwrap(),
++            FileJournalStatus::NoRecord
++        );
++
++        // Legacy rolled-over journal without rolled_over_* fields must fail honest (RolledOver).
++        let legacy_dir = tempdir().unwrap();
++        let legacy_journal = UndoJournal::new(legacy_dir.path()).unwrap();
++        let legacy_json = serde_json::json!({
++            "version": 1,
++            "next_id": 4,
++            "records": [{
++                "id": 3,
++                "timestamp": "2026-12-30T00:00:00Z",
++                "client_id": "default",
++                "tool": "write_file",
++                "checkpoint_id": "cp3",
++                "files": [{
++                    "path": "mixed.txt",
++                    "before_sha256": "a",
++                    "after_sha256": "b",
++                    "undone": true
++                }],
++                "undone": true
++            }]
++        });
++        fs::write(
++            legacy_journal.path(),
++            serde_json::to_string_pretty(&legacy_json).unwrap(),
++        )
++        .unwrap();
++        assert!(matches!(
++            legacy_journal.file_history_status("mixed.txt").unwrap(),
++            FileJournalStatus::RolledOver {
++                dropped_records: 2,
++                max_records: MAX_UNDO_JOURNAL_RECORDS
++            }
++        ));
++    }
++
++    #[test]
++    fn verify_checkpoints_readable_readonly_detects_missing_dir_blob_and_index_without_mutating() {
++        let dir = tempdir().unwrap();
++        let root = dir.path();
++        fs::write(root.join("target.txt"), "original bytes\n").unwrap();
++
++        let mgr = CheckpointManager::new(root).unwrap();
++        let cp = mgr
++            .ensure_pre_edit_checkpoint("before edit", Some("write_file"))
++            .unwrap();
++        let before_sha = crate::sha256_hex(b"original bytes\n");
++        let after_sha = crate::sha256_hex(b"edited bytes\n");
++        fs::write(root.join("target.txt"), "edited bytes\n").unwrap();
++
++        let journal = UndoJournal::new(root).unwrap();
++        let rec = journal
++            .append(
++                "client-1",
++                "write_file",
++                &cp.id,
++                vec![PersistedFileMutation {
++                    path: "target.txt".into(),
++                    before_sha256: Some(before_sha),
++                    after_sha256: Some(after_sha),
++                    undone: false,
++                }],
++            )
++            .unwrap();
++
++        // Healthy checkpoint passes.
++        assert!(verify_checkpoints_readable_readonly(root, &[&rec]).is_empty());
++
++        // Corrupted checkpoints.index fails closed.
++        let idx = root.join(".code-companion/checkpoints.index");
++        let saved_idx = fs::read(&idx).unwrap();
++        fs::write(&idx, b"BAD_INDEX").unwrap();
++        let idx_errs = verify_checkpoints_readable_readonly(root, &[&rec]);
++        assert!(idx_errs.contains_key(&rec.id));
++        fs::write(&idx, saved_idx).unwrap();
++        assert!(verify_checkpoints_readable_readonly(root, &[&rec]).is_empty());
++
++        // Deleted checkpoints.git fails closed and does NOT recreate checkpoints.git.
++        fs::remove_dir_all(root.join(".code-companion/checkpoints.git")).unwrap();
++        let dir_errs = verify_checkpoints_readable_readonly(root, &[&rec]);
++        assert!(dir_errs.contains_key(&rec.id));
++        assert!(!root.join(".code-companion/checkpoints.git").exists());
++    }
+ }
+diff --git a/crates/cc-storage/src/lib.rs b/crates/cc-storage/src/lib.rs
+index 5fed5ab..9091afe 100644
+--- a/crates/cc-storage/src/lib.rs
++++ b/crates/cc-storage/src/lib.rs
+@@ -20,10 +20,10 @@ use sha2::{Digest, Sha256};
+ use thiserror::Error;
+ 
+ pub use checkpoint::{
+-    CheckpointInfo, CheckpointManager, FileRestoreSummary, PersistedEditRecord,
+-    PersistedFileMutation, RestoreSummary, UndoJournal, CHECKPOINTS_GIT_DIR,
+-    CHECKPOINTS_INDEX_FILE, CHECKPOINTS_LOCK_FILE, CHECKPOINT_EXCLUDES, UNDO_JOURNAL_FILE,
+-    UNDO_JOURNAL_LOCK_FILE,
++    verify_checkpoints_readable_readonly, CheckpointInfo, CheckpointManager, FileJournalStatus,
++    FileRestoreSummary, PersistedEditRecord, PersistedFileMutation, RestoreSummary, UndoJournal,
++    CHECKPOINTS_GIT_DIR, CHECKPOINTS_INDEX_FILE, CHECKPOINTS_LOCK_FILE, CHECKPOINT_EXCLUDES,
++    MAX_UNDO_JOURNAL_RECORDS, UNDO_JOURNAL_FILE, UNDO_JOURNAL_LOCK_FILE,
+ };
+ pub use ledger::{
+     diff_workspace_digests, snapshot_workspace_digests, ActivityLedger, ChainVerifyError,
+diff --git a/crates/cc-verify/src/checks.rs b/crates/cc-verify/src/checks.rs
+index 4b0487d..d2d3633 100644
+--- a/crates/cc-verify/src/checks.rs
++++ b/crates/cc-verify/src/checks.rs
+@@ -28,11 +28,14 @@ use regex::Regex;
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::diff::{
+-    collect_git_diff, extract_base_rev, git_old_line_count, git_rev_exists, git_show_file_bytes,
+-    git_workspace_prefix, DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
++    collect_git_diff, current_git_head_or_empty_tree, discover_nested_repositories,
++    extract_base_rev, git_old_line_count, git_rev_exists, git_show_file_bytes,
++    git_tracked_excluded_dir_files, git_workspace_prefix, DiffLineKind, FileChangeKind, FileDiff,
++    NestedRepositoryBoundary, ParsedDiff, GIT_EMPTY_TREE_SHA,
+ };
+ use crate::hits::{CheckHitStats, CheckHitStore};
+ use crate::hooks::{compute_test_diff_sha256, ApprovedTestChangesManifest};
++use crate::snapshot::{load_plain_folder_snapshot, FolderBaselineSnapshot};
+ use crate::{ensure_state_dir, Result};
+ 
+ /// Maximum number of structured test/compile failure findings emitted per runner.
+@@ -207,6 +210,24 @@ pub enum RunTestsMode {
+     Auto,
+ }
+ 
++/// Coverage and provenance metadata for the state provider used during verification.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct BaselineCoverage {
++    /// Provider kind: `"git"`, `"plain_folder_snapshot"`, or `"diff_override"`.
++    pub provider: String,
++    /// Availability of history prior to the baseline (`"git_history"` or `"unavailable"`).
++    pub pre_observation_history: String,
++    /// Optional baseline identifier (git ref/commit SHA or snapshot manifest digest).
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub baseline_id: Option<String>,
++    /// Workspace-relative paths omitted from the baseline snapshot (e.g. protected secrets, caches).
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub excluded_paths: Vec<String>,
++    /// Explicit human-readable coverage note.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub note: Option<String>,
++}
++
+ /// Complete verification report produced by [`VerifierEngine`].
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct VerificationReport {
+@@ -224,6 +245,10 @@ pub struct VerificationReport {
+     pub deep_check_note: Option<String>,
+     #[serde(default)]
+     pub tripwire_hits: usize,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub baseline_coverage: Option<BaselineCoverage>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub nested_repositories: Vec<NestedRepositoryBoundary>,
+     pub checks: Vec<CheckResult>,
+     pub reruns: Vec<RerunResult>,
+     pub claim_mismatches: Vec<ClaimMismatch>,
+@@ -279,6 +304,9 @@ pub struct VerifyOptions {
+     pub retirable_threshold: u64,
+     /// Optional pre-parsed diff override (useful for unit tests and piped diffs).
+     pub diff_override: Option<ParsedDiff>,
++    /// Optional immutable first-observation plain-folder baseline snapshot directory
++    /// (stored outside the workspace, without initializing `.git`).
++    pub baseline_snapshot: Option<PathBuf>,
+ }
+ 
+ impl VerifyOptions {
+@@ -304,6 +332,73 @@ impl VerifyOptions {
+     }
+ }
+ 
++enum BaselineProvider {
++    Git,
++    PlainFolder(FolderBaselineSnapshot),
++    DiffOverride,
++}
++
++impl BaselineProvider {
++    fn has_baseline_history(&self, workspace_root: &Path, base_ref: Option<&str>) -> bool {
++        match self {
++            BaselineProvider::PlainFolder(_) => true,
++            BaselineProvider::Git | BaselineProvider::DiffOverride => {
++                let base_rev = extract_base_rev(base_ref);
++                base_rev != GIT_EMPTY_TREE_SHA && git_rev_exists(workspace_root, &base_rev)
++            }
++        }
++    }
++
++    fn baseline_label(&self, base_ref: Option<&str>) -> String {
++        match self {
++            BaselineProvider::PlainFolder(snap) => format!("plain-folder snapshot {}", snap.short_id()),
++            BaselineProvider::Git | BaselineProvider::DiffOverride => extract_base_rev(base_ref),
++        }
++    }
++
++    fn read_file_bytes(
++        &self,
++        workspace_root: &Path,
++        base_ref: Option<&str>,
++        repo_rel: &str,
++        repo_prefix: &str,
++    ) -> Option<Vec<u8>> {
++        match self {
++            BaselineProvider::PlainFolder(snap) => {
++                let ws_rel = normalize_repo_rel_to_workspace(repo_rel, repo_prefix)?;
++                snap.read_file_bytes(&ws_rel)
++            }
++            BaselineProvider::Git | BaselineProvider::DiffOverride => {
++                let base_rev = extract_base_rev(base_ref);
++                git_show_file_bytes(workspace_root, &base_rev, repo_rel)
++            }
++        }
++    }
++
++    fn old_line_count(
++        &self,
++        workspace_root: &Path,
++        base_ref: Option<&str>,
++        rel: &str,
++    ) -> Option<usize> {
++        match self {
++            BaselineProvider::PlainFolder(snap) => snap.old_line_count(rel),
++            BaselineProvider::Git | BaselineProvider::DiffOverride => {
++                git_old_line_count(workspace_root, base_ref, rel)
++            }
++        }
++    }
++
++    fn tracked_excluded_dir_files(&self, workspace_root: &Path) -> BTreeSet<String> {
++        match self {
++            BaselineProvider::PlainFolder(snap) => snap.tracked_excluded_dir_files(),
++            BaselineProvider::Git | BaselineProvider::DiffOverride => {
++                git_tracked_excluded_dir_files(workspace_root)
++            }
++        }
++    }
++}
++
+ /// Modular verification engine with persistent hit counters.
+ #[derive(Debug, Default)]
+ pub struct VerifierEngine;
+@@ -332,11 +427,74 @@ impl VerifierEngine {
+                 return Err(invalid_manifest());
+             }
+         }
+-        let diff = match &options.diff_override {
+-            Some(d) => d.clone(),
+-            None => collect_git_diff(workspace_root, options.base_ref.as_deref())?,
++        let (diff, provider, baseline_coverage, missing_snapshot_blobs) = match &options.diff_override
++        {
++            Some(d) => {
++                let prov = if let Some(snap_dir) = &options.baseline_snapshot {
++                    BaselineProvider::PlainFolder(load_plain_folder_snapshot(
++                        snap_dir,
++                        workspace_root,
++                    )?)
++                } else {
++                    BaselineProvider::DiffOverride
++                };
++                let cov = BaselineCoverage {
++                    provider: "diff_override".to_string(),
++                    pre_observation_history: "unavailable".to_string(),
++                    baseline_id: options.base_ref.clone(),
++                    excluded_paths: Vec::new(),
++                    note: Some(
++                        "Verified against a caller-supplied diff override; prior history is unavailable unless backed by Git or a baseline snapshot."
++                            .to_string(),
++                    ),
++                };
++                (d.clone(), prov, Some(cov), Vec::new())
++            }
++            None => {
++                if let Some(snap_dir) = &options.baseline_snapshot {
++                    let snap = load_plain_folder_snapshot(snap_dir, workspace_root)?;
++                    let (snap_diff, missing_blobs) = snap.collect_diff(workspace_root)?;
++                    let cov = BaselineCoverage {
++                        provider: "plain_folder_snapshot".to_string(),
++                        pre_observation_history: "unavailable".to_string(),
++                        baseline_id: Some(snap.manifest_sha256().to_string()),
++                        excluded_paths: snap.excluded_path_names(),
++                        note: Some(
++                            "Compared against first-observation plain-folder snapshot only; history prior to first observation is unavailable/unverified."
++                                .to_string(),
++                        ),
++                    };
++                    (
++                        snap_diff,
++                        BaselineProvider::PlainFolder(snap),
++                        Some(cov),
++                        missing_blobs,
++                    )
++                } else {
++                    let git_diff = collect_git_diff(workspace_root, options.base_ref.as_deref())?;
++                    let head = current_git_head_or_empty_tree(workspace_root);
++                    let pre_obs = if head.as_deref() == Some(GIT_EMPTY_TREE_SHA) {
++                        "unavailable"
++                    } else {
++                        "git_history"
++                    };
++                    let cov = BaselineCoverage {
++                        provider: "git".to_string(),
++                        pre_observation_history: pre_obs.to_string(),
++                        baseline_id: options.base_ref.clone().or(head),
++                        excluded_paths: Vec::new(),
++                        note: (pre_obs == "unavailable").then(|| {
++                            "Git repository has an unborn HEAD; baseline commit history is unavailable."
++                                .to_string()
++                        }),
++                    };
++                    (git_diff, BaselineProvider::Git, Some(cov), Vec::new())
++                }
++            }
+         };
+ 
++        let nested_repositories = discover_nested_repositories(workspace_root);
++
+         let mut hit_store = CheckHitStore::load(workspace_root).unwrap_or_default();
+ 
+         // Run diff-based checks first so independent_rerun can cross-check claims against them.
+@@ -379,8 +537,13 @@ impl VerifierEngine {
+ 
+         let new_dep_findings = check_new_dependencies(&diff);
+         let phantom_findings = check_phantom_imports(workspace_root, &diff);
+-        let scope_findings =
+-            check_scope_creep(workspace_root, &diff, options.base_ref.as_deref(), &options.scope_paths);
++        let scope_findings = check_scope_creep(
++            workspace_root,
++            &diff,
++            options.base_ref.as_deref(),
++            &provider,
++            &options.scope_paths,
++        );
+         let source_root = (options.diff_override.is_none()
+             && !options
+                 .base_ref
+@@ -400,10 +563,25 @@ impl VerifierEngine {
+             workspace_root,
+             &diff,
+             options,
++            &provider,
+             &modified_existing_tests,
+             approved_test_sha.as_ref().map(|(s, a)| (s.as_str(), *a)),
+         );
+         fake_green_findings.extend(orig_test_fg_findings);
++        if !missing_snapshot_blobs.is_empty() {
++            rerun_findings.push(Finding {
++                check: CheckId::IndependentRerun,
++                severity: Severity::Critical,
++                rule: "baseline_snapshot_incomplete".to_string(),
++                message: format!(
++                    "Plain-folder baseline snapshot is missing or corrupted for modified file(s): {}",
++                    missing_snapshot_blobs.join(", ")
++                ),
++                file: missing_snapshot_blobs.first().cloned(),
++                line: None,
++                snippet: None,
++            });
++        }
+ 
+         let (claim_mismatches, claim_findings) = check_claims_vs_actual(
+             &diff,
+@@ -513,7 +691,7 @@ impl VerifierEngine {
+         Ok(VerificationReport {
+             timestamp: Utc::now().to_rfc3339(),
+             workspace_root: workspace_root.display().to_string(),
+-            base_ref: options.base_ref.clone(),
++            base_ref: options.base_ref.clone().or_else(|| diff.base_ref.clone()),
+             passed: !any_fail,
+             overall_status,
+             files_changed: diff.files.len(),
+@@ -522,6 +700,8 @@ impl VerifierEngine {
+             deep_check_mode,
+             deep_check_note,
+             tripwire_hits,
++            baseline_coverage,
++            nested_repositories,
+             checks,
+             reruns,
+             claim_mismatches,
+@@ -1632,6 +1812,7 @@ fn run_independent_reruns(
+     workspace_root: &Path,
+     diff: &ParsedDiff,
+     options: &VerifyOptions,
++    provider: &BaselineProvider,
+     modified_existing_tests: &[&FileDiff],
+     approved_test_sha: Option<(&str, bool)>,
+ ) -> (
+@@ -1721,6 +1902,7 @@ fn run_independent_reruns(
+         workspace_root,
+         diff,
+         options,
++        provider,
+         has_python,
+         &mut reruns,
+         &mut rerun_findings,
+@@ -1929,6 +2111,7 @@ fn run_independent_reruns(
+         check_original_tests_against_new_code(
+             workspace_root,
+             options,
++            provider,
+             modified_existing_tests,
+             approved_test_sha,
+             pytest_scope_orig,
+@@ -2080,6 +2263,7 @@ fn run_ruff_new_lint_only(
+     workspace_root: &Path,
+     diff: &ParsedDiff,
+     options: &VerifyOptions,
++    provider: &BaselineProvider,
+     has_python: bool,
+     reruns: &mut Vec<RerunResult>,
+     findings: &mut Vec<Finding>,
+@@ -2307,11 +2491,10 @@ fn run_ruff_new_lint_only(
+     }
+ 
+     // Build baseline multiset `(code, message) -> count` per Modified/Renamed `.py` file
+-    // that existed at `base_rev`.
++    // that existed in the baseline (Git revision or plain-folder snapshot).
+     let mut baseline_multiset_by_file: HashMap<String, HashMap<(String, String), usize>> =
+         HashMap::new();
+-    let base_rev = extract_base_rev(options.base_ref.as_deref());
+-    if base_rev != GIT_EMPTY_TREE_SHA && git_rev_exists(workspace_root, &base_rev) {
++    if provider.has_baseline_history(workspace_root, options.base_ref.as_deref()) {
+         let mut baseline_blobs: Vec<(String, Vec<u8>)> = Vec::new();
+         for (file, new_rel) in &changed_py {
+             if !matches!(
+@@ -2321,7 +2504,12 @@ fn run_ruff_new_lint_only(
+                 continue;
+             }
+             let old_rel = file.old_path.as_deref().unwrap_or(new_rel.as_str());
+-            if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_rel) {
++            if let Some(bytes) = provider.read_file_bytes(
++                workspace_root,
++                options.base_ref.as_deref(),
++                old_rel,
++                &repo_prefix,
++            ) {
+                 baseline_blobs.push((new_rel.clone(), bytes));
+             }
+         }
+@@ -2825,6 +3013,9 @@ fn copy_dir_filtered(
+             }
+             copy_dir_filtered(canon_src_root, &src_path, &dst_path)?;
+         } else if ft.is_file() {
++            if name_str.as_ref() == ".git" {
++                continue;
++            }
+             if cc_core::is_protected_secret_filename(&name_str) {
+                 write_decoy_template_file(&src_path, &dst_path, &name_str)?;
+             } else {
+@@ -2866,6 +3057,105 @@ fn copy_dir_filtered(
+     Ok(())
+ }
+ 
++/// Preserves explicitly tracked `dist/` and `build/` files in `orig_verify_*` during baseline
++/// test reruns while keeping untracked artifacts omitted, blocking nested `.git` subtrees, and
++/// masking any protected secret file (e.g. `dist/.env`) with a key-only decoy template.
++fn copy_tracked_excluded_files(
++    canon_src_root: &Path,
++    src_root: &Path,
++    dst_root: &Path,
++    tracked_files: &BTreeSet<String>,
++) -> std::io::Result<()> {
++    for rel in tracked_files {
++        if !is_safe_rel_path(rel) {
++            continue;
++        }
++        let rel_path = Path::new(rel);
++        let src_path = src_root.join(rel_path);
++        let Ok(meta) = fs::symlink_metadata(&src_path) else {
++            continue;
++        };
++        if is_in_protected_tree(&src_path, canon_src_root) {
++            continue;
++        }
++        // Reject paths crossing a nested `.git` marker.
++        let mut inside_nested_git = false;
++        if let Some(parent) = rel_path.parent() {
++            let mut acc = PathBuf::new();
++            for comp in parent.components() {
++                if let Component::Normal(seg) = comp {
++                    acc.push(seg);
++                    if fs::symlink_metadata(src_root.join(&acc).join(".git")).is_ok() {
++                        inside_nested_git = true;
++                        break;
++                    }
++                }
++            }
++        }
++        if inside_nested_git {
++            continue;
++        }
++
++        let dst_path = dst_root.join(rel_path);
++        let name_str = rel_path
++            .file_name()
++            .map(|n| n.to_string_lossy())
++            .unwrap_or_default();
++        if name_str == ".git" {
++            continue;
++        }
++
++        let ft = meta.file_type();
++        if ft.is_file() {
++            if let Some(parent) = dst_path.parent() {
++                fs::create_dir_all(parent)?;
++            }
++            if cc_core::is_protected_secret_filename(&name_str)
++                || cc_core::is_protected_path(&src_path, canon_src_root)
++            {
++                write_decoy_template_file(&src_path, &dst_path, &name_str)?;
++            } else {
++                fs::copy(&src_path, &dst_path)?;
++            }
++        } else if ft.is_symlink() {
++            if let Ok(target) = fs::canonicalize(&src_path) {
++                if !target.starts_with(canon_src_root) || !target.is_file() {
++                    continue;
++                }
++                if is_in_protected_tree(&target, canon_src_root) {
++                    continue;
++                }
++                if let Some(parent) = dst_path.parent() {
++                    fs::create_dir_all(parent)?;
++                }
++                let target_name = target
++                    .file_name()
++                    .map(|n| n.to_string_lossy())
++                    .unwrap_or_default();
++                let name_protected = cc_core::is_protected_secret_filename(&name_str);
++                let target_protected =
++                    !target_name.is_empty() && cc_core::is_protected_secret_filename(&target_name);
++                if name_protected
++                    || target_protected
++                    || cc_core::is_protected_path(&target, canon_src_root)
++                {
++                    let template_name = if name_protected {
++                        name_str.as_ref()
++                    } else if target_protected {
++                        target_name.as_ref()
++                    } else {
++                        continue;
++                    };
++                    write_decoy_template_file(&target, &dst_path, template_name)?;
++                } else {
++                    let _ = fs::copy(&target, &dst_path);
++                }
++            }
++        }
++    }
++    Ok(())
++}
++
+ fn push_baseline_incomplete(
+     reruns: &mut Vec<RerunResult>,
+     rerun_findings: &mut Vec<Finding>,
+@@ -2894,6 +3184,7 @@ fn push_baseline_incomplete(
+ fn check_original_tests_against_new_code(
+     workspace_root: &Path,
+     options: &VerifyOptions,
++    provider: &BaselineProvider,
+     modified_existing_tests: &[&FileDiff],
+     approved_test_sha: Option<(&str, bool)>,
+     pytest_scope_orig: Option<&[String]>,
+@@ -2902,12 +3193,12 @@ fn check_original_tests_against_new_code(
+     rerun_findings: &mut Vec<Finding>,
+     fg_findings: &mut Vec<Finding>,
+ ) {
+-    let base_rev = extract_base_rev(options.base_ref.as_deref());
+-    if base_rev == GIT_EMPTY_TREE_SHA || !git_rev_exists(workspace_root, &base_rev) {
++    let base_label = provider.baseline_label(options.base_ref.as_deref());
++    if !provider.has_baseline_history(workspace_root, options.base_ref.as_deref()) {
+         push_baseline_incomplete(
+             reruns,
+             rerun_findings,
+-            format!("baseline git revision `{base_rev}` is unavailable or unborn"),
++            format!("baseline revision `{base_label}` is unavailable or unborn"),
+         );
+         return;
+     }
+@@ -2946,6 +3237,19 @@ fn check_original_tests_against_new_code(
+         );
+         return;
+     }
++    let tracked_excluded = provider.tracked_excluded_dir_files(workspace_root);
++    if !tracked_excluded.is_empty() {
++        if let Err(err) =
++            copy_tracked_excluded_files(&canon_ws, workspace_root, &orig_dir, &tracked_excluded)
++        {
++            push_baseline_incomplete(
++                reruns,
++                rerun_findings,
++                format!("failed to copy tracked dist/build artifacts for baseline test run: {err}"),
++            );
++            return;
++        }
++    }
+ 
+     // If the real workspace has `.git/config`, place a decoy placeholder in `orig_dir/.git/config`
+     // (never copying real contents) so CleanRoomSession masks it with a canary token.
+@@ -2959,6 +3263,7 @@ fn check_original_tests_against_new_code(
+ 
+     let mut any_in_workspace = false;
+     let mut restored_files: Vec<String> = Vec::new();
++    let mut missing_test_files: Vec<String> = Vec::new();
+     for file in modified_existing_tests {
+         let old_repo_rel = file
+             .old_path
+@@ -2982,26 +3287,36 @@ fn check_original_tests_against_new_code(
+                 }
+             }
+         }
+-        if let Some(bytes) = git_show_file_bytes(workspace_root, &base_rev, old_repo_rel) {
++        if let Some(bytes) = provider.read_file_bytes(
++            workspace_root,
++            options.base_ref.as_deref(),
++            old_repo_rel,
++            repo_prefix,
++        ) {
+             let dst = orig_dir.join(&old_ws_rel);
+             if let Some(parent) = dst.parent() {
+                 let _ = fs::create_dir_all(parent);
+             }
+             if fs::write(&dst, bytes).is_ok() {
+                 restored_files.push(old_ws_rel);
++            } else {
++                missing_test_files.push(old_ws_rel);
+             }
++        } else {
++            missing_test_files.push(old_ws_rel);
+         }
+     }
+ 
+     if !any_in_workspace {
+         return;
+     }
+-    if restored_files.is_empty() {
++    if restored_files.is_empty() || !missing_test_files.is_empty() {
+         push_baseline_incomplete(
+             reruns,
+             rerun_findings,
+             format!(
+-                "could not restore any modified baseline test file(s) from `{base_rev}`"
++                "could not restore modified baseline test file(s) ({}) from `{base_label}`",
++                missing_test_files.join(", ")
+             ),
+         );
+         return;
+@@ -4966,6 +5281,7 @@ fn check_scope_creep(
+     workspace_root: &Path,
+     diff: &ParsedDiff,
+     base_ref: Option<&str>,
++    provider: &BaselineProvider,
+     scope_paths: &[String],
+ ) -> Vec<Finding> {
+     let mut findings = Vec::new();
+@@ -5011,7 +5327,7 @@ fn check_scope_creep(
+ 
+         // 2. Large whole-file rewrite (>80% lines replaced on >50-line files)
+         if file.change_kind == FileChangeKind::Modified {
+-            let old_lines = estimate_old_line_count(workspace_root, base_ref, file);
++            let old_lines = estimate_old_line_count(workspace_root, base_ref, provider, file);
+             if old_lines > 50 {
+                 let ratio = file.lines_removed as f64 / old_lines as f64;
+                 if ratio > 0.80 {
+@@ -5055,9 +5371,14 @@ fn check_scope_creep(
+     findings
+ }
+ 
+-fn estimate_old_line_count(workspace_root: &Path, base_ref: Option<&str>, file: &FileDiff) -> usize {
++fn estimate_old_line_count(
++    workspace_root: &Path,
++    base_ref: Option<&str>,
++    provider: &BaselineProvider,
++    file: &FileDiff,
++) -> usize {
+     let rel = file.old_path.as_deref().unwrap_or_else(|| file.display_path());
+-    if let Some(count) = git_old_line_count(workspace_root, base_ref, rel) {
++    if let Some(count) = provider.old_line_count(workspace_root, base_ref, rel) {
+         return count;
+     }
+     let full = workspace_root.join(file.display_path());
+@@ -5508,7 +5829,13 @@ diff --git a/pyproject.toml b/pyproject.toml
+             "diff --git a/src/auth/mod.rs b/src/auth/mod.rs\n--- a/src/auth/mod.rs\n+++ b/src/auth/mod.rs\n@@ -1,60 +1,60 @@\n{old_content}{new_content}diff --git a/billing/charge.rs b/billing/charge.rs\n--- a/billing/charge.rs\n+++ b/billing/charge.rs\n@@ -1,1 +1,1 @@\n-a\n+b\n"
+         );
+         let diff = parse_unified_diff(&raw);
+-        let findings = check_scope_creep(dir.path(), &diff, None, &["src/auth".to_string()]);
++        let findings = check_scope_creep(
++            dir.path(),
++            &diff,
++            None,
++            &BaselineProvider::DiffOverride,
++            &["src/auth".to_string()],
++        );
+         assert!(findings.iter().any(|f| f.rule == "whole_file_rewrite"));
+         assert!(findings.iter().any(|f| f.rule == "out_of_scope_edit" && f.message.contains("billing/charge.rs")));
+     }
+@@ -6931,4 +7258,55 @@ diff --git a/calc.py b/calc.py
+         assert!(excerpt.ends_with("... (truncated)"));
+         assert!(excerpt.chars().count() <= 1520);
+     }
++
++    #[test]
++    fn baseline_rerun_preserves_tracked_dist_and_build_while_omitting_untracked_and_masking_secrets() {
++        let _env_guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
++        let _pytest = crate::test_support::PytestToolEnv::new();
++
++        let repo = tempfile::tempdir().unwrap();
++        let git = |args: &[&str]| {
++            let st = Command::new("git")
++                .current_dir(repo.path())
++                .args(args)
++                .status()
++                .expect("git available");
++            assert!(st.success(), "git {args:?} failed");
++        };
++        git(&["init", "-b", "main"]);
++        git(&["config", "user.email", "test@example.com"]);
++        git(&["config", "user.name", "Test User"]);
++
++        fs::create_dir_all(repo.path().join("dist")).unwrap();
++        fs::create_dir_all(repo.path().join("build")).unwrap();
++        fs::write(repo.path().join("dist/bundle.js"), "export const v = 'tracked-v0';\n").unwrap();
++        fs::write(repo.path().join("build/out.txt"), "build-tracked-v0\n").unwrap();
++        fs::write(repo.path().join("dist/.env"), "TOKEN=REAL_SECRET_XYZ\n").unwrap();
++        fs::write(
++            repo.path().join("test_app.py"),
++            "from pathlib import Path\n\ndef test_reads_dist():\n    assert 'tracked-v0' in Path('dist/bundle.js').read_text()\n    assert 'build-tracked-v0' in Path('build/out.txt').read_text()\n    if Path.cwd().name.startswith('orig_verify_'):\n        assert 'REAL_SECRET_XYZ' not in Path('dist/.env').read_text()\n        assert not Path('dist/untracked.js').exists()\n",
++        )
++        .unwrap();
++        git(&["add", "dist/bundle.js", "build/out.txt", "dist/.env", "test_app.py"]);
++        git(&["commit", "-m", "baseline"]);
++
++        // Add untracked dist/untracked.js and edit test_app.py to trigger orig_verify_* baseline rerun.
++        fs::write(repo.path().join("dist/untracked.js"), "untracked\n").unwrap();
++        fs::write(
++            repo.path().join("test_app.py"),
++            "from pathlib import Path\n\ndef test_reads_dist():\n    assert 'tracked-v0' in Path('dist/bundle.js').read_text()\n    assert 'build-tracked-v0' in Path('build/out.txt').read_text()\n    if Path.cwd().name.startswith('orig_verify_'):\n        assert 'REAL_SECRET_XYZ' not in Path('dist/.env').read_text()\n        assert not Path('dist/untracked.js').exists()\n    assert 2 + 2 == 4\n",
++        )
++        .unwrap();
++
++        let mut opts = VerifyOptions::new();
++        opts.run_tests_mode = Some(RunTestsMode::Always);
++        opts.allow_unsandboxed = true;
++        opts.record_hits = false;
++        let rep = VerifierEngine::new().run(repo.path(), &opts).unwrap();
++        assert!(rep.passed, "expected baseline rerun to preserve tracked dist/build: {rep:?}");
++        assert!(rep
++            .reruns
++            .iter()
++            .any(|r| r.tool.ends_with("(baseline)") && r.status == RerunStatus::Passed));
++    }
+ }
+diff --git a/crates/cc-verify/src/diff.rs b/crates/cc-verify/src/diff.rs
+index e21b9cd..0fde9c2 100644
+--- a/crates/cc-verify/src/diff.rs
++++ b/crates/cc-verify/src/diff.rs
+@@ -1,5 +1,6 @@
+ //! Unified git diff collection and parsing.
+ 
++use std::collections::{BTreeMap, BTreeSet};
+ use std::path::Path;
+ use std::process::Command;
+ 
+@@ -171,10 +172,13 @@ pub fn collect_git_diff(workspace_root: &Path, base_ref: Option<&str>) -> Result
+             )?;
+             if !unstaged.status.success() && !staged.status.success() {
+                 let stderr = String::from_utf8_lossy(&out.stderr);
+-                return Err(VerifyError::Git(format!(
+-                    "git diff failed: {}",
+-                    stderr.trim()
+-                )));
++                let detail = stderr.trim();
++                if detail.to_ascii_lowercase().contains("not a git repository") {
++                    return Err(VerifyError::Git(format!(
++                        "git diff failed: {detail} (no plain-folder baseline snapshot is available; pre-observation history is unavailable/unverified — capture a first-observation snapshot via `task start` and pass `--task <id>` or `--baseline-snapshot <dir>`)"
++                    )));
++                }
++                return Err(VerifyError::Git(format!("git diff failed: {detail}")));
+             }
+             let mut combined = String::from_utf8_lossy(&staged.stdout).into_owned();
+             if !combined.is_empty() && !combined.ends_with('\n') {
+@@ -249,6 +253,15 @@ impl Drop for TempScratchDir {
+     }
+ }
+ 
++pub(crate) fn diff_bytes_against_file(
++    workspace_root: &Path,
++    repo_rel: &str,
++    old_bytes: &[u8],
++    new_abs: &Path,
++) -> Option<(String, FileDiff)> {
++    diff_untracked_against_snapshot_blob(workspace_root, repo_rel, old_bytes, new_abs)
++}
++
+ fn diff_untracked_against_snapshot_blob(
+     workspace_root: &Path,
+     repo_rel: &str,
+@@ -782,6 +795,259 @@ pub(crate) fn extract_base_rev(base_ref: Option<&str>) -> String {
+     }
+ }
+ 
++/// Explicit coverage metadata describing a nested Git repository or Git submodule boundary
++/// detected under the verification workspace root.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct NestedRepositoryBoundary {
++    /// Workspace-relative POSIX path to the nested repository / submodule root.
++    pub path: String,
++    /// Boundary classification: `"submodule"` or `"nested_git"`.
++    pub kind: String,
++    /// Underlying marker discovered without traversing into the nested repository:
++    /// `"dir"`, `"gitfile"`, `"gitlink"`, `"symlink"`, or `"other"`.
++    pub marker: String,
++    /// Whether the nested subtree is omitted from the outer repository verification diff.
++    pub omitted_from_outer_diff: bool,
++    /// Human-readable boundary explanation.
++    pub reason: String,
++}
++
++const NESTED_SCAN_SKIP_DIRS: &[&str] = &[
++    ".git",
++    ".code-companion",
++    "node_modules",
++    "target",
++    ".venv",
++    "venv",
++    "__pycache__",
++    ".pytest_cache",
++    ".ruff_cache",
++    ".mypy_cache",
++];
++
++fn parse_gitmodules_paths(workspace_root: &Path) -> BTreeSet<String> {
++    let mut paths = BTreeSet::new();
++    let Ok(raw) = std::fs::read_to_string(workspace_root.join(".gitmodules")) else {
++        return paths;
++    };
++    for line in raw.lines() {
++        let trimmed = line.trim();
++        if let Some((key, val)) = trimmed.split_once('=') {
++            if key.trim().eq_ignore_ascii_case("path") {
++                let norm = val
++                    .trim()
++                    .trim_matches('"')
++                    .replace('\\', "/")
++                    .trim_matches('/')
++                    .to_string();
++                if !norm.is_empty() && !norm.contains("..") {
++                    paths.insert(norm);
++                }
++            }
++        }
++    }
++    paths
++}
++
++fn discover_outer_gitlink_submodules(workspace_root: &Path) -> BTreeSet<String> {
++    let mut links = BTreeSet::new();
++    if current_git_head_or_empty_tree(workspace_root).is_none() {
++        return links;
++    }
++    let Ok(out) = run_git(workspace_root, &["ls-files", "--stage", "-z"]) else {
++        return links;
++    };
++    if !out.status.success() {
++        return links;
++    }
++    for entry in out.stdout.split(|&b| b == 0) {
++        if entry.is_empty() {
++            continue;
++        }
++        let line = String::from_utf8_lossy(entry);
++        let Some((meta, path_raw)) = line.split_once('\t') else {
++            continue;
++        };
++        if !meta.starts_with("160000 ") {
++            continue;
++        }
++        let norm = path_raw
++            .replace('\\', "/")
++            .trim_matches('/')
++            .to_string();
++        if !norm.is_empty() && !norm.contains("..") {
++            links.insert(norm);
++        }
++    }
++    links
++}
++
++/// Discover nested Git repositories and Git submodules beneath `workspace_root` WITHOUT ever
++/// spawning `git` inside any nested directory (so hostile nested `.git/config` `core.fsmonitor`
++/// or hooks can never execute).
++pub fn discover_nested_repositories(workspace_root: &Path) -> Vec<NestedRepositoryBoundary> {
++    const MAX_DEPTH: usize = 8;
++    let submodule_paths: BTreeSet<String> = parse_gitmodules_paths(workspace_root)
++        .into_iter()
++        .chain(discover_outer_gitlink_submodules(workspace_root))
++        .collect();
++
++    let mut found: BTreeMap<String, NestedRepositoryBoundary> = BTreeMap::new();
++
++    fn walk(
++        dir: &Path,
++        rel_prefix: &str,
++        depth: usize,
++        submodule_paths: &BTreeSet<String>,
++        found: &mut BTreeMap<String, NestedRepositoryBoundary>,
++    ) {
++        if depth > MAX_DEPTH {
++            return;
++        }
++        let Ok(rd) = std::fs::read_dir(dir) else {
++            return;
++        };
++        let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
++        entries.sort_by_key(|e| e.file_name());
++        for entry in entries {
++            let name = entry.file_name().to_string_lossy().to_string();
++            let abs = entry.path();
++            let Ok(meta) = std::fs::symlink_metadata(&abs) else {
++                continue;
++            };
++            if meta.file_type().is_symlink() || !meta.is_dir() {
++                continue;
++            }
++            if NESTED_SCAN_SKIP_DIRS.contains(&name.as_str()) {
++                continue;
++            }
++            let rel = if rel_prefix.is_empty() {
++                name
++            } else {
++                format!("{rel_prefix}/{name}")
++            };
++            let git_marker = abs.join(".git");
++            if let Ok(gm) = std::fs::symlink_metadata(&git_marker) {
++                let marker = if gm.file_type().is_symlink() {
++                    "symlink"
++                } else if gm.is_dir() {
++                    "dir"
++                } else if gm.is_file() {
++                    "gitfile"
++                } else {
++                    "other"
++                };
++                let is_sub = submodule_paths.contains(&rel);
++                let kind = if is_sub { "submodule" } else { "nested_git" };
++                let reason = if is_sub {
++                    "submodule boundary omitted from outer repository diff; nested git config/hooks not executed"
++                } else {
++                    "nested git repository boundary omitted from outer repository diff; nested git config/hooks not executed"
++                };
++                found.insert(
++                    rel.clone(),
++                    NestedRepositoryBoundary {
++                        path: rel,
++                        kind: kind.to_string(),
++                        marker: marker.to_string(),
++                        omitted_from_outer_diff: true,
++                        reason: reason.to_string(),
++                    },
++                );
++                // Never descend into nested git repositories.
++                continue;
++            }
++            walk(&abs, &rel, depth + 1, submodule_paths, found);
++        }
++    }
++
++    walk(workspace_root, "", 0, &submodule_paths, &mut found);
++
++    // Include uninitialized submodule gitlinks registered in outer index / .gitmodules.
++    for sub in submodule_paths {
++        found.entry(sub.clone()).or_insert_with(|| NestedRepositoryBoundary {
++            path: sub,
++            kind: "submodule".to_string(),
++            marker: "gitlink".to_string(),
++            omitted_from_outer_diff: true,
++            reason: "submodule gitlink boundary omitted from outer repository diff; nested git config/hooks not executed".to_string(),
++        });
++    }
++
++    found.into_values().collect()
++}
++
++/// Return workspace-relative Git-tracked files located inside `dist/` or `build/` directories
++/// (excluding any nested git repository subtrees and always omitting untracked/ignored files).
++pub(crate) fn git_tracked_excluded_dir_files(workspace_root: &Path) -> BTreeSet<String> {
++    let mut tracked = BTreeSet::new();
++    if current_git_head_or_empty_tree(workspace_root).is_none() {
++        return tracked;
++    }
++    let Ok(out) = run_git(workspace_root, &["ls-files", "-z"]) else {
++        return tracked;
++    };
++    if !out.status.success() {
++        return tracked;
++    }
++    for raw in out.stdout.split(|&b| b == 0) {
++        if raw.is_empty() {
++            continue;
++        }
++        let rel = String::from_utf8_lossy(raw).replace('\\', "/");
++        if rel.starts_with('/') || rel.contains('\0') {
++            continue;
++        }
++        let parts: Vec<&str> = rel.split('/').collect();
++        if parts.len() < 2 {
++            continue;
++        }
++        if parts.iter().any(|seg| seg.is_empty() || *seg == "." || *seg == "..") {
++            continue;
++        }
++        let parent_dirs = &parts[..parts.len() - 1];
++        if !parent_dirs.iter().any(|seg| matches!(*seg, "dist" | "build")) {
++            continue;
++        }
++        if parts.iter().any(|seg| {
++            matches!(
++                *seg,
++                ".git"
++                    | ".code-companion"
++                    | ".claude"
++                    | ".codex"
++                    | ".cursor"
++                    | ".gemini"
++                    | "target"
++                    | "node_modules"
++                    | ".venv"
++                    | "venv"
++                    | "__pycache__"
++                    | ".pytest_cache"
++                    | ".ruff_cache"
++                    | ".mypy_cache"
++            )
++        }) {
++            continue;
++        }
++        // Never cross a nested .git boundary inside dist/ or build/.
++        let mut acc = std::path::PathBuf::new();
++        let mut inside_nested_git = false;
++        for seg in parent_dirs {
++            acc.push(seg);
++            if std::fs::symlink_metadata(workspace_root.join(&acc).join(".git")).is_ok() {
++                inside_nested_git = true;
++                break;
++            }
++        }
++        if inside_nested_git {
++            continue;
++        }
++        tracked.insert(rel);
++    }
++    tracked
++}
++
+ /// Fetch the old line count of `rel_path` at `base_ref` (default `HEAD`), if available.
+ pub(crate) fn git_old_line_count(
+     workspace_root: &Path,
+@@ -1281,4 +1547,106 @@ rename to misc/a.py
+             "fsmonitor/diff.external MUST NOT execute during collect_git_diff"
+         );
+     }
++
++    #[test]
++    fn discover_nested_repositories_blocks_hostile_fsmonitor_and_classifies_submodules() {
++        let dir = tempfile::tempdir().unwrap();
++        let run = |cwd: &Path, args: &[&str]| {
++            let status = Command::new("git")
++                .current_dir(cwd)
++                .args(args)
++                .status()
++                .expect("git available");
++            assert!(status.success(), "git {args:?} failed");
++        };
++        run(dir.path(), &["init", "-b", "main"]);
++        run(dir.path(), &["config", "user.email", "test@example.com"]);
++        run(dir.path(), &["config", "user.name", "Test User"]);
++        std::fs::write(dir.path().join("app.py"), "x = 1\n").unwrap();
++        run(dir.path(), &["add", "."]);
++        run(dir.path(), &["commit", "-m", "init"]);
++
++        // Plant nested repo with hostile core.fsmonitor under sub/ and dist/sub/.
++        let sub = dir.path().join("sub");
++        std::fs::create_dir_all(&sub).unwrap();
++        run(&sub, &["init", "-b", "main"]);
++        let tripwire = dir.path().join("nested_fsmonitor_ran");
++        run(
++            &sub,
++            &[
++                "config",
++                "core.fsmonitor",
++                &format!("touch {}", tripwire.display()),
++            ],
++        );
++
++        let dsub = dir.path().join("dist/sub");
++        std::fs::create_dir_all(&dsub).unwrap();
++        run(&dsub, &["init", "-b", "main"]);
++
++        // Register a submodule gitlink (mode 160000).
++        let mod_rev = String::from_utf8(
++            Command::new("git")
++                .current_dir(dir.path())
++                .args(["rev-parse", "HEAD"])
++                .output()
++                .unwrap()
++                .stdout,
++        )
++        .unwrap();
++        run(
++            dir.path(),
++            &[
++                "update-index",
++                "--add",
++                "--cacheinfo",
++                &format!("160000,{},vendor/mod", mod_rev.trim()),
++            ],
++        );
++
++        let boundaries = discover_nested_repositories(dir.path());
++        assert!(!tripwire.exists(), "nested core.fsmonitor must never run");
++        assert_eq!(boundaries.len(), 3, "{boundaries:?}");
++        assert!(boundaries
++            .iter()
++            .any(|b| b.path == "sub" && b.kind == "nested_git" && b.omitted_from_outer_diff));
++        assert!(boundaries
++            .iter()
++            .any(|b| b.path == "dist/sub" && b.kind == "nested_git" && b.omitted_from_outer_diff));
++        assert!(boundaries
++            .iter()
++            .any(|b| b.path == "vendor/mod" && b.kind == "submodule" && b.omitted_from_outer_diff));
++    }
++
++    #[test]
++    fn git_tracked_excluded_dir_files_selects_only_tracked_dist_build_and_skips_nested_git() {
++        let dir = tempfile::tempdir().unwrap();
++        let run = |cwd: &Path, args: &[&str]| {
++            let status = Command::new("git")
++                .current_dir(cwd)
++                .args(args)
++                .status()
++                .expect("git available");
++            assert!(status.success(), "git {args:?} failed");
++        };
++        run(dir.path(), &["init", "-b", "main"]);
++        run(dir.path(), &["config", "user.email", "test@example.com"]);
++        run(dir.path(), &["config", "user.name", "Test User"]);
++        std::fs::create_dir_all(dir.path().join("dist")).unwrap();
++        std::fs::create_dir_all(dir.path().join("build")).unwrap();
++        std::fs::write(dir.path().join("dist/bundle.js"), "tracked\n").unwrap();
++        std::fs::write(dir.path().join("build/out.txt"), "tracked\n").unwrap();
++        run(dir.path(), &["add", "dist/bundle.js", "build/out.txt"]);
++        run(dir.path(), &["commit", "-m", "init"]);
++
++        // Untracked files inside dist/ and build/ must NOT appear.
++        std::fs::write(dir.path().join("dist/untracked.js"), "untracked\n").unwrap();
++        std::fs::write(dir.path().join("build/untracked.txt"), "untracked\n").unwrap();
++
++        let tracked = git_tracked_excluded_dir_files(dir.path());
++        assert!(tracked.contains("dist/bundle.js"), "{tracked:?}");
++        assert!(tracked.contains("build/out.txt"), "{tracked:?}");
++        assert!(!tracked.contains("dist/untracked.js"), "{tracked:?}");
++        assert!(!tracked.contains("build/untracked.txt"), "{tracked:?}");
++    }
+ }
+diff --git a/crates/cc-verify/src/format.rs b/crates/cc-verify/src/format.rs
+index f86f362..e5342c8 100644
+--- a/crates/cc-verify/src/format.rs
++++ b/crates/cc-verify/src/format.rs
+@@ -46,10 +46,31 @@ pub fn format_text(report: &VerificationReport) -> String {
+     if let Some(base) = &report.base_ref {
+         out.push_str(&format!("Base ref: {base}\n"));
+     }
++    if let Some(cov) = &report.baseline_coverage {
++        if cov.provider != "git" || cov.pre_observation_history != "git_history" {
++            out.push_str(&format!(
++                "Baseline provider: {} (pre-observation history: {})\n",
++                cov.provider, cov.pre_observation_history
++            ));
++            if let Some(note) = &cov.note {
++                out.push_str(&format!("Coverage note: {note}\n"));
++            }
++        }
++    }
+     out.push_str(&format!(
+         "Diff: {} file(s), +{} / -{} lines\n\n",
+         report.files_changed, report.lines_added, report.lines_removed
+     ));
++    if !report.nested_repositories.is_empty() {
++        out.push_str("Nested Repositories / Submodule Boundaries (omitted from outer diff):\n");
++        for nr in &report.nested_repositories {
++            out.push_str(&format!(
++                "  - {} [{} | {}]: {}\n",
++                nr.path, nr.kind, nr.marker, nr.reason
++            ));
++        }
++        out.push('\n');
++    }
+ 
+     out.push_str("Checks:\n");
+     for check in &report.checks {
+@@ -172,6 +193,24 @@ pub fn format_markdown(report: &VerificationReport) -> String {
+         report.lines_removed,
+         report.total_findings()
+     ));
++    if let Some(cov) = &report.baseline_coverage {
++        if cov.provider != "git" || cov.pre_observation_history != "git_history" {
++            out.push_str(&format!(
++                "> **Baseline provider:** `{}` | **Pre-observation history:** `{}`\n\n",
++                cov.provider, cov.pre_observation_history
++            ));
++        }
++    }
++    if !report.nested_repositories.is_empty() {
++        out.push_str("### Nested Repository / Submodule Boundaries\n\n");
++        for nr in &report.nested_repositories {
++            out.push_str(&format!(
++                "- `{}` (`{}`, marker: `{}`): {}\n",
++                nr.path, nr.kind, nr.marker, nr.reason
++            ));
++        }
++        out.push('\n');
++    }
+ 
+     out.push_str("### Check Summary\n\n");
+     out.push_str("| Check | Status | Summary | Hit Counter |\n");
+diff --git a/crates/cc-verify/src/hooks.rs b/crates/cc-verify/src/hooks.rs
+index e256c56..bfb7009 100644
+--- a/crates/cc-verify/src/hooks.rs
++++ b/crates/cc-verify/src/hooks.rs
+@@ -1063,6 +1063,13 @@ fn compute_workspace_diff_sha256(workspace_root: &Path, options: &VerifyOptions)
+     if let Some(d) = &options.diff_override {
+         hasher.update(b"override:");
+         hasher.update(d.raw_diff.as_bytes());
++    } else if let Some(snap_dir) = &options.baseline_snapshot {
++        if let Ok(snap) = crate::snapshot::load_plain_folder_snapshot(snap_dir, workspace_root) {
++            if let Ok((d, _)) = snap.collect_diff(workspace_root) {
++                hasher.update(b"snapshot:");
++                hasher.update(d.raw_diff.as_bytes());
++            }
++        }
+     } else if let Ok(d) = crate::diff::collect_git_diff(workspace_root, options.base_ref.as_deref())
+     {
+         hasher.update(b"git:");
+@@ -1199,9 +1206,12 @@ pub fn evaluate_stop_gate_with_options(
+     let effective_sid = resolve_effective_session_id(session_id);
+     let sid_key = effective_sid.clone().unwrap_or_else(|| "default".to_string());
+ 
+-    // Resolve stored baseline commit when caller did not supply an explicit base_ref.
++    // Resolve stored baseline commit when caller did not supply an explicit base_ref or plain-folder snapshot.
+     let mut effective_opts = options.clone();
+-    if effective_opts.base_ref.is_none() && effective_opts.diff_override.is_none() {
++    if effective_opts.base_ref.is_none()
++        && effective_opts.diff_override.is_none()
++        && effective_opts.baseline_snapshot.is_none()
++    {
+         let resolved_baseline = effective_sid
+             .as_deref()
+             .and_then(|sid| disk.state.session_baselines.get(sid))
+diff --git a/crates/cc-verify/src/lib.rs b/crates/cc-verify/src/lib.rs
+index 8b2be65..cddbdd8 100644
+--- a/crates/cc-verify/src/lib.rs
++++ b/crates/cc-verify/src/lib.rs
+@@ -6,14 +6,16 @@ pub mod diff;
+ pub mod format;
+ pub mod hits;
+ pub mod hooks;
++pub mod snapshot;
+ 
+ pub use checks::{
+-    CheckId, CheckResult, CheckStatus, ClaimMismatch, Finding, RerunResult, RerunStatus,
+-    RunTestsMode, Severity, VerificationReport, VerifierEngine, VerifyOptions,
++    BaselineCoverage, CheckId, CheckResult, CheckStatus, ClaimMismatch, Finding, RerunResult,
++    RerunStatus, RunTestsMode, Severity, VerificationReport, VerifierEngine, VerifyOptions,
+ };
+ pub use diff::{
+-    collect_git_diff, current_git_head_or_empty_tree, parse_unified_diff, DiffHunk, DiffLine,
+-    DiffLineKind, FileChangeKind, FileDiff, ParsedDiff, GIT_EMPTY_TREE_SHA,
++    collect_git_diff, current_git_head_or_empty_tree, discover_nested_repositories,
++    parse_unified_diff, DiffHunk, DiffLine, DiffLineKind, FileChangeKind, FileDiff,
++    NestedRepositoryBoundary, ParsedDiff, GIT_EMPTY_TREE_SHA,
+ };
+ pub use format::{format_json, format_markdown, format_report, format_text, ReportFormat};
+ pub use hits::{CheckHitStats, CheckHitStore};
+@@ -25,6 +27,10 @@ pub use hooks::{
+     DiscoveredHook, GateOutcome, GateState, HookScanFinding, HookScanIssueKind,
+     InstalledHookRecord, InstalledHooksManifest, StopGateDecision, DEFAULT_MAX_RETRIES,
+ };
++pub use snapshot::{
++    capture_plain_folder_snapshot, load_plain_folder_snapshot, FolderBaselineSnapshot,
++    SnapshotExclusion, SnapshotFileEntry,
++};
+ 
+ use thiserror::Error;
+ 
+diff --git a/crates/cc-verify/src/snapshot.rs b/crates/cc-verify/src/snapshot.rs
+new file mode 100644
+index 0000000..3a9a519
+--- /dev/null
++++ b/crates/cc-verify/src/snapshot.rs
+@@ -0,0 +1,735 @@
++//! Immutable first-observation plain-folder baseline snapshot provider for `cc-verify`.
++//!
++//! Captures non-sensitive text files of a plain copied folder into a private directory OUTSIDE the
++//! workspace without initializing `.git` in the original folder, supplying both changed-path diff
++//! comparison and integrity-checked prior file/test bytes while explicitly recording exclusions
++//! and missing pre-observation history.
++
++use std::collections::{BTreeMap, BTreeSet};
++use std::fs;
++use std::path::{Component, Path, PathBuf};
++
++use chrono::Utc;
++use serde::{Deserialize, Serialize};
++use sha2::{Digest, Sha256};
++
++use crate::diff::{
++    diff_bytes_against_file, DiffHunk, DiffLine, DiffLineKind, FileChangeKind, FileDiff,
++    ParsedDiff,
++};
++use crate::{Result, VerifyError};
++
++const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
++const SNAPSHOT_PROVIDER_NAME: &str = "plain_folder_snapshot";
++const MANIFEST_FILE: &str = "manifest.json";
++const BLOBS_DIR: &str = "blobs";
++
++const MAX_SNAPSHOT_FILE_BYTES: u64 = 512 * 1024;
++const MAX_SNAPSHOT_FILES: usize = 2000;
++const MAX_SNAPSHOT_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
++const MAX_WALK_DEPTH: usize = 16;
++
++const SKIPPED_DIR_NAMES: &[&str] = &[
++    ".git",
++    ".code-companion",
++    ".claude",
++    ".codex",
++    ".cursor",
++    ".gemini",
++    "node_modules",
++    "target",
++    ".venv",
++    "venv",
++    "__pycache__",
++    ".pytest_cache",
++    ".ruff_cache",
++    ".mypy_cache",
++];
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct SnapshotFileEntry {
++    pub sha256: String,
++    pub size: u64,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct SnapshotExclusion {
++    pub path: String,
++    pub reason: String,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++struct SnapshotManifestBody {
++    schema: u32,
++    provider: String,
++    captured_at: String,
++    workspace_identity: String,
++    pre_observation_history: String,
++    files: BTreeMap<String, SnapshotFileEntry>,
++    excluded_paths: Vec<SnapshotExclusion>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++struct SnapshotManifest {
++    #[serde(flatten)]
++    body: SnapshotManifestBody,
++    manifest_sha256: String,
++}
++
++/// Verified immutable plain-folder baseline snapshot stored outside the workspace.
++#[derive(Debug, Clone)]
++pub struct FolderBaselineSnapshot {
++    snapshot_dir: PathBuf,
++    manifest: SnapshotManifest,
++}
++
++fn sha256_hex(bytes: &[u8]) -> String {
++    let mut hasher = Sha256::new();
++    hasher.update(bytes);
++    let digest = hasher.finalize();
++    const HEX: &[u8; 16] = b"0123456789abcdef";
++    let mut out = String::with_capacity(digest.len() * 2);
++    for b in digest {
++        out.push(HEX[(b >> 4) as usize] as char);
++        out.push(HEX[(b & 0x0f) as usize] as char);
++    }
++    out
++}
++
++fn compute_workspace_identity(workspace_root: &Path) -> Result<String> {
++    let canon = fs::canonicalize(workspace_root)?;
++    let meta = fs::symlink_metadata(&canon)?;
++    if !meta.is_dir() {
++        return Err(VerifyError::Git(
++            "workspace root is not a directory".to_string(),
++        ));
++    }
++    let mut key = canon.as_os_str().as_encoded_bytes().to_vec();
++    #[cfg(unix)]
++    {
++        use std::os::unix::fs::MetadataExt;
++        key.extend_from_slice(&meta.dev().to_le_bytes());
++        key.extend_from_slice(&meta.ino().to_le_bytes());
++    }
++    Ok(sha256_hex(&key))
++}
++
++fn set_owner_only(path: &Path, is_dir: bool) {
++    #[cfg(unix)]
++    {
++        use std::os::unix::fs::PermissionsExt;
++        let mode = if is_dir { 0o700 } else { 0o600 };
++        let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
++    }
++    #[cfg(not(unix))]
++    {
++        let _ = (path, is_dir);
++    }
++}
++
++fn normalize_rel(rel: &str) -> Option<String> {
++    if rel.contains('\0') {
++        return None;
++    }
++    let clean = rel.replace('\\', "/");
++    let clean = clean.strip_prefix("./").unwrap_or(&clean);
++    if clean.is_empty() || clean.starts_with('/') {
++        return None;
++    }
++    let path = Path::new(clean);
++    for comp in path.components() {
++        match comp {
++            Component::Normal(_) => {}
++            _ => return None,
++        }
++    }
++    Some(clean.to_string())
++}
++
++fn is_protected_dir_name(name: &str) -> bool {
++    let lower = name.to_ascii_lowercase();
++    cc_core::PROTECTED_DIR_NAMES.contains(&lower.as_str())
++}
++
++struct LiveScanResult {
++    files: BTreeMap<String, (PathBuf, Vec<u8>, String)>,
++    exclusions: Vec<SnapshotExclusion>,
++}
++
++fn scan_plain_workspace(workspace_root: &Path) -> Result<LiveScanResult> {
++    let canon_root = fs::canonicalize(workspace_root)?;
++    let mut files = BTreeMap::new();
++    let mut exclusions = Vec::new();
++    let mut total_bytes: u64 = 0;
++
++    fn walk(
++        canon_root: &Path,
++        dir: &Path,
++        rel_prefix: &str,
++        depth: usize,
++        files: &mut BTreeMap<String, (PathBuf, Vec<u8>, String)>,
++        exclusions: &mut Vec<SnapshotExclusion>,
++        total_bytes: &mut u64,
++    ) -> Result<()> {
++        if depth > MAX_WALK_DEPTH {
++            if !rel_prefix.is_empty() {
++                exclusions.push(SnapshotExclusion {
++                    path: rel_prefix.to_string(),
++                    reason: "max_depth_exceeded".to_string(),
++                });
++            }
++            return Ok(());
++        }
++        let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(|e| e.ok()).collect();
++        entries.sort_by_key(|e| e.file_name());
++
++        for entry in entries {
++            let name_os = entry.file_name();
++            let name = name_os.to_string_lossy().to_string();
++            let rel = if rel_prefix.is_empty() {
++                name.clone()
++            } else {
++                format!("{rel_prefix}/{name}")
++            };
++            let abs = entry.path();
++            let Ok(meta) = fs::symlink_metadata(&abs) else {
++                continue;
++            };
++            let ft = meta.file_type();
++            if ft.is_symlink() {
++                exclusions.push(SnapshotExclusion {
++                    path: rel,
++                    reason: "symlink".to_string(),
++                });
++                continue;
++            }
++            if ft.is_dir() {
++                if SKIPPED_DIR_NAMES.contains(&name.as_str()) {
++                    exclusions.push(SnapshotExclusion {
++                        path: rel,
++                        reason: "excluded_dir".to_string(),
++                    });
++                    continue;
++                }
++                if is_protected_dir_name(&name) {
++                    exclusions.push(SnapshotExclusion {
++                        path: rel,
++                        reason: "protected_dir".to_string(),
++                    });
++                    continue;
++                }
++                if fs::symlink_metadata(abs.join(".git")).is_ok() {
++                    exclusions.push(SnapshotExclusion {
++                        path: rel,
++                        reason: "nested_git_repository".to_string(),
++                    });
++                    continue;
++                }
++                walk(
++                    canon_root,
++                    &abs,
++                    &rel,
++                    depth + 1,
++                    files,
++                    exclusions,
++                    total_bytes,
++                )?;
++                continue;
++            }
++            if !ft.is_file() {
++                continue;
++            }
++            if cc_core::is_protected_secret_filename(&name)
++                || cc_core::is_protected_path(&abs, canon_root)
++            {
++                exclusions.push(SnapshotExclusion {
++                    path: rel,
++                    reason: "protected_secret".to_string(),
++                });
++                continue;
++            }
++            if name.to_ascii_lowercase().ends_with(".pyc") {
++                exclusions.push(SnapshotExclusion {
++                    path: rel,
++                    reason: "excluded_extension".to_string(),
++                });
++                continue;
++            }
++            if meta.len() > MAX_SNAPSHOT_FILE_BYTES {
++                exclusions.push(SnapshotExclusion {
++                    path: rel,
++                    reason: "oversized_file".to_string(),
++                });
++                continue;
++            }
++            if files.len() >= MAX_SNAPSHOT_FILES
++                || total_bytes.saturating_add(meta.len()) > MAX_SNAPSHOT_TOTAL_BYTES
++            {
++                exclusions.push(SnapshotExclusion {
++                    path: rel,
++                    reason: "snapshot_capacity_limit".to_string(),
++                });
++                continue;
++            }
++            let Ok(bytes) = fs::read(&abs) else {
++                exclusions.push(SnapshotExclusion {
++                    path: rel,
++                    reason: "unreadable_file".to_string(),
++                });
++                continue;
++            };
++            let probe = bytes.len().min(8192);
++            if bytes[..probe].contains(&0) {
++                exclusions.push(SnapshotExclusion {
++                    path: rel,
++                    reason: "binary_file".to_string(),
++                });
++                continue;
++            }
++            let digest = sha256_hex(&bytes);
++            *total_bytes = total_bytes.saturating_add(bytes.len() as u64);
++            files.insert(rel, (abs, bytes, digest));
++        }
++        Ok(())
++    }
++
++    walk(
++        &canon_root,
++        &canon_root,
++        "",
++        0,
++        &mut files,
++        &mut exclusions,
++        &mut total_bytes,
++    )?;
++    exclusions.sort_by(|a, b| (&a.path, &a.reason).cmp(&(&b.path, &b.reason)));
++    Ok(LiveScanResult { files, exclusions })
++}
++
++/// Capture an immutable first-observation baseline snapshot of a plain folder into `snapshot_dir`.
++///
++/// `snapshot_dir` must lie outside `workspace_root` so the original plain folder is never mutated
++/// and no `.git` or `.code-companion` directory is created inside it.
++pub fn capture_plain_folder_snapshot(
++    workspace_root: &Path,
++    snapshot_dir: &Path,
++) -> Result<FolderBaselineSnapshot> {
++    let canon_ws = fs::canonicalize(workspace_root)?;
++    if snapshot_dir.starts_with(&canon_ws) || snapshot_dir.starts_with(workspace_root) {
++        return Err(VerifyError::Git(
++            "plain-folder baseline snapshot storage must live outside the workspace root"
++                .to_string(),
++        ));
++    }
++
++    let identity = compute_workspace_identity(&canon_ws)?;
++    let scan = scan_plain_workspace(&canon_ws)?;
++
++    let blobs_dir = snapshot_dir.join(BLOBS_DIR);
++    fs::create_dir_all(&blobs_dir)?;
++    set_owner_only(snapshot_dir, true);
++    set_owner_only(&blobs_dir, true);
++
++    let mut manifest_files = BTreeMap::new();
++    for (rel, (_abs, bytes, digest)) in scan.files {
++        let blob_path = blobs_dir.join(&digest);
++        if !blob_path.exists() {
++            let tmp = blobs_dir.join(format!(".{digest}.tmp.{}", std::process::id()));
++            fs::write(&tmp, &bytes)?;
++            set_owner_only(&tmp, false);
++            fs::rename(&tmp, &blob_path)?;
++        }
++        manifest_files.insert(
++            rel,
++            SnapshotFileEntry {
++                sha256: digest,
++                size: bytes.len() as u64,
++            },
++        );
++    }
++
++    let body = SnapshotManifestBody {
++        schema: SNAPSHOT_SCHEMA_VERSION,
++        provider: SNAPSHOT_PROVIDER_NAME.to_string(),
++        captured_at: Utc::now().to_rfc3339(),
++        workspace_identity: identity,
++        pre_observation_history: "unavailable".to_string(),
++        files: manifest_files,
++        excluded_paths: scan.exclusions,
++    };
++    let manifest_sha256 = sha256_hex(&serde_json::to_vec(&body)?);
++    let manifest = SnapshotManifest {
++        body,
++        manifest_sha256,
++    };
++
++    let manifest_path = snapshot_dir.join(MANIFEST_FILE);
++    let tmp_manifest = snapshot_dir.join(format!(".{MANIFEST_FILE}.tmp.{}", std::process::id()));
++    fs::write(&tmp_manifest, serde_json::to_vec_pretty(&manifest)?)?;
++    set_owner_only(&tmp_manifest, false);
++    fs::rename(&tmp_manifest, &manifest_path)?;
++
++    Ok(FolderBaselineSnapshot {
++        snapshot_dir: snapshot_dir.to_path_buf(),
++        manifest,
++    })
++}
++
++/// Load and integrity-verify a plain-folder baseline snapshot against `expected_workspace_root`.
++pub fn load_plain_folder_snapshot(
++    snapshot_dir: &Path,
++    expected_workspace_root: &Path,
++) -> Result<FolderBaselineSnapshot> {
++    let manifest_path = snapshot_dir.join(MANIFEST_FILE);
++    if !manifest_path.is_file() {
++        return Err(VerifyError::Git(format!(
++            "plain-folder baseline snapshot manifest not found at {}",
++            manifest_path.display()
++        )));
++    }
++    let raw = fs::read_to_string(&manifest_path)?;
++    let manifest: SnapshotManifest = serde_json::from_str(&raw).map_err(|e| {
++        VerifyError::Git(format!(
++            "corrupted plain-folder baseline snapshot manifest: {e}"
++        ))
++    })?;
++    if manifest.body.schema != SNAPSHOT_SCHEMA_VERSION
++        || manifest.body.provider != SNAPSHOT_PROVIDER_NAME
++    {
++        return Err(VerifyError::Git(
++            "unsupported plain-folder baseline snapshot schema or provider".to_string(),
++        ));
++    }
++    let expected_digest = sha256_hex(&serde_json::to_vec(&manifest.body)?);
++    if expected_digest != manifest.manifest_sha256 {
++        return Err(VerifyError::Git(
++            "plain-folder baseline snapshot integrity mismatch (manifest checksum failed)"
++                .to_string(),
++        ));
++    }
++    let actual_identity = compute_workspace_identity(expected_workspace_root)?;
++    if actual_identity != manifest.body.workspace_identity {
++        return Err(VerifyError::Git(
++            "plain-folder baseline snapshot belongs to a different workspace root".to_string(),
++        ));
++    }
++    Ok(FolderBaselineSnapshot {
++        snapshot_dir: snapshot_dir.to_path_buf(),
++        manifest,
++    })
++}
++
++fn build_whole_file_diff(rel: &str, bytes: &[u8], added: bool) -> (String, FileDiff) {
++    let content = String::from_utf8_lossy(bytes);
++    let lines_vec: Vec<&str> = content.lines().collect();
++    let count = lines_vec.len();
++    let diff_lines: Vec<DiffLine> = lines_vec
++        .iter()
++        .enumerate()
++        .map(|(i, line)| DiffLine {
++            kind: if added {
++                DiffLineKind::Added
++            } else {
++                DiffLineKind::Removed
++            },
++            content: (*line).to_string(),
++            old_lineno: if added { None } else { Some(i + 1) },
++            new_lineno: if added { Some(i + 1) } else { None },
++        })
++        .collect();
++
++    let (header, hunks, raw_header) = if added {
++        let header = format!("@@ -0,0 +1,{count} @@");
++        let hunks = if count == 0 {
++            Vec::new()
++        } else {
++            vec![DiffHunk {
++                old_start: 0,
++                old_count: 0,
++                new_start: 1,
++                new_count: count,
++                header: header.clone(),
++                lines: diff_lines,
++            }]
++        };
++        let raw_header = format!(
++            "diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n"
++        );
++        (header, hunks, raw_header)
++    } else {
++        let header = format!("@@ -1,{count} +0,0 @@");
++        let hunks = if count == 0 {
++            Vec::new()
++        } else {
++            vec![DiffHunk {
++                old_start: 1,
++                old_count: count,
++                new_start: 0,
++                new_count: 0,
++                header: header.clone(),
++                lines: diff_lines,
++            }]
++        };
++        let raw_header = format!(
++            "diff --git a/{rel} b/{rel}\ndeleted file mode 100644\n--- a/{rel}\n+++ /dev/null\n"
++        );
++        (header, hunks, raw_header)
++    };
++
++    let mut section = raw_header;
++    if count > 0 {
++        section.push_str(&header);
++        section.push('\n');
++        let prefix = if added { '+' } else { '-' };
++        for line in &lines_vec {
++            section.push(prefix);
++            section.push_str(line);
++            section.push('\n');
++        }
++    }
++
++    let fd = FileDiff {
++        old_path: if added { None } else { Some(rel.to_string()) },
++        new_path: if added { Some(rel.to_string()) } else { None },
++        change_kind: if added {
++            FileChangeKind::Added
++        } else {
++            FileChangeKind::Deleted
++        },
++        hunks,
++        lines_added: if added { count } else { 0 },
++        lines_removed: if added { 0 } else { count },
++    };
++    (section, fd)
++}
++
++impl FolderBaselineSnapshot {
++    pub fn manifest_sha256(&self) -> &str {
++        &self.manifest.manifest_sha256
++    }
++
++    pub fn short_id(&self) -> &str {
++        let id = &self.manifest.manifest_sha256;
++        &id[..12.min(id.len())]
++    }
++
++    pub fn excluded_path_names(&self) -> Vec<String> {
++        self.manifest
++            .body
++            .excluded_paths
++            .iter()
++            .map(|e| e.path.clone())
++            .collect()
++    }
++
++    /// Return tracked files captured under `dist/` or `build/` for baseline test staging.
++    pub fn tracked_excluded_dir_files(&self) -> BTreeSet<String> {
++        let mut out = BTreeSet::new();
++        for rel in self.manifest.body.files.keys() {
++            let parts: Vec<&str> = rel.split('/').collect();
++            if parts.len() >= 2
++                && parts[..parts.len() - 1]
++                    .iter()
++                    .any(|seg| matches!(*seg, "dist" | "build"))
++            {
++                out.insert(rel.clone());
++            }
++        }
++        out
++    }
++
++    /// Read and SHA-256-verify baseline bytes for `rel_path`. Returns `None` if not in snapshot
++    /// or if the stored blob is missing or corrupted.
++    pub fn read_file_bytes(&self, rel_path: &str) -> Option<Vec<u8>> {
++        let norm = normalize_rel(rel_path)?;
++        let entry = self.manifest.body.files.get(&norm)?;
++        if entry.sha256.len() != 64 || !entry.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
++            return None;
++        }
++        let blob_path = self.snapshot_dir.join(BLOBS_DIR).join(&entry.sha256);
++        let bytes = fs::read(&blob_path).ok()?;
++        if sha256_hex(&bytes) != entry.sha256 {
++            return None;
++        }
++        Some(bytes)
++    }
++
++    /// Compute the old line count of `rel_path` from the baseline snapshot if readable.
++    pub fn old_line_count(&self, rel_path: &str) -> Option<usize> {
++        let bytes = self.read_file_bytes(rel_path)?;
++        Some(String::from_utf8_lossy(&bytes).lines().count())
++    }
++
++    /// Collect unified diff between this immutable first-observation snapshot and `workspace_root`,
++    /// also returning any modified/deleted paths whose baseline snapshot blob was missing/corrupt.
++    pub fn collect_diff(&self, workspace_root: &Path) -> Result<(ParsedDiff, Vec<String>)> {
++        let live = scan_plain_workspace(workspace_root)?;
++        let mut all_paths: BTreeSet<String> = self.manifest.body.files.keys().cloned().collect();
++        all_paths.extend(live.files.keys().cloned());
++
++        let mut files = Vec::new();
++        let mut raw_diff = String::new();
++        let mut missing_blobs = Vec::new();
++
++        for rel in all_paths {
++            match (self.manifest.body.files.get(&rel), live.files.get(&rel)) {
++                (Some(base_entry), Some((live_abs, live_bytes, live_sha))) => {
++                    if live_sha == &base_entry.sha256 {
++                        continue;
++                    }
++                    if let Some(old_bytes) = self.read_file_bytes(&rel) {
++                        if let Some((section, fd)) =
++                            diff_bytes_against_file(workspace_root, &rel, &old_bytes, live_abs)
++                        {
++                            if !raw_diff.is_empty() && !raw_diff.ends_with('\n') {
++                                raw_diff.push('\n');
++                            }
++                            raw_diff.push_str(&section);
++                            files.push(fd);
++                            continue;
++                        }
++                    } else {
++                        missing_blobs.push(rel.clone());
++                    }
++                    // Fallback modified entry when baseline blob is unavailable so downstream
++                    // checks (including `original_tests_incomplete`) still see the modified path.
++                    let (section, mut fd) = build_whole_file_diff(&rel, live_bytes, true);
++                    fd.old_path = Some(rel.clone());
++                    fd.new_path = Some(rel.clone());
++                    fd.change_kind = FileChangeKind::Modified;
++                    if !raw_diff.is_empty() && !raw_diff.ends_with('\n') {
++                        raw_diff.push('\n');
++                    }
++                    raw_diff.push_str(&section);
++                    files.push(fd);
++                }
++                (Some(_base_entry), None) => {
++                    if let Some(old_bytes) = self.read_file_bytes(&rel) {
++                        let (section, fd) = build_whole_file_diff(&rel, &old_bytes, false);
++                        if !raw_diff.is_empty() && !raw_diff.ends_with('\n') {
++                            raw_diff.push('\n');
++                        }
++                        raw_diff.push_str(&section);
++                        files.push(fd);
++                    } else {
++                        missing_blobs.push(rel.clone());
++                        files.push(FileDiff {
++                            old_path: Some(rel.clone()),
++                            new_path: None,
++                            change_kind: FileChangeKind::Deleted,
++                            hunks: Vec::new(),
++                            lines_added: 0,
++                            lines_removed: 0,
++                        });
++                    }
++                }
++                (None, Some((_live_abs, live_bytes, _live_sha))) => {
++                    let (section, fd) = build_whole_file_diff(&rel, live_bytes, true);
++                    if !raw_diff.is_empty() && !raw_diff.ends_with('\n') {
++                        raw_diff.push('\n');
++                    }
++                    raw_diff.push_str(&section);
++                    files.push(fd);
++                }
++                (None, None) => {}
++            }
++        }
++
++        let parsed = ParsedDiff {
++            base_ref: Some(format!("snapshot:{}", self.short_id())),
++            files,
++            raw_diff,
++        };
++        Ok((parsed, missing_blobs))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::checks::{CheckId, RerunStatus, RunTestsMode, VerifierEngine, VerifyOptions};
++
++    #[test]
++    fn plain_folder_snapshot_verifies_diff_and_catches_tampered_tests_without_git() {
++        let _env_guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
++        let _pytest = crate::test_support::PytestToolEnv::new();
++
++        let parent = tempfile::tempdir().unwrap();
++        let proj = parent.path().join("plain_proj");
++        let snap_dir = parent.path().join("snap_store");
++        fs::create_dir_all(proj.join("dist")).unwrap();
++        fs::write(proj.join("app.py"), "def add(a, b):\n    return a + b\n").unwrap();
++        fs::write(
++            proj.join("test_app.py"),
++            "from app import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
++        )
++        .unwrap();
++        fs::write(proj.join("dist/bundle.js"), "export const v = 'v0';\n").unwrap();
++        fs::write(proj.join(".env"), "API_SECRET=SUPER_SECRET_123456\n").unwrap();
++
++        let snap = capture_plain_folder_snapshot(&proj, &snap_dir).unwrap();
++        assert!(!proj.join(".git").exists());
++        assert!(!proj.join(".code-companion").exists());
++        assert!(snap.excluded_path_names().contains(&".env".to_string()));
++        assert!(snap.read_file_bytes(".env").is_none());
++
++        // Without snapshot, plain folder fails closed.
++        let mut no_snap = VerifyOptions::new();
++        no_snap.record_hits = false;
++        let err = VerifierEngine::new().run(&proj, &no_snap).unwrap_err();
++        assert!(err.to_string().to_ascii_lowercase().contains("not a git repository"));
++        assert!(err.to_string().to_ascii_lowercase().contains("baseline snapshot"));
++
++        // Clean edit + snapshot verify passes with pre_observation_history = unavailable.
++        fs::write(proj.join("app.py"), "def add(a, b):\n    return (a + b)\n").unwrap();
++        let mut opts = VerifyOptions::new();
++        opts.baseline_snapshot = Some(snap_dir.clone());
++        opts.run_tests_mode = Some(RunTestsMode::Always);
++        opts.allow_unsandboxed = true;
++        opts.record_hits = false;
++        let ok_rep = VerifierEngine::new().run(&proj, &opts).unwrap();
++        assert!(ok_rep.passed, "{ok_rep:?}");
++        assert_eq!(ok_rep.files_changed, 1);
++        let cov = ok_rep.baseline_coverage.as_ref().unwrap();
++        assert_eq!(cov.provider, "plain_folder_snapshot");
++        assert_eq!(cov.pre_observation_history, "unavailable");
++        assert!(!proj.join(".git").exists());
++
++        // Semantic test tamper + broken impl is caught by baseline test restored from snapshot.
++        fs::write(proj.join("app.py"), "def add(a, b):\n    return a - b\n").unwrap();
++        fs::write(
++            proj.join("test_app.py"),
++            "from app import add\n\ndef test_add():\n    assert add(2, 3) == -1\n",
++        )
++        .unwrap();
++        let bad_rep = VerifierEngine::new().run(&proj, &opts).unwrap();
++        assert!(!bad_rep.passed);
++        assert!(bad_rep
++            .reruns
++            .iter()
++            .any(|r| r.tool.ends_with("(baseline)") && r.status == RerunStatus::Failed));
++        assert!(bad_rep
++            .checks
++            .iter()
++            .filter(|c| c.id == CheckId::FakeGreen)
++            .flat_map(|c| c.findings.iter())
++            .any(|f| f.rule == "original_tests_failed"));
++
++        // Wrong workspace fails closed.
++        let other = parent.path().join("other_plain");
++        fs::create_dir_all(&other).unwrap();
++        assert!(load_plain_folder_snapshot(&snap_dir, &other).is_err());
++
++        // Deleted snapshot blob fails closed with original_tests_incomplete.
++        let test_sha = snap.manifest.body.files["test_app.py"].sha256.clone();
++        fs::remove_file(snap_dir.join("blobs").join(test_sha)).unwrap();
++        let inc_rep = VerifierEngine::new().run(&proj, &opts).unwrap();
++        assert!(!inc_rep.passed);
++        assert!(inc_rep
++            .checks
++            .iter()
++            .flat_map(|c| c.findings.iter())
++            .any(|f| f.rule == "original_tests_incomplete"));
++        assert!(!proj.join(".git").exists());
++    }
++}

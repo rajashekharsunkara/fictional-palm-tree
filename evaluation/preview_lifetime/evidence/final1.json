@@ -1,0 +1,397 @@
+{
+  "authority": false,
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "changes": [
+    {
+      "actual": "blocked",
+      "case": "before",
+      "changed": true,
+      "last_read_would_claim_current": false
+    },
+    {
+      "actual": "historical",
+      "case": "save",
+      "changed": true,
+      "last_read_would_claim_current": true
+    },
+    {
+      "actual": "historical",
+      "case": "replace",
+      "changed": true,
+      "last_read_would_claim_current": true
+    },
+    {
+      "actual": "historical",
+      "case": "restore-bytes",
+      "changed": true,
+      "last_read_would_claim_current": true
+    },
+    {
+      "actual": "historical",
+      "case": "revision",
+      "changed": true,
+      "last_read_would_claim_current": true
+    },
+    {
+      "actual": "historical",
+      "case": "publication",
+      "changed": true,
+      "last_read_would_claim_current": true
+    },
+    {
+      "actual": "historical",
+      "case": "after-validation",
+      "changed": true,
+      "last_read_would_claim_current": true
+    }
+  ],
+  "controllers": [
+    {
+      "actual": "request",
+      "disabled": "accepted",
+      "fresh": true,
+      "stage": "before"
+    },
+    {
+      "actual": "request",
+      "disabled": "accepted",
+      "fresh": true,
+      "stage": "after"
+    }
+  ],
+  "decline_observed": true,
+  "delivery": [
+    {
+      "actual": "cancelled",
+      "case": "cancel",
+      "disabled": "released"
+    },
+    {
+      "actual": "expired",
+      "case": "expiry",
+      "disabled": "released"
+    },
+    {
+      "actual": "record",
+      "case": "stored",
+      "disabled": "released"
+    },
+    {
+      "actual": "pair",
+      "case": "rotate",
+      "disabled": "released"
+    },
+    {
+      "actual": "pair",
+      "case": "rewind",
+      "disabled": "released"
+    },
+    {
+      "actual": "terminal",
+      "case": "duplicate-result",
+      "disabled": "released"
+    },
+    {
+      "actual": "lost",
+      "case": "reviewer-gone",
+      "disabled": "released"
+    },
+    {
+      "actual": "lost",
+      "case": "worker-gone",
+      "disabled": "released"
+    },
+    {
+      "actual": "lost",
+      "case": "broker-gone",
+      "disabled": "released"
+    },
+    {
+      "actual": "lost",
+      "case": "source-gone",
+      "disabled": "released"
+    },
+    {
+      "actual": "sequence",
+      "case": "duplicate",
+      "disabled": "accepted"
+    },
+    {
+      "actual": "channel",
+      "case": "wrong-channel",
+      "disabled": "accepted"
+    }
+  ],
+  "human_verified": false,
+  "interruptions": [
+    {
+      "actor": "reviewer",
+      "mode": "disconnect",
+      "point": "new",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "disconnect",
+      "point": "bind",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "worker",
+      "mode": "disconnect",
+      "point": "write",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "disconnect",
+      "point": "compare",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "disconnect",
+      "point": "show",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "disconnect",
+      "point": "render",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "disconnect",
+      "point": "choose",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "source",
+      "mode": "disconnect",
+      "point": "sample",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "disconnect",
+      "point": "finish",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "kill",
+      "point": "new",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "kill",
+      "point": "bind",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "worker",
+      "mode": "kill",
+      "point": "write",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "kill",
+      "point": "compare",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "kill",
+      "point": "show",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "kill",
+      "point": "render",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "kill",
+      "point": "choose",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "source",
+      "mode": "kill",
+      "point": "sample",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "broker",
+      "mode": "kill",
+      "point": "finish",
+      "queued": true,
+      "replayed_on_fresh_channel": true,
+      "result": "lost"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "silent",
+      "point": "new",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "broker",
+      "mode": "silent",
+      "point": "bind",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "worker",
+      "mode": "silent",
+      "point": "write",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "broker",
+      "mode": "silent",
+      "point": "compare",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "silent",
+      "point": "show",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "broker",
+      "mode": "silent",
+      "point": "render",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "reviewer",
+      "mode": "silent",
+      "point": "choose",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "source",
+      "mode": "silent",
+      "point": "sample",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    },
+    {
+      "actor": "broker",
+      "mode": "silent",
+      "point": "finish",
+      "queued": false,
+      "replayed_on_fresh_channel": false,
+      "result": "no-reply"
+    }
+  ],
+  "missing_ack": {
+    "acknowledged": false,
+    "actual": "terminal",
+    "delivered": true,
+    "disabled": "duplicated",
+    "fresh_request": true
+  },
+  "restarts": 39,
+  "scripted_preview": true,
+  "servers": [
+    {
+      "actual": "blocked",
+      "boundary": "before",
+      "changed": false,
+      "disabled": "forwarded",
+      "event": "kill",
+      "journal": 0,
+      "restart_separate": true,
+      "written": 0
+    },
+    {
+      "actual": "blocked",
+      "boundary": "after",
+      "changed": true,
+      "disabled": "forwarded",
+      "event": "kill",
+      "journal": 0,
+      "restart_separate": true,
+      "written": 0
+    },
+    {
+      "actual": "blocked",
+      "boundary": "before",
+      "changed": true,
+      "disabled": "forwarded",
+      "event": "eof",
+      "journal": 1,
+      "restart_separate": true,
+      "written": 1
+    },
+    {
+      "actual": "blocked",
+      "boundary": "after",
+      "changed": true,
+      "disabled": "forwarded",
+      "event": "eof",
+      "journal": 1,
+      "restart_separate": true,
+      "written": 1
+    }
+  ],
+  "supervisor_edits_and_undo": 45,
+  "workers": 1
+}

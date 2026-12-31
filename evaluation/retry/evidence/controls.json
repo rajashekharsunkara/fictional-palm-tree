@@ -1,0 +1,182 @@
+{
+  "before": {
+    "binary": "f04da0bc5ad5a8c4419a7ebe1bd47bca1b41592226dd26f898d68b7c422f31ae",
+    "guarded": false,
+    "cases": [
+      {
+        "tool": "write_file",
+        "change": "same",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": null,
+        "linked_to_original": false,
+        "arguments_match": true
+      },
+      {
+        "tool": "write_file",
+        "change": "arguments",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": null,
+        "linked_to_original": false,
+        "arguments_match": false
+      },
+      {
+        "tool": "write_file",
+        "change": "revision",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": null,
+        "linked_to_original": false,
+        "arguments_match": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "change": "same",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": null,
+        "linked_to_original": false,
+        "arguments_match": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "change": "revision",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": null,
+        "linked_to_original": false,
+        "arguments_match": true
+      }
+    ]
+  },
+  "disabled": {
+    "binary": "3dbe7f30fecf9532aaf27600e5a49e839e357142183eff3b88f74b41e9cbcd4f",
+    "guarded": true,
+    "cases": [
+      {
+        "tool": "write_file",
+        "change": "same",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": true,
+        "linked_to_original": false,
+        "arguments_match": true
+      },
+      {
+        "tool": "write_file",
+        "change": "arguments",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": true,
+        "linked_to_original": false,
+        "arguments_match": false
+      },
+      {
+        "tool": "write_file",
+        "change": "revision",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": true,
+        "linked_to_original": false,
+        "arguments_match": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "change": "same",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": true,
+        "linked_to_original": false,
+        "arguments_match": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "change": "revision",
+        "reply_lost": true,
+        "new_session": true,
+        "refused": false,
+        "ledger": "allowed",
+        "no_writes": false,
+        "bytes_preserved": false,
+        "journal_preserved": false,
+        "first_preserved": true,
+        "key_preserved": true,
+        "linked_to_original": false,
+        "arguments_match": true
+      }
+    ]
+  },
+  "regressions": {
+    "binary": "3dbe7f30fecf9532aaf27600e5a49e839e357142183eff3b88f74b41e9cbcd4f",
+    "failures": {
+      "test_cancelled_reservation_remains_unresolved": "False is not true : {'content': [{'type': 'text', 'text': 'Trial file written.'}], 'isError': False, '_meta': {'code-companion/operation': '54662a15f65730e777f47468c92f649a09d84977c6f99b6f8a3a4b8bd210fbcc'}}",
+      "test_guard_cannot_silently_downgrade": "False is not true : {'content': [{'type': 'text', 'text': 'Trial file written.'}], 'isError': False}",
+      "test_independent_edit_survives_old_and_current_keys": "'06fb5b07488b3334c429526b0606b67a8e34f086fe5343324cafbf2d6ad2070f' is not None",
+      "test_killed_reservation_never_repeats": "False is not true : {'content': [{'type': 'text', 'text': 'Trial file written.'}], 'isError': False, '_meta': {'code-companion/operation': '0b896afe26c09be78ecff238e7aac6f43681a789d63c527c6e84770efca705e0'}}",
+      "test_missing_ledger_blocks_new_mutation": "False is not true : {'content': [{'type': 'text', 'text': 'Trial file written.'}], 'isError': False, '_meta': {'code-companion/operation': '1873cbd0be0941007ef546e2c59be49d7ea4cca606453264feb239bd0ddbe03b'}}",
+      "test_missing_malformed_wrong_key": "False is not true : {'content': [{'type': 'text', 'text': 'Trial file written.'}], 'isError': False, '_meta': {'code-companion/operation': 'c4f6299bae01d20feeaed7fac71facf0e2eea2d61b7f6d23dab3854ec22e35f0'}}",
+      "test_one_session_explicit_repeat_after_undo": "False is not true : {'content': [{'type': 'text', 'text': 'Trial edit undone.'}], 'isError': False, '_meta': {'code-companion/operation': '0775a8d74e0277e4edc2ee710a31acee21ddc2d17bbec166013ecf229fff4554'}}",
+      "test_overlapping_calls_reserve_once": "None != '650240b2-e8af-430d-8f1f-589220dea15f'",
+      "test_rejected_edit_spends_reservation": "False is not true : {'content': [{'type': 'text', 'text': 'Trial file written.'}], 'isError': False, '_meta': {'code-companion/operation': '964d505f43ce835d25431ec2238f551cabaafb0ee42655fd0ac0914f571a2dab'}}",
+      "test_revision_and_reset_invalidate_unused_key": "False is not true : {'content': [{'type': 'text', 'text': 'Trial file written.'}], 'isError': False, '_meta': {'code-companion/operation': '57320d04940fbc5d356c869df4885d57c90ede20e85eeb64786549baf2944f84'}}",
+      "test_trial_marker_refused_in_ordinary_workspace": "False is not true : {'content': [{'type': 'text', 'text': 'Success: Wrote 9 characters to target.txt.'}], 'isError': False}",
+      "test_two_clients_same_request_id_observation_is_passive": "'retry' != 'unknown'"
+    },
+    "link_cases_passed": 12
+  }
+}

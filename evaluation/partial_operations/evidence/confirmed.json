@@ -1,0 +1,30 @@
+{
+  "binary": "8bbf39c8b6647386835d13588fa3c771cb68d8e6114f1f5b36420d9d75b78474",
+  "passed": [
+    {
+      "case": "journal",
+      "reply": "partial",
+      "status": "partial",
+      "undo_after_restart": false
+    },
+    {
+      "case": "ledger",
+      "reply": "partial",
+      "status": "unknown",
+      "undo_after_restart": true
+    },
+    {
+      "case": "command-journal",
+      "reply": "partial",
+      "status": "partial",
+      "undo_after_restart": false
+    },
+    {
+      "case": "command-exit",
+      "reply": "partial",
+      "status": "partial",
+      "undo_after_restart": true
+    }
+  ],
+  "failed": []
+}

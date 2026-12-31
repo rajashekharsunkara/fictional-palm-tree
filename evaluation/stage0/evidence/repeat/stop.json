@@ -1,0 +1,19 @@
+{
+  "owner_stop": 0,
+  "changed_lines": 3,
+  "new_breakpoints": [
+    [
+      "warn",
+      "warning",
+      "draft.py",
+      6
+    ]
+  ],
+  "pytest": [
+    "passed"
+  ],
+  "verify_exit": 0,
+  "stop_exit": 0,
+  "expected_stop_exit": 2,
+  "verification_passed": true
+}

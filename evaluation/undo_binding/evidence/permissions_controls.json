@@ -1,0 +1,54 @@
+{
+  "all_controls_verified": true,
+  "unguarded_r41_rollback": {
+    "verified_failure": true,
+    "binary": "8240e46a7d32edea8fac19ff0fca14350c659546db19f9ed3ac4f3284a2dcfe7",
+    "cases": [
+      {
+        "case": "replacement",
+        "passed": false,
+        "assertion": "rollback replacement clobbered mode: got 0o644, expected 0o600"
+      },
+      {
+        "case": "mode-only",
+        "passed": false,
+        "assertion": "rollback mode-only clobbered mode: got 0o644, expected 0o600"
+      }
+    ]
+  },
+  "no_mode_recheck_post_seal": {
+    "verified_failure": true,
+    "binary": "c3a7f1b16816f5b59447b9d7d37ab6969ceb84acd94c57e022609720789a54a7",
+    "pre_seal_replacement": {
+      "case": "replacement",
+      "passed": true,
+      "mode": "0o600"
+    },
+    "post_seal_pre_check": {
+      "case": "pre_check_chmod_blocked",
+      "passed": false,
+      "assertion": "pre-check concurrent chmod 0o600 was clobbered to 0o644"
+    }
+  },
+  "guarded_unsealed": {
+    "verified_failure": true,
+    "binary": "e0857292c2a593f5f3cbecd340f1ee1624240a3e6c9ec3a3c624efa992c9392b",
+    "exit_code": 1,
+    "passed": 1,
+    "failed": 17
+  },
+  "guarded_unbounded": {
+    "verified_failure": true,
+    "binary": "5a8954d02179dbf652f08e5f1ff38a03b86213af9c61f06b1ae1a82daea64687",
+    "exit_code": 1,
+    "passed": 5,
+    "failed": 2
+  },
+  "guarded_leaky": {
+    "verified_failure": true,
+    "binary": "61a53968cc919537a36ef81fae06aebc33264feaf9617d891dee77dc6c173035",
+    "exit_code": 1,
+    "passed": 9,
+    "failed": 11
+  }
+}

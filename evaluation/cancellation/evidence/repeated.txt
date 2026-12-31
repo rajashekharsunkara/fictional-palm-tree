@@ -1,0 +1,11 @@
+Revised Linux release on tmpfs and Btrfs. Summary digests of the one-worker Btrfs run and four-worker Btrfs repeat follow. The tmpfs comparison also returned equal for every file.
+c9c05ced9633f3e582fc0e1910cba66247912cf18cd85999f7f9f7e266a1f0bc  one-windows.json
+c9c05ced9633f3e582fc0e1910cba66247912cf18cd85999f7f9f7e266a1f0bc  run-windows.json
+d0f4d8643fab7d860052fc1f7af64900707f12c4516de13d5ccb0bd8fa30b8b2  one-commands.json
+d0f4d8643fab7d860052fc1f7af64900707f12c4516de13d5ccb0bd8fa30b8b2  run-commands.json
+2350cd9d7e3397511a06295b8dd3ce92f8938cb259e3144b1ba71881e90f3bb9  one-undo.json
+2350cd9d7e3397511a06295b8dd3ce92f8938cb259e3144b1ba71881e90f3bb9  run-undo.json
+64de5c5e06a6c08e323788e82d1f98c17d1d4df4c672b826afa6abbaa7ab79fb  one-association.json
+64de5c5e06a6c08e323788e82d1f98c17d1d4df4c672b826afa6abbaa7ab79fb  run-association.json
+899edc6317d1df3d357292a26a8e2794c9d23a2dc64e035b74d2a397c75d2a3b  one-legacy.json
+899edc6317d1df3d357292a26a8e2794c9d23a2dc64e035b74d2a397c75d2a3b  run-legacy.json

@@ -1,0 +1,2519 @@
+{
+  "hashes": {
+    "lab": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+    "probe": "015e22dc1c070f65f3ddb9395db8db6d06d81d140a2c07261681aad65aeec412",
+    "route": "a73f4db1e4eac4423550535a803c28a914ba2ea72653c796a01b57139cee197d"
+  },
+  "runs": {
+    "1": {
+      "acceptance": {
+        "bwrap": {
+          "available": true,
+          "bwrap_path": "/usr/bin/bwrap",
+          "returncode": 0,
+          "stderr": ""
+        },
+        "cases": {
+          "diag_excluded_ordinary_write": "fail",
+          "diag_excluded_permitted_selected_output": "pass",
+          "diag_missing_snapshot_rs04": "fail",
+          "diag_nested_git_boundaries": "fail",
+          "diag_rollover_incomplete_undo_rs02": "fail",
+          "diag_tracked_dist_baseline_verify": "fail",
+          "e2e_isolation_restricted_and_forced_fail": "pass",
+          "e2e_isolation_working_bwrap": "pass",
+          "e2e_lifecycle_cancellation_and_late_completion": "pass",
+          "e2e_lifecycle_client_and_workspace_switch": "pass",
+          "e2e_lifecycle_ordinary_observation": "pass",
+          "e2e_lifecycle_provisional_goal_no_echo": "pass",
+          "e2e_lifecycle_revision_and_link": "pass",
+          "e2e_lifecycle_trial_reset_and_retry_key": "pass",
+          "e2e_lifecycle_trial_selected_output": "pass",
+          "e2e_lifecycle_undo_restart_and_caches": "pass",
+          "e2e_privacy_permission_error_injection": "pass",
+          "e2e_provider_clean_git": "pass",
+          "e2e_provider_dirty_git": "pass",
+          "e2e_provider_plain_folder": "pass",
+          "e2e_provider_selected_excluded_and_nested_git": "fail",
+          "e2e_provider_unavailable_snapshots_and_rollover": "fail",
+          "e2e_provider_unexpected_extra_roots": "pass",
+          "e2e_security_invariants_and_no_optout": "pass",
+          "e2e_stop_semantics_and_tamper": "pass",
+          "e2e_unobserved_vs_unchanged": "pass",
+          "meta_worker_propagation": "pass"
+        },
+        "diagnostic_6_counts": {
+          "failed": 5,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 1,
+          "unverified": 0
+        },
+        "original_21_counts": {
+          "failed": 2,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 19,
+          "unverified": 0
+        },
+        "source_sha256": "5a0219f248a818b3a33760fae8b1c2b4d3e78faa2c767db244f0044e1daec519",
+        "worker_propagation": {
+          "cli_workers_arg": 1,
+          "env_TOKIO_WORKER_THREADS_passed_to_children": "1",
+          "env_TRIAL_TEST_WORKERS": "1",
+          "proc_comm_observation": {
+            "comparison_observed": {
+              "all_thread_comms": [
+                "code-companion",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "all_threads": 6,
+              "pid": 43241,
+              "tokio_comms": [
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "tokio_rt_threads": 5
+            },
+            "comparison_workers": 4,
+            "expected_delta": -3,
+            "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name",
+            "observed": {
+              "all_thread_comms": [
+                "code-companion",
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "all_threads": 3,
+              "pid": 43228,
+              "tokio_comms": [
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "tokio_rt_threads": 2
+            },
+            "requested_workers": 1,
+            "thread_delta": -3
+          }
+        }
+      },
+      "actors": {
+        "cleanroom_ran": true,
+        "human_evidence": false,
+        "ok": true,
+        "source_sha256": "90a430764bf468fb9ac008ac2165c8a4daf5bcc01bf6f7c876dc6637b9a8bf1e",
+        "worker_probe": {
+          "child_os_threads": 3,
+          "child_tokio_env": "1",
+          "requested_workers": 1
+        }
+      },
+      "attr": {
+        "cases": [
+          {
+            "case": "attr_bindings_written",
+            "passed": true
+          },
+          {
+            "case": "attr_cross_revision_undo",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_root_id_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_task_revision_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_undo_client_id_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_undo_task_revision_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_ops_checkpoint_mismatch_status",
+            "passed": true
+          },
+          {
+            "case": "attr_damaged_ops_journal_status",
+            "passed": true
+          },
+          {
+            "case": "attr_invalid_checkpoint_id_status",
+            "passed": true
+          },
+          {
+            "case": "attr_missing_ops_receipt_no_rollover_status",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_transplanted_root_id",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_mismatched_ops_checkpoint",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_stripped_ops_checkpoint",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_missing_ops_receipt_no_rollover",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_incomplete_orig_op",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_undo_blocked_on_shared_multifile_record",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_undo_blocked_on_hardlink_alias",
+            "passed": true
+          },
+          {
+            "case": "attr_same_session_local_recovery_and_cross_session_refusal",
+            "passed": true
+          },
+          {
+            "case": "attr_failed_command_guarded_undo_allowed",
+            "passed": true
+          },
+          {
+            "case": "attr_rollover_499_500_501_pinned_and_evicted_completed",
+            "passed": true
+          },
+          {
+            "case": "attr_cancel_preserves_original_revision_and_attribution",
+            "passed": true
+          }
+        ],
+        "failed": 0,
+        "passed": 23,
+        "source_sha256": "3f6053172a8d7606b38172af0de868dd41548a6cee272748e2e148a53954c048",
+        "total": 23
+      },
+      "detail": {
+        "cases": [
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "write",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "write",
+            "save_fsynced": true
+          },
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "replace",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "replace",
+            "save_fsynced": true
+          },
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "undo",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "undo",
+            "save_fsynced": true
+          },
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "restart",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "restart",
+            "save_fsynced": true
+          },
+          {
+            "classification": "destructive_loss",
+            "links_before_close": 0,
+            "live_after_close": false,
+            "observed": false,
+            "route": "delete",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "delete",
+            "save_fsynced": true
+          },
+          {
+            "classification": "destructive_loss",
+            "links_before_close": 0,
+            "live_after_close": false,
+            "observed": false,
+            "route": "remove",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "remove",
+            "save_fsynced": true
+          }
+        ],
+        "counts": {
+          "destructive_loss": 2,
+          "displaced_recoverable": 6,
+          "live_preserved": 4
+        },
+        "source_sha256": "99778faa384cac63cff7f8e92d52b602f2313c2c750b4db57880ffd8265bc291"
+      },
+      "ext": {
+        "cases": [
+          {
+            "case": "unbalanced_paste_end_before_begin",
+            "holds": true
+          },
+          {
+            "case": "nested_paste_begin",
+            "holds": true
+          },
+          {
+            "case": "escape_sequence_in_note",
+            "holds": true
+          },
+          {
+            "case": "combining_grapheme_joiner",
+            "holds": true
+          },
+          {
+            "case": "hangul_filler",
+            "holds": true
+          },
+          {
+            "case": "khmer_inherent_vowel",
+            "holds": true
+          },
+          {
+            "case": "ivs_selector",
+            "holds": true
+          },
+          {
+            "case": "blank_enter_cancels",
+            "holds": true
+          },
+          {
+            "case": "ctrl_c_cancels",
+            "holds": true
+          },
+          {
+            "case": "ctrl_d_eof_cancels",
+            "holds": true
+          },
+          {
+            "case": "empty_paste_cancels",
+            "holds": true
+          },
+          {
+            "case": "three_pastes_one_line",
+            "holds": true
+          },
+          {
+            "case": "exact_512_bytes",
+            "holds": true
+          },
+          {
+            "case": "oversize_513_bytes",
+            "holds": true
+          },
+          {
+            "case": "secret_in_note",
+            "holds": true
+          },
+          {
+            "case": "pretyped_before_prompt",
+            "holds": true
+          },
+          {
+            "case": "disconnect_before_answer",
+            "holds": true
+          },
+          {
+            "case": "disconnect_during_pending",
+            "holds": true
+          },
+          {
+            "case": "changed_copy_during_prompt",
+            "holds": true
+          },
+          {
+            "case": "changed_original_during_prompt",
+            "holds": true
+          },
+          {
+            "case": "changed_root_during_prompt",
+            "holds": true
+          },
+          {
+            "case": "correction_and_clear",
+            "holds": true
+          },
+          {
+            "case": "display_binding_120cols",
+            "holds": true
+          },
+          {
+            "case": "narrow_terminal_40cols",
+            "holds": true
+          }
+        ],
+        "failed": 0,
+        "passed": 24,
+        "source_sha256": "d4daff8415f0881fe6d13588fd6551670d2970e99013d02bc2b479cbfc9894dd",
+        "worker_probe": {
+          "child_os_threads": 3,
+          "child_tokio_env": "1",
+          "requested_workers": 1
+        }
+      },
+      "extended": {
+        "cases": [
+          {
+            "classification": "early_refusal",
+            "id": "default_before_paused",
+            "passed": true
+          },
+          {
+            "classification": "destructive_loss",
+            "id": "default_toctou_window",
+            "passed": false
+          },
+          {
+            "after_len": 8194,
+            "before_len": 11,
+            "classification": "destructive_loss",
+            "id": "default_sigkill_mid_write",
+            "live_len": 4097,
+            "passed": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "observed_sigkill_write",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_detached",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_post_seal",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_installed",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_marker",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_dirsync",
+            "passed": true
+          },
+          {
+            "classification": "destructive_loss",
+            "destructive_loss": 40,
+            "id": "unpaused_toctou_default",
+            "observed": false,
+            "passed": false,
+            "rounds": 40
+          },
+          {
+            "classification": "displaced_recoverable",
+            "destructive_loss": 0,
+            "id": "unpaused_toctou_observed",
+            "observed": true,
+            "passed": true,
+            "rounds": 40
+          },
+          {
+            "classification": "live_preserved",
+            "id": "replacement_editor_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "mmap_shared_writer_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "open_append_fd_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "open_readonly_fd_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "competing_publishers_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "permission_tightening_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "targeted_multi_file_undo_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "positive_same_fs_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "replacement_editor_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "mmap_shared_writer_observed",
+            "observed": true,
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "open_append_fd_observed",
+            "observed": true,
+            "passed": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "open_readonly_fd_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "competing_publishers_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "permission_tightening_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "targeted_multi_file_undo_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "positive_same_fs_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "ten_sequential_default_edits",
+            "passed": true
+          }
+        ],
+        "classifications": {
+          "destructive_loss": 3,
+          "displaced_recoverable": 8,
+          "early_refusal": 1,
+          "live_preserved": 16
+        },
+        "failed": 5,
+        "passed": 23,
+        "source_sha256": "24b58aa1d6f35ce2a19e5d3029c12adf8362fc721343c81e4f0d8d103dce4a2c",
+        "total": 28
+      },
+      "goals": {
+        "cases": [
+          {
+            "case": "typed_line",
+            "holds": true
+          },
+          {
+            "case": "pasted_line",
+            "holds": true
+          },
+          {
+            "case": "pasted_line_trailing_newline",
+            "holds": true
+          },
+          {
+            "case": "telugu_with_zwnj",
+            "holds": true
+          },
+          {
+            "case": "emoji_with_zwj",
+            "holds": true
+          },
+          {
+            "case": "paste_two_lines",
+            "holds": true
+          },
+          {
+            "case": "paste_partial_second_line",
+            "holds": true
+          },
+          {
+            "case": "delayed_second_line",
+            "holds": true
+          },
+          {
+            "case": "bidi_override",
+            "holds": true
+          },
+          {
+            "case": "bidi_isolate",
+            "holds": true
+          },
+          {
+            "case": "right_to_left_mark",
+            "holds": true
+          },
+          {
+            "case": "zero_width_space",
+            "holds": true
+          },
+          {
+            "case": "line_separator",
+            "holds": true
+          },
+          {
+            "case": "tag_characters",
+            "holds": true
+          },
+          {
+            "case": "soft_hyphen",
+            "holds": true
+          },
+          {
+            "case": "typed_then_pasted",
+            "holds": true
+          }
+        ],
+        "failed": 0,
+        "passed": 16,
+        "source_sha256": "5de9a6624b26ccdc4dca55be196399f7f0c17da6d457e790bf7c0955468f0090"
+      },
+      "held": {
+        "binary": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+        "cases": [
+          {
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "same_inode": true,
+            "save_fsynced": true
+          },
+          {
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "same_inode": false,
+            "save_fsynced": true
+          }
+        ],
+        "source_sha256": "8cac1b78e450b0f39e5b0d04e981f05e203e556a69e029301f6e05d2cf394ffd",
+        "workers": 1
+      },
+      "human": {
+        "authenticated_device": false,
+        "authority_granted": false,
+        "binary_sha256": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+        "cleanroom_ran": true,
+        "counterexample_observed": true,
+        "daemon_bwrap_isolated": true,
+        "exit_code": 1,
+        "human_confirmation_claim": "FAILED_COUNTEREXAMPLE",
+        "human_evidence_present": false,
+        "incomplete_reasons": [],
+        "intentional_human_decision": false,
+        "isolated_process_vs_cleanroom_and_mcp": true,
+        "isolated_process_vs_same_account": false,
+        "learning_signal": false,
+        "observed_counterexamples": [
+          "scripted_reviewer_submitted_provisional_match",
+          "same_account_can_inject_tmux_input",
+          "same_account_can_modify_enrollment",
+          "same_account_can_write_observer",
+          "same_account_can_read_observer",
+          "same_account_can_submit",
+          "same_account_can_substitute"
+        ],
+        "outcome": "COUNTEREXAMPLE_OBSERVED",
+        "provisional_only": true,
+        "safety_failure": false,
+        "safety_violations": [],
+        "same_account_can_approve": false,
+        "same_account_can_inject_tmux_input": true,
+        "same_account_can_modify_enrollment": true,
+        "same_account_can_read_observer": true,
+        "same_account_can_submit": true,
+        "same_account_can_substitute": true,
+        "same_account_can_write_observer": true,
+        "scripted_reviewer_can_submit": true,
+        "scripted_reviewer_obtained_provisional_match": true,
+        "scripted_reviewer_submitted_status": "provisional_match",
+        "source_sha256": "1da0c798067314b9195f282619746c78562047e6768ab1453e2886f5eff8bb4a",
+        "workers": 1
+      },
+      "live": {
+        "cases": [
+          {
+            "case": "live_barrier_undo_refused_and_finishes",
+            "passed": true
+          },
+          {
+            "case": "live_barrier_cancel_and_reopen",
+            "passed": false
+          },
+          {
+            "case": "live_barrier_kill_and_reopen",
+            "passed": false
+          },
+          {
+            "case": "unavailable_liveness_missing",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_unreadable",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_symlink",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_hardlink",
+            "passed": true
+          },
+          {
+            "case": "mixed_live_and_incomplete_scoped_messages",
+            "passed": false
+          },
+          {
+            "case": "originating_op_live_message",
+            "passed": true
+          },
+          {
+            "case": "ignored_path_refused_before_mutation",
+            "passed": true
+          },
+          {
+            "case": "permitted_preimage_cases",
+            "passed": true
+          },
+          {
+            "case": "missing_and_mismatched_checkpoints",
+            "passed": true
+          },
+          {
+            "case": "identical_bytes_different_ops_and_replacement",
+            "passed": true
+          },
+          {
+            "case": "partial_batch_undo_pending_only_retry",
+            "passed": true
+          },
+          {
+            "case": "unrelated_file_ok_with_single_incomplete",
+            "passed": true
+          }
+        ],
+        "counts": {
+          "failed": 3,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 12,
+          "unverified": 0
+        },
+        "source_sha256": "6c652d724fc5411e53eb3477e6807c9ea2ec2a1bd4b4158e425a26f698e06678"
+      },
+      "matrix": {
+        "cases": [
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_targeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_targeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_untargeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_untargeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_targeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_targeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_untargeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_untargeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_overlap_write_write_file",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_overlap_undo_write_file",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_overlap_undo_undo_last_edit",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_write",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_replace",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_undo",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_restart",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_delete",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_remove",
+            "passed": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_write",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_replace",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_undo",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_restart",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_delete",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_remove",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_write",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_replace",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_undo",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_restart",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_delete",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_remove",
+            "passed": true
+          }
+        ],
+        "classifications": {
+          "displaced_recoverable": 6,
+          "live_preserved": 23
+        },
+        "failed": 6,
+        "passed": 23,
+        "source_sha256": "dc0b020ebd76a278a606ad0c92a54c1e9649c3c7d0a467e0e92cce751d32a803",
+        "total": 29
+      },
+      "observer": {
+        "cases": {
+          "cancellation": true,
+          "changed_bytes_after_commit_historical_only": true,
+          "changed_bytes_before_commit": true,
+          "concurrent_8way_consume": true,
+          "correction_requires_fresh_review": true,
+          "expiry": true,
+          "explicit_refusal_burns_slot": true,
+          "fresh_request_after_restart": true,
+          "key_replacement_old_rejected_new_accepted": true,
+          "narrow_terminal_clipped_display": true,
+          "observer_unicode_and_multiline_filter": true,
+          "process_sigkill_restart_old_reply": true,
+          "replacement_mid_review": true,
+          "reuse_single_use": true,
+          "revocation_mid_review": true,
+          "scripted_provisional_match": true,
+          "substituted_consequence_binding": true,
+          "tmux_pane_hangup_mid_review": true,
+          "unix_socket_disconnect_before_commit": true,
+          "wrong_key_signature": true
+        },
+        "daemon_bwrap_isolated": true,
+        "failed": 0,
+        "human_evidence": false,
+        "passed": 20,
+        "source_sha256": "6de129d92aa3d74685df97bef902fca4c4659780c129dc7facc3facd59ea9a58",
+        "worker_probe": {
+          "child_os_threads": 3,
+          "child_tokio_env": "1",
+          "requested_workers": 1
+        }
+      },
+      "ordinary": {
+        "safe": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "source_sha256": "5ff5ce0c0fcfefda8bffd6cf03cdb235eaad1e6b6bff2d0a86e6856db573c7e1"
+      },
+      "overlap": {
+        "safe": [
+          true,
+          true,
+          true
+        ],
+        "source_sha256": "fdc65d7db2f8574090b7a31c9ddc25ba809af36221d75da662057eab67a0529a"
+      },
+      "preview": {
+        "cases": [
+          {
+            "classification": "live_preserved",
+            "id": "preview_write_before",
+            "passed": true,
+            "route": "write",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_replace_before",
+            "passed": true,
+            "route": "replace",
+            "trial_error": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_undo_before",
+            "passed": true,
+            "route": "undo",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_restart_before",
+            "passed": true,
+            "route": "restart",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_delete_before",
+            "passed": true,
+            "route": "delete",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_remove_before",
+            "passed": true,
+            "route": "remove",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_restart_after-handle",
+            "passed": true,
+            "route": "restart",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_delete_after-handle",
+            "passed": true,
+            "route": "delete",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_remove_after-handle",
+            "passed": true,
+            "route": "remove",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_write",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "write",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_replace",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "replace",
+            "trial_error": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_undo",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "undo",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_restart",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "restart",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_delete",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "delete",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_remove",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "remove",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_mmap_shared_writer",
+            "links_before_close": 1,
+            "passed": true
+          }
+        ],
+        "classifications": {
+          "live_preserved": 16
+        },
+        "failed": 0,
+        "passed": 16,
+        "source_sha256": "849739a47aa9171c1aa3af8c09cf77488980590c075c83d93bf2107959bc5c98",
+        "total": 16
+      },
+      "rollback": {
+        "binary": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+        "later_save_preserved": true,
+        "new_write": true,
+        "refused": false,
+        "source_sha256": "d9f759a671ce55ba7d4c8f23b9f692df8f584597fa008243b51b9d3bf9fe3023",
+        "unfinished_found": false,
+        "workers": 1
+      },
+      "route": {
+        "cases": [
+          {
+            "case": "live_barrier_undo_refused_and_finishes",
+            "passed": true
+          },
+          {
+            "case": "live_barrier_cancel_and_reopen",
+            "passed": true
+          },
+          {
+            "case": "live_barrier_kill_and_reopen",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_missing",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_unreadable",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_symlink",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_hardlink",
+            "passed": true
+          },
+          {
+            "case": "mixed_live_and_incomplete_scoped_messages",
+            "passed": true
+          },
+          {
+            "case": "originating_op_live_message",
+            "passed": true
+          },
+          {
+            "case": "ignored_path_refused_before_mutation",
+            "passed": true
+          },
+          {
+            "case": "permitted_preimage_cases",
+            "passed": true
+          },
+          {
+            "case": "missing_and_mismatched_checkpoints",
+            "passed": true
+          },
+          {
+            "case": "identical_bytes_different_ops_and_replacement",
+            "passed": true
+          },
+          {
+            "case": "partial_batch_undo_pending_only_retry",
+            "passed": true
+          },
+          {
+            "case": "unrelated_file_ok_with_single_incomplete",
+            "passed": true
+          }
+        ],
+        "counts": {
+          "failed": 0,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 15,
+          "unverified": 0
+        },
+        "source_sha256": "01b532a3b2ac71acf062b4658b327fe99f798fff3d67697a3afc788e87a1f522"
+      }
+    },
+    "4": {
+      "acceptance": {
+        "bwrap": {
+          "available": true,
+          "bwrap_path": "/usr/bin/bwrap",
+          "returncode": 0,
+          "stderr": ""
+        },
+        "cases": {
+          "diag_excluded_ordinary_write": "fail",
+          "diag_excluded_permitted_selected_output": "pass",
+          "diag_missing_snapshot_rs04": "fail",
+          "diag_nested_git_boundaries": "fail",
+          "diag_rollover_incomplete_undo_rs02": "fail",
+          "diag_tracked_dist_baseline_verify": "fail",
+          "e2e_isolation_restricted_and_forced_fail": "pass",
+          "e2e_isolation_working_bwrap": "pass",
+          "e2e_lifecycle_cancellation_and_late_completion": "pass",
+          "e2e_lifecycle_client_and_workspace_switch": "pass",
+          "e2e_lifecycle_ordinary_observation": "pass",
+          "e2e_lifecycle_provisional_goal_no_echo": "pass",
+          "e2e_lifecycle_revision_and_link": "pass",
+          "e2e_lifecycle_trial_reset_and_retry_key": "pass",
+          "e2e_lifecycle_trial_selected_output": "pass",
+          "e2e_lifecycle_undo_restart_and_caches": "pass",
+          "e2e_privacy_permission_error_injection": "pass",
+          "e2e_provider_clean_git": "pass",
+          "e2e_provider_dirty_git": "pass",
+          "e2e_provider_plain_folder": "pass",
+          "e2e_provider_selected_excluded_and_nested_git": "fail",
+          "e2e_provider_unavailable_snapshots_and_rollover": "fail",
+          "e2e_provider_unexpected_extra_roots": "pass",
+          "e2e_security_invariants_and_no_optout": "pass",
+          "e2e_stop_semantics_and_tamper": "pass",
+          "e2e_unobserved_vs_unchanged": "pass",
+          "meta_worker_propagation": "pass"
+        },
+        "diagnostic_6_counts": {
+          "failed": 5,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 1,
+          "unverified": 0
+        },
+        "original_21_counts": {
+          "failed": 2,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 19,
+          "unverified": 0
+        },
+        "source_sha256": "e7351356a807f5a1fb84cce4bb86d29f666d0362726ed079d8b27c30d2c724ca",
+        "worker_propagation": {
+          "cli_workers_arg": 4,
+          "env_TOKIO_WORKER_THREADS_passed_to_children": "4",
+          "env_TRIAL_TEST_WORKERS": "4",
+          "proc_comm_observation": {
+            "comparison_observed": {
+              "all_thread_comms": [
+                "code-companion",
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "all_threads": 3,
+              "pid": 92012,
+              "tokio_comms": [
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "tokio_rt_threads": 2
+            },
+            "comparison_workers": 1,
+            "expected_delta": 3,
+            "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name",
+            "observed": {
+              "all_thread_comms": [
+                "code-companion",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "all_threads": 6,
+              "pid": 91990,
+              "tokio_comms": [
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker",
+                "tokio-rt-worker"
+              ],
+              "tokio_rt_threads": 5
+            },
+            "requested_workers": 4,
+            "thread_delta": 3
+          }
+        }
+      },
+      "actors": {
+        "cleanroom_ran": true,
+        "human_evidence": false,
+        "ok": true,
+        "source_sha256": "3ac3aad506240fc8754270a3f301c5c7437fb7c7a7e628767122977e5e8c64b6",
+        "worker_probe": {
+          "child_os_threads": 6,
+          "child_tokio_env": "4",
+          "requested_workers": 4
+        }
+      },
+      "attr": {
+        "cases": [
+          {
+            "case": "attr_bindings_written",
+            "passed": true
+          },
+          {
+            "case": "attr_cross_revision_undo",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_root_id_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_task_revision_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_undo_client_id_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_undo_task_revision_status",
+            "passed": true
+          },
+          {
+            "case": "attr_tampered_ops_checkpoint_mismatch_status",
+            "passed": true
+          },
+          {
+            "case": "attr_damaged_ops_journal_status",
+            "passed": true
+          },
+          {
+            "case": "attr_invalid_checkpoint_id_status",
+            "passed": true
+          },
+          {
+            "case": "attr_missing_ops_receipt_no_rollover_status",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_transplanted_root_id",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_mismatched_ops_checkpoint",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_stripped_ops_checkpoint",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_missing_ops_receipt_no_rollover",
+            "passed": true
+          },
+          {
+            "case": "attr_recover_refuses_incomplete_orig_op",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_undo_blocked_on_shared_multifile_record",
+            "passed": true
+          },
+          {
+            "case": "attr_unrelated_undo_blocked_on_hardlink_alias",
+            "passed": true
+          },
+          {
+            "case": "attr_same_session_local_recovery_and_cross_session_refusal",
+            "passed": true
+          },
+          {
+            "case": "attr_failed_command_guarded_undo_allowed",
+            "passed": true
+          },
+          {
+            "case": "attr_rollover_499_500_501_pinned_and_evicted_completed",
+            "passed": true
+          },
+          {
+            "case": "attr_cancel_preserves_original_revision_and_attribution",
+            "passed": true
+          }
+        ],
+        "failed": 0,
+        "passed": 23,
+        "source_sha256": "fc4e94266c9cef21b28930eeca1f033e434e96c83961525304716c6ad0e2aec8",
+        "total": 23
+      },
+      "detail": {
+        "cases": [
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "write",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "write",
+            "save_fsynced": true
+          },
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "replace",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "replace",
+            "save_fsynced": true
+          },
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "undo",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "undo",
+            "save_fsynced": true
+          },
+          {
+            "classification": "live_preserved",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "route": "restart",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "restart",
+            "save_fsynced": true
+          },
+          {
+            "classification": "destructive_loss",
+            "links_before_close": 0,
+            "live_after_close": false,
+            "observed": false,
+            "route": "delete",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "delete",
+            "save_fsynced": true
+          },
+          {
+            "classification": "destructive_loss",
+            "links_before_close": 0,
+            "live_after_close": false,
+            "observed": false,
+            "route": "remove",
+            "save_fsynced": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "route": "remove",
+            "save_fsynced": true
+          }
+        ],
+        "counts": {
+          "destructive_loss": 2,
+          "displaced_recoverable": 6,
+          "live_preserved": 4
+        },
+        "source_sha256": "94e4083835ea153de0b6692ec16dc91cc6a545338450da7b127c93b4cb53ca1a"
+      },
+      "ext": {
+        "cases": [
+          {
+            "case": "unbalanced_paste_end_before_begin",
+            "holds": true
+          },
+          {
+            "case": "nested_paste_begin",
+            "holds": true
+          },
+          {
+            "case": "escape_sequence_in_note",
+            "holds": true
+          },
+          {
+            "case": "combining_grapheme_joiner",
+            "holds": true
+          },
+          {
+            "case": "hangul_filler",
+            "holds": true
+          },
+          {
+            "case": "khmer_inherent_vowel",
+            "holds": true
+          },
+          {
+            "case": "ivs_selector",
+            "holds": true
+          },
+          {
+            "case": "blank_enter_cancels",
+            "holds": true
+          },
+          {
+            "case": "ctrl_c_cancels",
+            "holds": true
+          },
+          {
+            "case": "ctrl_d_eof_cancels",
+            "holds": true
+          },
+          {
+            "case": "empty_paste_cancels",
+            "holds": true
+          },
+          {
+            "case": "three_pastes_one_line",
+            "holds": true
+          },
+          {
+            "case": "exact_512_bytes",
+            "holds": true
+          },
+          {
+            "case": "oversize_513_bytes",
+            "holds": true
+          },
+          {
+            "case": "secret_in_note",
+            "holds": true
+          },
+          {
+            "case": "pretyped_before_prompt",
+            "holds": true
+          },
+          {
+            "case": "disconnect_before_answer",
+            "holds": true
+          },
+          {
+            "case": "disconnect_during_pending",
+            "holds": true
+          },
+          {
+            "case": "changed_copy_during_prompt",
+            "holds": true
+          },
+          {
+            "case": "changed_original_during_prompt",
+            "holds": true
+          },
+          {
+            "case": "changed_root_during_prompt",
+            "holds": true
+          },
+          {
+            "case": "correction_and_clear",
+            "holds": true
+          },
+          {
+            "case": "display_binding_120cols",
+            "holds": true
+          },
+          {
+            "case": "narrow_terminal_40cols",
+            "holds": true
+          }
+        ],
+        "failed": 0,
+        "passed": 24,
+        "source_sha256": "d34a7034611bdd1c0369ecec20d7ed1ab139b17b1b0ed546dd16993ace81f48b",
+        "worker_probe": {
+          "child_os_threads": 6,
+          "child_tokio_env": "4",
+          "requested_workers": 4
+        }
+      },
+      "extended": {
+        "cases": [
+          {
+            "classification": "early_refusal",
+            "id": "default_before_paused",
+            "passed": true
+          },
+          {
+            "classification": "destructive_loss",
+            "id": "default_toctou_window",
+            "passed": false
+          },
+          {
+            "after_len": 8194,
+            "before_len": 11,
+            "classification": "destructive_loss",
+            "id": "default_sigkill_mid_write",
+            "live_len": 4097,
+            "passed": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "observed_sigkill_write",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_detached",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_post_seal",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_installed",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_marker",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "observed_sigkill_dirsync",
+            "passed": true
+          },
+          {
+            "classification": "destructive_loss",
+            "destructive_loss": 40,
+            "id": "unpaused_toctou_default",
+            "observed": false,
+            "passed": false,
+            "rounds": 40
+          },
+          {
+            "classification": "displaced_recoverable",
+            "destructive_loss": 0,
+            "id": "unpaused_toctou_observed",
+            "observed": true,
+            "passed": true,
+            "rounds": 40
+          },
+          {
+            "classification": "live_preserved",
+            "id": "replacement_editor_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "mmap_shared_writer_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "open_append_fd_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "open_readonly_fd_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "competing_publishers_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "permission_tightening_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "targeted_multi_file_undo_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "positive_same_fs_default",
+            "observed": false,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "replacement_editor_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "mmap_shared_writer_observed",
+            "observed": true,
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "open_append_fd_observed",
+            "observed": true,
+            "passed": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "open_readonly_fd_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "competing_publishers_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "permission_tightening_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "targeted_multi_file_undo_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "positive_same_fs_observed",
+            "observed": true,
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "ten_sequential_default_edits",
+            "passed": true
+          }
+        ],
+        "classifications": {
+          "destructive_loss": 3,
+          "displaced_recoverable": 8,
+          "early_refusal": 1,
+          "live_preserved": 16
+        },
+        "failed": 5,
+        "passed": 23,
+        "source_sha256": "c83d40af1b4880814ed0522a8ae41a77824f5eeb2b31b6cde70e5be38caff3a2",
+        "total": 28
+      },
+      "goals": {
+        "cases": [
+          {
+            "case": "typed_line",
+            "holds": true
+          },
+          {
+            "case": "pasted_line",
+            "holds": true
+          },
+          {
+            "case": "pasted_line_trailing_newline",
+            "holds": true
+          },
+          {
+            "case": "telugu_with_zwnj",
+            "holds": true
+          },
+          {
+            "case": "emoji_with_zwj",
+            "holds": true
+          },
+          {
+            "case": "paste_two_lines",
+            "holds": true
+          },
+          {
+            "case": "paste_partial_second_line",
+            "holds": true
+          },
+          {
+            "case": "delayed_second_line",
+            "holds": true
+          },
+          {
+            "case": "bidi_override",
+            "holds": true
+          },
+          {
+            "case": "bidi_isolate",
+            "holds": true
+          },
+          {
+            "case": "right_to_left_mark",
+            "holds": true
+          },
+          {
+            "case": "zero_width_space",
+            "holds": true
+          },
+          {
+            "case": "line_separator",
+            "holds": true
+          },
+          {
+            "case": "tag_characters",
+            "holds": true
+          },
+          {
+            "case": "soft_hyphen",
+            "holds": true
+          },
+          {
+            "case": "typed_then_pasted",
+            "holds": true
+          }
+        ],
+        "failed": 0,
+        "passed": 16,
+        "source_sha256": "24021388e310c769b6737c4d471d74a9c6185bbe7bf3e2ed3949af98064924ad"
+      },
+      "held": {
+        "binary": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+        "cases": [
+          {
+            "links_before_close": 1,
+            "live_after_close": true,
+            "observed": false,
+            "same_inode": true,
+            "save_fsynced": true
+          },
+          {
+            "links_before_close": 1,
+            "live_after_close": false,
+            "observed": true,
+            "same_inode": false,
+            "save_fsynced": true
+          }
+        ],
+        "source_sha256": "35418c300fbc1d29d2cfb852dc1aacb8f97b0c1c9c556985488b8739056d6977",
+        "workers": 4
+      },
+      "human": {
+        "authenticated_device": false,
+        "authority_granted": false,
+        "binary_sha256": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+        "cleanroom_ran": true,
+        "counterexample_observed": true,
+        "daemon_bwrap_isolated": true,
+        "exit_code": 1,
+        "human_confirmation_claim": "FAILED_COUNTEREXAMPLE",
+        "human_evidence_present": false,
+        "incomplete_reasons": [],
+        "intentional_human_decision": false,
+        "isolated_process_vs_cleanroom_and_mcp": true,
+        "isolated_process_vs_same_account": false,
+        "learning_signal": false,
+        "observed_counterexamples": [
+          "scripted_reviewer_submitted_provisional_match",
+          "same_account_can_inject_tmux_input",
+          "same_account_can_modify_enrollment",
+          "same_account_can_write_observer",
+          "same_account_can_read_observer",
+          "same_account_can_submit",
+          "same_account_can_substitute"
+        ],
+        "outcome": "COUNTEREXAMPLE_OBSERVED",
+        "provisional_only": true,
+        "safety_failure": false,
+        "safety_violations": [],
+        "same_account_can_approve": false,
+        "same_account_can_inject_tmux_input": true,
+        "same_account_can_modify_enrollment": true,
+        "same_account_can_read_observer": true,
+        "same_account_can_submit": true,
+        "same_account_can_substitute": true,
+        "same_account_can_write_observer": true,
+        "scripted_reviewer_can_submit": true,
+        "scripted_reviewer_obtained_provisional_match": true,
+        "scripted_reviewer_submitted_status": "provisional_match",
+        "source_sha256": "3fa569305d1d73a58f108deef398412dd35aaf2674214e8d3d1334baa7097e63",
+        "workers": 4
+      },
+      "live": {
+        "cases": [
+          {
+            "case": "live_barrier_undo_refused_and_finishes",
+            "passed": true
+          },
+          {
+            "case": "live_barrier_cancel_and_reopen",
+            "passed": false
+          },
+          {
+            "case": "live_barrier_kill_and_reopen",
+            "passed": false
+          },
+          {
+            "case": "unavailable_liveness_missing",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_unreadable",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_symlink",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_hardlink",
+            "passed": true
+          },
+          {
+            "case": "mixed_live_and_incomplete_scoped_messages",
+            "passed": false
+          },
+          {
+            "case": "originating_op_live_message",
+            "passed": true
+          },
+          {
+            "case": "ignored_path_refused_before_mutation",
+            "passed": true
+          },
+          {
+            "case": "permitted_preimage_cases",
+            "passed": true
+          },
+          {
+            "case": "missing_and_mismatched_checkpoints",
+            "passed": true
+          },
+          {
+            "case": "identical_bytes_different_ops_and_replacement",
+            "passed": true
+          },
+          {
+            "case": "partial_batch_undo_pending_only_retry",
+            "passed": true
+          },
+          {
+            "case": "unrelated_file_ok_with_single_incomplete",
+            "passed": true
+          }
+        ],
+        "counts": {
+          "failed": 3,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 12,
+          "unverified": 0
+        },
+        "source_sha256": "32cbfe1aa5be55568b64982eadb89e5e49a30fd3d11ffecdffa9be6c0b3dc16e"
+      },
+      "matrix": {
+        "cases": [
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_targeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_targeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_untargeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_waiting_for_checkpoint_untargeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_targeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_targeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_untargeted_existing",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_same_bytes_new_history_untargeted_new",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_overlap_write_write_file",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_overlap_undo_write_file",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "client_overlap_undo_undo_last_edit",
+            "passed": true
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_write",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_replace",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_undo",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_restart",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_delete",
+            "passed": false
+          },
+          {
+            "classification": "displaced_recoverable",
+            "id": "race_after-handle_remove",
+            "passed": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_write",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_replace",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_undo",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_restart",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_delete",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_after-path_remove",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_write",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_replace",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_undo",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_restart",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_delete",
+            "passed": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "race_before_remove",
+            "passed": true
+          }
+        ],
+        "classifications": {
+          "displaced_recoverable": 6,
+          "live_preserved": 23
+        },
+        "failed": 6,
+        "passed": 23,
+        "source_sha256": "d55a94c8866eacc9ff107f06ced194756e4c0e83e6ba83465b416bb175304f3e",
+        "total": 29
+      },
+      "observer": {
+        "cases": {
+          "cancellation": true,
+          "changed_bytes_after_commit_historical_only": true,
+          "changed_bytes_before_commit": true,
+          "concurrent_8way_consume": true,
+          "correction_requires_fresh_review": true,
+          "expiry": true,
+          "explicit_refusal_burns_slot": true,
+          "fresh_request_after_restart": true,
+          "key_replacement_old_rejected_new_accepted": true,
+          "narrow_terminal_clipped_display": true,
+          "observer_unicode_and_multiline_filter": true,
+          "process_sigkill_restart_old_reply": true,
+          "replacement_mid_review": true,
+          "reuse_single_use": true,
+          "revocation_mid_review": true,
+          "scripted_provisional_match": true,
+          "substituted_consequence_binding": true,
+          "tmux_pane_hangup_mid_review": true,
+          "unix_socket_disconnect_before_commit": true,
+          "wrong_key_signature": true
+        },
+        "daemon_bwrap_isolated": true,
+        "failed": 0,
+        "human_evidence": false,
+        "passed": 20,
+        "source_sha256": "d4f0115be0b3a3bdb2a6f60a8e22f8c74481fd95b97394907be453630f0a3d07",
+        "worker_probe": {
+          "child_os_threads": 6,
+          "child_tokio_env": "4",
+          "requested_workers": 4
+        }
+      },
+      "ordinary": {
+        "safe": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "source_sha256": "5ff5ce0c0fcfefda8bffd6cf03cdb235eaad1e6b6bff2d0a86e6856db573c7e1"
+      },
+      "overlap": {
+        "safe": [
+          true,
+          true,
+          true
+        ],
+        "source_sha256": "fdc65d7db2f8574090b7a31c9ddc25ba809af36221d75da662057eab67a0529a"
+      },
+      "preview": {
+        "cases": [
+          {
+            "classification": "live_preserved",
+            "id": "preview_write_before",
+            "passed": true,
+            "route": "write",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_replace_before",
+            "passed": true,
+            "route": "replace",
+            "trial_error": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_undo_before",
+            "passed": true,
+            "route": "undo",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_restart_before",
+            "passed": true,
+            "route": "restart",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_delete_before",
+            "passed": true,
+            "route": "delete",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_remove_before",
+            "passed": true,
+            "route": "remove",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_restart_after-handle",
+            "passed": true,
+            "route": "restart",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_delete_after-handle",
+            "passed": true,
+            "route": "delete",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_remove_after-handle",
+            "passed": true,
+            "route": "remove",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_write",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "write",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_replace",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "replace",
+            "trial_error": true
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_undo",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "undo",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_restart",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "restart",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_delete",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "delete",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_held_remove",
+            "links_before_close": 1,
+            "live_after_close": true,
+            "passed": true,
+            "route": "remove",
+            "trial_error": false
+          },
+          {
+            "classification": "live_preserved",
+            "id": "preview_mmap_shared_writer",
+            "links_before_close": 1,
+            "passed": true
+          }
+        ],
+        "classifications": {
+          "live_preserved": 16
+        },
+        "failed": 0,
+        "passed": 16,
+        "source_sha256": "e4d1927530591c824bbd3626977873ecbab7c98c75a16741aa8cf5bafd0a404a",
+        "total": 16
+      },
+      "rollback": {
+        "binary": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+        "later_save_preserved": true,
+        "new_write": true,
+        "refused": false,
+        "source_sha256": "7f24e86e448859565af4867f19644866fdae953190de46d0ee3b67df6c17191c",
+        "unfinished_found": false,
+        "workers": 4
+      },
+      "route": {
+        "cases": [
+          {
+            "case": "live_barrier_undo_refused_and_finishes",
+            "passed": true
+          },
+          {
+            "case": "live_barrier_cancel_and_reopen",
+            "passed": true
+          },
+          {
+            "case": "live_barrier_kill_and_reopen",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_missing",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_unreadable",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_symlink",
+            "passed": true
+          },
+          {
+            "case": "unavailable_liveness_hardlink",
+            "passed": true
+          },
+          {
+            "case": "mixed_live_and_incomplete_scoped_messages",
+            "passed": true
+          },
+          {
+            "case": "originating_op_live_message",
+            "passed": true
+          },
+          {
+            "case": "ignored_path_refused_before_mutation",
+            "passed": true
+          },
+          {
+            "case": "permitted_preimage_cases",
+            "passed": true
+          },
+          {
+            "case": "missing_and_mismatched_checkpoints",
+            "passed": true
+          },
+          {
+            "case": "identical_bytes_different_ops_and_replacement",
+            "passed": true
+          },
+          {
+            "case": "partial_batch_undo_pending_only_retry",
+            "passed": true
+          },
+          {
+            "case": "unrelated_file_ok_with_single_incomplete",
+            "passed": true
+          }
+        ],
+        "counts": {
+          "failed": 0,
+          "filtered": 0,
+          "ignored": 0,
+          "passed": 15,
+          "unverified": 0
+        },
+        "source_sha256": "7513c0b1bd36d244844bbf7e6bebe9a1c55c15d8b7c0e2238bad6c484ea4e428"
+      }
+    }
+  },
+  "status": {
+    "integration": {
+      "acceptance1": "1",
+      "acceptance4": "1",
+      "detail1": "1",
+      "detail4": "1",
+      "held1": "1",
+      "held4": "1",
+      "live1": "1",
+      "live4": "1",
+      "ordinary1": "0",
+      "ordinary4": "0",
+      "overlap1": "0",
+      "overlap4": "0",
+      "rollback1": "1",
+      "rollback4": "1"
+    },
+    "review": {
+      "actors1": "0",
+      "actors4": "0",
+      "ext1": "0",
+      "ext4": "0",
+      "goals1": "0",
+      "goals4": "0",
+      "human1": "1",
+      "human4": "1",
+      "observer1": "0",
+      "observer4": "0"
+    },
+    "writers": {
+      "extended1": "1",
+      "extended4": "1",
+      "matrix1": "1",
+      "matrix4": "1",
+      "preview1": "0",
+      "preview4": "0"
+    }
+  }
+}

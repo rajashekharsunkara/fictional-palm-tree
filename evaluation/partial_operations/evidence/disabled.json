@@ -1,0 +1,186 @@
+{
+  "binary": "d2068af64717c2aa53bd489a4a85549d867083f3a35b3538b659329c2d5fba65",
+  "passed": [],
+  "failed": [
+    {
+      "route": "write",
+      "scenario": "installed",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "replace",
+      "scenario": "installed",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "undo",
+      "scenario": "installed",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "restart",
+      "scenario": "installed",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "delete",
+      "scenario": "installed",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "remove",
+      "scenario": "installed",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "write",
+      "scenario": "rollback",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "replace",
+      "scenario": "rollback",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "undo",
+      "scenario": "rollback",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "restart",
+      "scenario": "rollback",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "delete",
+      "scenario": "rollback",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "remove",
+      "scenario": "rollback",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "write",
+      "scenario": "compete",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "replace",
+      "scenario": "compete",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "undo",
+      "scenario": "compete",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "restart",
+      "scenario": "compete",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "delete",
+      "scenario": "compete",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "remove",
+      "scenario": "compete",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "write",
+      "scenario": "drift",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "replace",
+      "scenario": "drift",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "undo",
+      "scenario": "drift",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "restart",
+      "scenario": "drift",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "delete",
+      "scenario": "drift",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "remove",
+      "scenario": "drift",
+      "assertion": "0 != 1 : publication receipt count"
+    },
+    {
+      "route": "write",
+      "scenario": "kill-before",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "replace",
+      "scenario": "kill-before",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "undo",
+      "scenario": "kill-before",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "restart",
+      "scenario": "kill-before",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "delete",
+      "scenario": "kill-before",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "remove",
+      "scenario": "kill-before",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "write",
+      "scenario": "kill-after",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "replace",
+      "scenario": "kill-after",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "undo",
+      "scenario": "kill-after",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "restart",
+      "scenario": "kill-after",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "delete",
+      "scenario": "kill-after",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    },
+    {
+      "route": "remove",
+      "scenario": "kill-after",
+      "assertion": "False is not true : creation bypassed incomplete archive"
+    }
+  ]
+}

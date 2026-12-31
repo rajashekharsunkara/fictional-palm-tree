@@ -1,0 +1,33 @@
+{
+  "cases": [
+    {
+      "case": "same",
+      "signature": "valid-signature-only",
+      "display_matches": true,
+      "signature_only_would_approve": true,
+      "confirmed_by_lab": false
+    },
+    {
+      "case": "mismatch",
+      "signature": "valid-signature-only",
+      "display_matches": false,
+      "signature_only_would_approve": true,
+      "confirmed_by_lab": false
+    },
+    {
+      "case": "revision",
+      "disabled": "valid-signature-only",
+      "actual": "stale"
+    },
+    {
+      "case": "file",
+      "disabled": "valid-signature-only",
+      "actual": "stale"
+    }
+  ],
+  "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 4,
+  "physical_input": false,
+  "owner_proven": false,
+  "authority_granted": false
+}

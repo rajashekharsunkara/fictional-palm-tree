@@ -1,0 +1,30 @@
+[w=1] release goal: exit=1 passed=6 failed=10
+[w=1] release ext: exit=1 passed=15 failed=9
+[w=1] candidate goal: exit=0 passed=16 failed=0
+[w=1] candidate ext: exit=0 passed=24 failed=0
+[w=1] fault-context-recheck (ext): exit=1 passed=21 failed=3 caught=True
+[w=1] fault-extra-input (goal): exit=1 passed=13 failed=3 caught=True
+[w=1] fault-extra-invisible (ext): exit=1 passed=20 failed=4 caught=True
+[w=1] fault-hangup-pending (ext): exit=1 passed=23 failed=1 caught=True
+[w=1] fault-hangup-prompt (ext): exit=1 passed=23 failed=1 caught=True
+[w=1] fault-hidden (goal): exit=1 passed=9 failed=7 caught=True
+[w=1] fault-nested-paste (ext): exit=1 passed=23 failed=1 caught=True
+[w=1] fault-original-recheck (ext): exit=1 passed=23 failed=1 caught=True
+[w=1] fault-pretyped-flush (ext): exit=1 passed=23 failed=1 caught=True
+[w=1] fault-unmatched-end (ext): exit=1 passed=23 failed=1 caught=True
+[w=4] release goal: exit=1 passed=6 failed=10
+[w=4] release ext: exit=1 passed=15 failed=9
+[w=4] candidate goal: exit=0 passed=16 failed=0
+[w=4] candidate ext: exit=0 passed=24 failed=0
+[w=4] fault-context-recheck (ext): exit=1 passed=21 failed=3 caught=True
+[w=4] fault-extra-input (goal): exit=1 passed=13 failed=3 caught=True
+[w=4] fault-extra-invisible (ext): exit=1 passed=20 failed=4 caught=True
+[w=4] fault-hangup-pending (ext): exit=1 passed=23 failed=1 caught=True
+[w=4] fault-hangup-prompt (ext): exit=1 passed=23 failed=1 caught=True
+[w=4] fault-hidden (goal): exit=1 passed=9 failed=7 caught=True
+[w=4] fault-nested-paste (ext): exit=1 passed=23 failed=1 caught=True
+[w=4] fault-original-recheck (ext): exit=1 passed=23 failed=1 caught=True
+[w=4] fault-pretyped-flush (ext): exit=1 passed=23 failed=1 caught=True
+[w=4] fault-unmatched-end (ext): exit=1 passed=23 failed=1 caught=True
+ALL_OK=True
+exit=0

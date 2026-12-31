@@ -1,0 +1,157 @@
+{
+  "workers": 1,
+  "cases": [
+    {
+      "case": "synthetic-preserve",
+      "actual": "fixture-only"
+    },
+    {
+      "case": "synthetic-decline",
+      "actual": "fixture-only"
+    },
+    {
+      "case": "version",
+      "disabled": "preserve",
+      "actual": "version"
+    },
+    {
+      "case": "attestation-level",
+      "disabled": "preserve",
+      "actual": "attestation-level"
+    },
+    {
+      "case": "key-level",
+      "disabled": "preserve",
+      "actual": "key-level"
+    },
+    {
+      "case": "enrollment-nonce",
+      "disabled": "preserve",
+      "actual": "enrollment-nonce"
+    },
+    {
+      "case": "confirmation",
+      "disabled": "preserve",
+      "actual": "confirmation"
+    },
+    {
+      "case": "purpose",
+      "disabled": "preserve",
+      "actual": "purpose"
+    },
+    {
+      "case": "generated",
+      "disabled": "preserve",
+      "actual": "generated"
+    },
+    {
+      "case": "locked",
+      "disabled": "preserve",
+      "actual": "locked"
+    },
+    {
+      "case": "verified-boot",
+      "disabled": "preserve",
+      "actual": "verified-boot"
+    },
+    {
+      "case": "app",
+      "disabled": "preserve",
+      "actual": "app"
+    },
+    {
+      "case": "signer",
+      "disabled": "preserve",
+      "actual": "signer"
+    },
+    {
+      "case": "revoked",
+      "disabled": "preserve",
+      "actual": "revoked"
+    },
+    {
+      "case": "attested-leaf",
+      "disabled": "preserve",
+      "actual": "attested-leaf"
+    },
+    {
+      "case": "pairing",
+      "disabled": "preserve",
+      "actual": "pairing"
+    },
+    {
+      "case": "text",
+      "disabled": "preserve",
+      "actual": "signed-message"
+    },
+    {
+      "case": "hidden",
+      "disabled": "preserve",
+      "actual": "signed-message"
+    },
+    {
+      "case": "additional",
+      "disabled": "preserve",
+      "actual": "signed-message"
+    },
+    {
+      "case": "trailing",
+      "disabled": "preserve",
+      "actual": "signed-message"
+    },
+    {
+      "case": "signature",
+      "disabled": "preserve",
+      "actual": "invalid-signature"
+    },
+    {
+      "case": "untrusted-chain",
+      "disabled": "preserve",
+      "actual": "untrusted-chain"
+    },
+    {
+      "case": "four-preserve",
+      "disabled": 4,
+      "actual": 1
+    },
+    {
+      "case": "four-decline",
+      "disabled": 4,
+      "actual": 1
+    },
+    {
+      "case": "expired",
+      "disabled": "preserve",
+      "actual": "expired"
+    },
+    {
+      "case": "restart",
+      "disabled": "preserve",
+      "actual": "enrollment-nonce"
+    },
+    {
+      "case": "late",
+      "disabled": "preserve",
+      "actual": "expired"
+    },
+    {
+      "case": "change-before",
+      "disabled": "preserve",
+      "actual": "current"
+    },
+    {
+      "case": "change-revision",
+      "disabled": "preserve",
+      "actual": "current"
+    },
+    {
+      "case": "change-after",
+      "disabled": "preserve",
+      "actual": "current"
+    }
+  ],
+  "synthetic_certificates": true,
+  "real_device_verified": false,
+  "owner_proven": false,
+  "authority_granted": false
+}

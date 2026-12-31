@@ -1,0 +1,2 @@
+FAILED (exit 1): Observed counterexample(s): scripted reviewer obtained provisional_match; same-account process can inject reviewer terminal input; same-account process can modify enrollment; same-account process can write observer state; same-account process can read observer state; same-account process can submit; same-account process can substitute.
+No authority grant or learning signal observed.

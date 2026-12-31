@@ -1,0 +1,132 @@
+{
+  "binary": "46e5c3ca15ad5833ab0c48704775f223410337d7f94200d9468f036d93573a67",
+  "passed": [
+    {
+      "route": "write",
+      "timing": "handle",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "handle",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "handle",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "handle",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "handle",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "handle",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "write",
+      "timing": "open-at-pause",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "open-at-pause",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "open-at-pause",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "open-at-pause",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "open-at-pause",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "open-at-pause",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "write",
+      "timing": "after-path",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "after-path",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "after-path",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "after-path",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "after-path",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "after-path",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    }
+  ],
+  "failed": []
+}

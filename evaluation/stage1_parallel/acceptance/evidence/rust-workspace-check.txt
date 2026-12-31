@@ -1,0 +1,1117 @@
+=== git_apply_check rc=0 ===
+=== git_apply rc=0 ===
+=== cargo_clippy rc=0 ===
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling syn v3.0.10
+    Checking cfg-if v1.0.5
+   Compiling jobserver v0.1.36
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling cc v1.15.0
+    Checking memchr v2.8.4
+    Checking itoa v1.0.19
+    Checking smallvec v1.16.7
+   Compiling synstructure v0.14.0
+    Checking stable_deref_trait v1.2.1
+   Compiling serde_core v1.0.230
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+    Checking zerofrom v0.1.8
+    Checking pin-project-lite v0.2.19
+    Checking yoke v0.8.4
+    Checking typenum v1.20.1
+   Compiling zerovec-derive v0.11.7
+    Checking log v0.4.35
+    Checking bytes v1.12.2
+   Compiling zmij v1.0.23
+    Checking zerovec v0.11.9
+   Compiling displaydoc v0.2.7
+    Checking futures-core v0.3.34
+    Checking utf_types v1.0.0
+    Checking litemap v0.8.3
+    Checking tinystr v0.8.5
+    Checking percent-encoding v2.3.2
+    Checking writeable v0.6.4
+   Compiling tree-sitter-language v0.1.9
+    Checking icu_locale_core v2.4.0
+    Checking zerotrie v0.2.5
+    Checking utf8_iter v1.1.0
+    Checking potential_utf v0.1.6
+    Checking errno v0.3.15
+   Compiling serde v1.0.230
+   Compiling getrandom v0.4.4
+    Checking futures-sink v0.3.34
+   Compiling icu_normalizer_data v2.4.0
+    Checking rand_core v0.10.1
+   Compiling icu_properties_data v2.4.0
+    Checking icu_provider v2.4.0
+    Checking signal-hook-registry v1.4.9
+    Checking icu_collections v2.4.0
+   Compiling tokio-macros v2.7.2
+   Compiling serde_derive v1.0.230
+    Checking mio v1.2.6
+    Checking socket2 v0.6.7
+   Compiling version_check v0.9.5
+   Compiling generic-array v0.14.7
+    Checking tokio v1.55.0
+    Checking http v1.6.0
+    Checking aho-corasick v1.1.5
+    Checking slab v0.4.12
+   Compiling autocfg v1.5.2
+   Compiling siphasher v1.0.5
+   Compiling serde_json v1.0.157
+    Checking regex-syntax v0.8.12
+   Compiling num-traits v0.2.19
+   Compiling phf_shared v0.14.0
+    Checking icu_normalizer v2.4.0
+    Checking icu_properties v2.4.0
+    Checking regex-automata v0.4.19
+    Checking futures-channel v0.3.34
+    Checking form_urlencoded v1.2.3
+    Checking once_cell v1.21.4
+    Checking tracing-core v0.1.37
+   Compiling thiserror v2.0.21
+   Compiling fastrand v2.5.0
+   Compiling phf_generator v0.14.0
+    Checking idna_adapter v1.2.2
+   Compiling futures-macro v0.3.34
+   Compiling thiserror-impl v2.0.21
+   Compiling tracing-attributes v0.1.32
+   Compiling cmake v0.1.58
+    Checking futures-io v0.3.34
+   Compiling pkg-config v0.3.34
+    Checking futures-task v0.3.34
+   Compiling dunce v1.0.5
+    Checking futures-util v0.3.34
+   Compiling aws-lc-sys v0.48.0
+    Checking tracing v0.1.45
+    Checking idna v1.1.0
+    Checking iana-time-zone v0.1.65
+    Checking bitflags v2.13.2
+    Checking chrono v0.4.46
+    Checking url v2.5.9
+    Checking block-buffer v0.10.4
+    Checking crypto-common v0.1.7
+    Checking http-body v1.1.0
+   Compiling syn v2.0.119
+   Compiling hashbrown v0.17.2
+   Compiling equivalent v1.0.3
+   Compiling indexmap v2.15.0
+    Checking digest v0.10.7
+    Checking regex v1.13.2
+    Checking zeroize v1.9.2
+   Compiling cpufeatures v0.3.2
+   Compiling foldhash v0.2.0
+    Checking scopeguard v1.2.0
+    Checking cpufeatures v0.2.17
+   Compiling httparse v1.10.1
+   Compiling aws-lc-rs v1.20.0
+    Checking sha2 v0.10.9
+    Checking tokio-util v0.7.20
+    Checking hybrid-array v0.4.16
+   Compiling parking_lot_core v0.9.12
+    Checking tower-service v0.3.3
+    Checking subtle v2.6.1
+   Compiling rustix v1.1.7
+    Checking shlex v1.3.0
+    Checking hex v0.4.3
+    Checking rustls-pki-types v1.16.0
+   Compiling phf_macros v0.14.0
+    Checking sync_wrapper v1.0.3
+    Checking linux-raw-sys v0.12.1
+   Compiling crc32fast v1.5.6
+    Checking new_debug_unreachable v1.0.6
+    Checking phf v0.14.0
+    Checking cc-core v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-core)
+    Checking block-buffer v0.12.3
+    Checking crypto-common v0.2.2
+    Checking lock_api v0.4.14
+    Checking http-body-util v0.1.5
+   Compiling phf_codegen v0.14.0
+   Compiling string_cache_codegen v0.11.2
+   Compiling rustversion v1.0.23
+    Checking simd-adler32 v0.3.10
+    Checking const-oid v0.10.3
+   Compiling rustls v0.23.49
+    Checking fnv v1.0.7
+   Compiling zerocopy v0.8.66
+    Checking try-lock v0.2.5
+    Checking untrusted v0.9.0
+    Checking atomic-waker v1.1.2
+    Checking precomputed-hash v0.1.1
+    Checking adler2 v2.0.1
+    Checking miniz_oxide v0.9.1
+    Checking h2 v0.4.21
+    Checking want v0.3.2
+    Checking tempfile v3.27.0
+    Checking digest v0.11.3
+   Compiling web_atoms v0.3.0
+    Checking parking_lot v0.12.5
+   Compiling tree-sitter v0.25.10
+   Compiling tree-sitter-python v0.25.0
+    Checking httpdate v1.0.4
+    Checking base64 v0.23.1
+    Checking tower-layer v0.3.3
+    Checking hyper v1.13.1
+    Checking flate2 v1.1.11
+    Checking string_cache v0.11.0
+    Checking rustls-webpki v0.103.17
+    Checking chacha20 v0.10.2
+    Checking getrandom v0.2.17
+    Checking streaming-iterator v0.1.9
+    Checking compression-core v0.4.34
+    Checking ipnet v2.12.3
+    Checking dtoa v1.0.11
+    Checking hyper-util v0.1.22
+    Checking dtoa-short v0.3.5
+    Checking compression-codecs v0.4.49
+    Checking rand_core v0.6.4
+    Checking rand v0.10.5
+    Checking ppv-lite86 v0.2.21
+   Compiling encoding_rs v0.8.44
+    Checking tower v0.5.3
+    Checking tendril v0.5.1
+   Compiling derive_more-impl v2.1.1
+   Compiling cssparser-macros v0.7.1
+   Compiling strsim v0.11.1
+    Checking mime v0.3.18
+    Checking openssl-probe v0.2.2
+   Compiling ident_case v1.0.1
+   Compiling darling_core v0.24.1
+    Checking derive_more v2.1.1
+    Checking rustls-native-certs v0.8.5
+    Checking cssparser v0.38.0
+    Checking markup5ever v0.40.0
+    Checking rand_chacha v0.3.1
+    Checking async-compression v0.4.54
+    Checking tokio-rustls v0.26.6
+    Checking sha1 v0.11.0
+    Checking servo_arc v0.5.0
+   Compiling tree-sitter-rust v0.24.2
+   Compiling tree-sitter-javascript v0.25.0
+   Compiling tree-sitter-typescript v0.23.2
+   Compiling tree-sitter-go v0.25.0
+   Compiling multiversion_no_op v1.0.0
+    Checking core_detect v1.0.0
+    Checking data-encoding v2.11.1
+    Checking unicode-width v0.2.3
+    Checking simdutf8 v0.1.5
+    Checking rustc-hash v2.1.5
+   Compiling ref-cast v1.0.27
+    Checking utf8parse v0.2.2
+    Checking anstyle-parse v1.0.1
+    Checking selectors v0.41.0
+   Compiling darling_macro v0.24.1
+    Checking getopts v0.2.24
+    Checking tungstenite v0.30.0
+    Checking hyper-rustls v0.27.11
+    Checking tower-http v0.6.11
+    Checking rand v0.8.8
+    Checking html5ever v0.40.1
+    Checking rustls-platform-verifier v0.7.1
+   Compiling ref-cast-impl v1.0.27
+    Checking bstr v1.14.0
+   Compiling serde_derive_internals v0.30.0
+    Checking is_terminal_polyfill v1.70.2
+    Checking colorchoice v1.0.6
+    Checking same-file v1.0.6
+    Checking ego-tree v0.11.1
+   Compiling unicode-general-category v1.1.0
+    Checking anstyle v1.0.15
+    Checking anstyle-query v1.1.6
+    Checking anstream v1.0.1
+   Compiling schemars_derive v1.2.3
+    Checking scraper v0.29.0
+    Checking walkdir v2.5.1
+    Checking globset v0.4.22
+    Checking reqwest v0.13.5
+    Checking tokio-tungstenite v0.30.0
+   Compiling darling v0.24.1
+    Checking futures-executor v0.3.34
+    Checking lazy_static v1.5.1
+    Checking tinyvec v1.13.3
+    Checking clap_lex v1.1.2
+   Compiling anyhow v1.0.105
+    Checking jiff-core v1.1.1
+    Checking ryu v1.0.23
+   Compiling heck v0.5.0
+   Compiling rmcp v3.16.0
+    Checking base64 v0.22.1
+    Checking dyn-clone v1.0.20
+    Checking schemars v1.2.3
+    Checking jiff v1.1.1
+    Checking clap_builder v4.6.10
+   Compiling clap_derive v4.6.9
+    Checking serde_urlencoded v0.7.1
+    Checking unicode-normalization v0.1.26
+    Checking sharded-slab v0.1.7
+    Checking futures v0.3.34
+   Compiling rmcp-macros v3.16.0
+    Checking cc-verify v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-verify)
+    Checking axum-core v0.5.6
+    Checking sha2 v0.11.3
+    Checking sse-stream v0.2.6
+    Checking matchers v0.2.0
+    Checking tracing-log v0.2.0
+    Checking tokio-stream v0.1.19
+    Checking uuid v1.29.3
+    Checking serde_path_to_error v0.1.20
+   Compiling async-trait v0.1.92
+    Checking thread_local v1.1.10
+    Checking nu-ansi-term v0.50.3
+    Checking matchit v0.8.4
+   Compiling pastey v0.2.3
+    Checking axum v0.8.9
+    Checking tracing-subscriber v0.3.24
+    Checking clap v4.6.10
+    Checking cc-tools v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-tools)
+    Checking cc-storage v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-storage)
+    Checking cc-cli v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4m 41s
+=== cargo_test rc=0 ===
+
+running 13 tests
+test commands::tests::parse_hook_stdin_payload_detects_agent_json_vs_empty_stdin ... ok
+test http::tests::resolve_allowed_origin_never_trusts_forwarded_host ... ok
+test commands::tests::service_escaping_helpers_handle_special_chars_and_reject_newlines ... ok
+test oauth::tests::pkce_s256_verification ... ok
+test oauth::tests::public_base_url_prefers_explicit_then_forwarded_headers ... ok
+test commands::tests::service_renderers_include_trust_forwarded_headers_for_rotating_tunnels_only ... ok
+test server::tests::screenshot_undo_isolates_workspaces_and_blocks_external_modifications ... ok
+test tools::tests::all_tool_schemas_are_normalized_and_strict ... ok
+test server::tests::a_new_authenticated_client_starts_at_the_initial_root_even_on_a_reused_session ... ok
+test tools::tests::all_tools_have_annotations_and_unique_names ... ok
+test tools::tests::tool_profile_counts_match_spec ... ok
+test oauth::tests::cimd_url_validator_blocks_http_and_private_targets ... ok
+test oauth::tests::cimd_end_to_end_authorize_consent_pkce_refresh_revoke_and_cache ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+
+running 13 tests
+test http_auth_health_redirect_and_revocation ... ok
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test ordinary_editor_io_failures_never_report_success ... ok
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits ... ok
+test conflicting_or_damaged_undo_journal_downgrades_observed_completion_to_unknown ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+
+
+running 7 tests
+test remediation_static_16_http_session_isolation_and_client_id ... ok
+test remediation_p7_p8_safe_undo_and_nested_git_preservation ... ok
+test remediation_p1_p2_p4_p5_p6_p9_p10_command_and_path_hardening ... ok
+test remediation_p3_landlock_blocks_pytest_outside_write ... ok
+test polish_custom_fetch_page_render_js_spa_and_ssrf_guard ... ok
+test remediation_p11_p12_p13_browser_localhost_and_cdp_confinement ... ok
+test remediation_static_11_12_14_15_stop_gate_readonly_diag_and_timeout_kill ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.68s
+
+
+running 5 tests
+test oauth_cli_create_list_revoke_and_token_expiry ... ok
+test oauth_explicit_public_url_overrides_forwarded_headers ... ok
+test forwarded_headers_require_opt_in_loopback_bind_and_never_authorize_origin ... ok
+test dcr_loopback_rfc8707_cors_origin_accept_and_no_dcr ... ok
+test oauth_discovery_pkce_flow_refresh_persistence_and_revocation ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+
+running 6 tests
+test secret_redaction_has_no_double_closing_bracket ... ok
+test fetch_web_page_honors_allow_localhost_and_sets_is_error ... ok
+test minimal_profile_includes_undo_double_undo_and_portable_schemas ... ok
+test is_error_consistency_unknown_tool_and_strict_validation ... ok
+test ruff_sandbox_cache_pytest_import_and_git_commit_in_sandbox ... ok
+test inspect_browser_page_console_filter_if_chromium_available ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+
+running 8 tests
+test git_diff_and_workspace_summary_discover_parent_repo_without_leaking_siblings ... ok
+test replace_symbol_rejects_ambiguous_accepts_qualified_and_preserves_indent ... ok
+test replace_content_refuses_fuzzy_match_with_different_symbol_name ... ok
+test write_replace_lines_and_symbol_reject_and_rollback_bad_python_indent_and_json ... ok
+test inspect_browser_page_blocks_cross_origin_and_distinguishes_missing_vs_protected ... ok
+test undo_last_edit_removes_created_browser_screenshot ... ok
+test cleanroom_host_pytest_detection_and_decoy_tripwire ... ok
+test test_runners_allowed_under_edit_test_while_non_test_commands_blocked ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.88s
+
+
+running 4 tests
+test stats_handles_missing_and_corrupt_state_files ... ok
+test report_prints_saves_summary_and_html_cards ... ok
+test stats_formats_aggregate_verified_local_data ... ok
+test handoff_dry_run_managed_markers_and_path_containment ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+
+running 1 test
+test cimd_metadata_advertised_and_ssrf_and_invalid_urls_blocked ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+
+running 2 tests
+test service_print_escapes_public_url_for_each_os_and_rejects_invalid_inputs ... ok
+test service_print_all_oses_and_tunnels_with_zero_side_effects ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 3 tests
+test scrub_secrets_redacts_api_keys_and_json_tokens_via_mcp_and_core ... ok
+test linux_bwrap_decoy_masking_tripwire_and_network_isolation ... ok
+test forced_cleanroom_failure_fails_closed_for_run_command_verify_and_stop_gate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+
+
+running 7 tests
+test task6_and_task7_action_yml_and_release_yml_gates ... ok
+test task3_concurrent_ledger_writes_and_tamper_enforcement ... ok
+test task2_undo_after_restart_exact_checkpoint_and_human_conflict ... ok
+test task5_and_task8_per_session_retry_budgets_and_measured_tokens ... ok
+test task_second_review_extras_outline_fetch_browser_and_http_headers ... ok
+test task4_codex_nested_hooks_migration_and_real_codex_cli ... ok
+test task1_safe_text_and_screenshot_undo_workspace_isolation_and_conflict ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.90s
+
+
+running 8 tests
+test linux::restrictive_profile_and_repository_storage_are_refused ... ok
+test linux::invalid_capture_is_non_destructive ... ok
+test linux::selection_and_command_boundaries_enforced ... ok
+test linux::damaged_snapshot_and_replaced_work_file_are_refused ... ok
+test linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes ... ok
+test linux::conflicting_writer_and_duplicate_serve_refused ... ok
+test linux::restart_undo_and_reset_keep_source_and_old_copy ... ok
+test linux::late_writes_to_displaced_files_survive_write_and_both_undo_paths ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+
+
+running 1 test
+test guarded_trial_rejects_stale_operation_after_restart_and_undo ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+
+running 8 tests
+test zed_workspace_root_fallback_and_precedence ... ok
+test repro_6_fail_closed_when_landlock_unavailable ... ok
+test repro_4_stop_gate_reports_test_name_assertion_and_line ... ok
+test hook_session_start_stdin_json_and_approve_tests_rejects_non_tty ... ok
+test repro_1_committed_cheat_caught_by_stop_gate ... ok
+test repro_2_test_rerun_blocks_outside_read_and_write ... ok
+test repro_5_preexisting_lint_ignored_new_lint_blocks ... ok
+test repro_3_weakened_assertion_caught_by_original_tests ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.01s
+
+
+running 5 tests
+test action_yml_auto_default_and_ubuntu_userns_step ... ok
+test cleanroom_fail_closed_when_unavailable ... ok
+test cleanroom_blocks_host_port_and_allows_private_loopback ... ok
+test cleanroom_masks_env_and_git_config_and_fires_tripwire ... ok
+test verify_auto_mode_and_pr_comment_banners ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.71s
+
+
+running 44 tests
+test binary::tests::null_device_and_path_helpers_match_target_os ... ok
+test cleanroom::tests::macos_seatbelt_profile_escapes_quotes_backslashes_and_rejects_control_chars ... ok
+test cleanroom::tests::is_public_cert_pem_accepts_only_pure_public_certificate_bundles ... ok
+test cleanroom::tests::push_binary_ro_roots_includes_resolved_non_system_symlink_target ... ok
+test cleanroom::tests::masks_protected_files_inside_extra_roots ... ok
+test cleanroom::tests::synthetic_key_blocks_are_fully_redacted ... ok
+test cleanroom::tests::extra_ro_roots_preserves_multicall_symlink_in_mounted_toolchain_dir ... ok
+test cleanroom::tests::masks_preexisting_credentials_json_read_only_with_canary ... ok
+test commands::tests::git_config_env_and_space_separated_output_are_validated ... ok
+test cleanroom::tests::macos_seatbelt_profile_denies_secrets_and_toggles_writes_and_network ... ok
+test commands::tests::scrubbed_env_extracts_safe_git_user_identity_only ... ok
+test commands::tests::scrubbed_env_rejects_secret_and_control_chars_in_git_user ... ok
+test cleanroom::tests::nested_orig_verify_workspace_inside_sandbox_tmp_works ... ok
+test commands::tests::test_runner_tiering_allows_safe_tests_and_rejects_non_tests_or_escapes ... ok
+test git_snapshot::tests::snapshot_rechecks_every_repository_and_worktree_config ... ok
+test cleanroom::tests::masks_env_git_config_creds_json_and_code_companion_internals ... ok
+test cleanroom::tests::forced_fail_env_vars_fail_closed ... ok
+test oauth::tests::cimd_client_id_validation_rules ... ok
+test oauth::tests::cimd_document_parsing_and_hardening ... ok
+test oauth::tests::client_lifecycle_secret_hashing_and_refresh_rotation ... ok
+test cleanroom::tests::masks_secrets_inside_node_modules_target_and_build ... ok
+test oauth::tests::loopback_port_agnostic_matching_and_https_exact_match ... ok
+test oauth::tests::percent_decode_preserves_plus ... ok
+test oauth::tests::redirect_uri_validation_rules ... ok
+test oauth::tests::resource_origin_and_host_helpers ... ok
+test policy::tests::strip_windows_verbatim_str_handles_drive_unc_and_other_paths ... ok
+test git_snapshot::tests::snapshot_routes_first_commit_and_git_reads_with_global_identity ... ok
+test git_snapshot::tests::snapshot_routes_linked_worktrees_and_submodules_in_allowed_roots ... ok
+test cleanroom::tests::preserves_public_cert_bundle_in_venv_and_node_modules_while_masking_private_keys ... ok
+test secrets::tests::preserves_decoy_tripwire_and_redacted_markers_without_double_brackets ... ok
+test cleanroom::tests::nested_sandbox_home_mounts_narrow_toolchains_and_blocks_real_home_ssh ... ok
+test secrets::tests::redacts_json_quoted_camel_case_and_escaped_json_secrets ... ok
+test secrets::tests::redacts_pytest_elided_middle_and_tail_secret_fragments ... ok
+test tokens::privacy_tests::write_secure_json_enforces_owner_only_and_rejects_symlink ... ok
+test cleanroom::tests::private_network_blocks_host_loopback_and_allows_child_loopback ... ok
+test cleanroom::tests::rejects_ancestor_mounts_containing_forbidden_host_secrets ... ok
+test cleanroom::tests::tripwire_catches_stdout_with_test_hint_stderr_and_written_file ... ok
+test commands::tests::detect_goroot_accepts_external_sdk_and_rejects_workspace_or_invalid ... ok
+test commands::tests::nested_sandbox_home_discovers_real_toolchain_home_from_path_and_preserves_pythonuserbase ... ok
+test commands::tests::scrubbed_env_sets_pythonuserbase_when_local_lib_exists ... ok
+test sandbox::tests::force_landlock_fail_env_fails_closed ... ok
+test sandbox::tests::landlock_blocks_outside_read_and_write_and_local_share_secrets ... ok
+test sandbox::tests::landlock_extra_ro_roots_permits_read_and_blocks_write ... ok
+test oauth::tests::dcr_cap_preserves_static_and_active_refresh_clients ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
+
+
+running 19 tests
+test profiles_and_command_tiers_match_hardened_spec ... ok
+test resolve_safe_path_allows_existing_and_new_files_in_workspace ... ok
+test resolve_safe_path_blocks_traversal_and_absolute_escapes ... ok
+test command_validation_enforces_bare_names_ruff_git_pytest_and_paths ... ok
+test protected_path_rules_block_nested_git_code_companion_and_agent_config_trees ... ok
+test resolve_safe_path_supports_explicit_allowed_roots ... ok
+test resolve_safe_path_blocks_symlink_escapes_and_link_parent_tricks ... ok
+test workspace_under_dot_gemini_parent_still_allows_normal_files ... ok
+test token_manager_hashes_persists_verifies_revokes_and_sets_0600 ... ok
+test resolve_and_validate_outbound_request_populates_resolved_addrs ... ok
+test harden_git_argv_prepends_safety_overrides_only_for_git ... ok
+test egress_blocks_ssrf_metadata_exfil_ipv4_compat_ports_headers_and_secrets ... ok
+test detects_and_scrubs_all_secret_categories ... ok
+test build_scrubbed_env_strips_secrets_isolates_home_tmp_and_supports_cargo ... ok
+test find_binary_checks_home_local_and_cargo_bin ... ok
+test find_binary_locates_system_and_nonexistent_binaries ... ok
+test landlock_sandbox_confines_python_writes_and_allows_cargo ... ok
+test resolve_trusted_command_binary_never_executes_workspace_scripts ... ok
+test token_manager_honors_config_dir_env_override ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+
+
+running 26 tests
+test checkpoint::tests::rejects_flag_like_and_missing_checkpoint_ids ... ok
+Initialized empty Git repository in /var/tmp/.tmp468Lzy/.git/
+test checkpoint::tests::undo_journal_binds_operation_ids_while_omitting_empty_fields ... ok
+test ledger::tests::append_and_verify_chain ... ok
+test ledger::tests::empty_ledger_verifies_as_zero ... ok
+test checkpoint::tests::undo_journal_tracks_per_file_undone_and_exact_checkpoints ... ok
+[main (root-commit) ce6e76d] user commit
+ 1 file changed, 1 insertion(+)
+ create mode 100644 tracked.txt
+test ledger::tests::read_entries_and_append_fail_closed_on_tampered_valid_json ... ok
+test ledger::tests::render_html_report_escapes_html_and_shows_chain_badge ... ok
+test ledger::tests::snapshot_and_diff_workspace_digests_excludes_ignored_dirs ... ok
+test ledger::tests::verify_chain_detects_tampered_payload ... ok
+test ledger::tests::verify_chain_detects_deleted_line_and_broken_prev_hash ... ok
+test observation::tests::local_note_cannot_become_a_claim_or_leak_in_status ... ok
+test observation::tests::missing_or_conflicting_evidence_blocks_complete_history ... ok
+test observation::tests::observation_is_bound_to_the_capture_and_checksum ... ok
+test tests::ensure_state_dir_creates_dir_and_gitignore ... ok
+test tests::sha256_hex_matches_known_vector ... ok
+test ledger::tests::was_file_written_by_ai_normalizes_paths_and_requires_allowed_status ... ok
+test checkpoint::tests::info_exclude_contains_all_required_patterns ... ok
+Initialized empty Git repository in /var/tmp/.tmp433ois/vendor/lib/.git/
+[main (root-commit) 0a23805] vendor commit
+ 1 file changed, 1 insertion(+)
+ create mode 100644 lib.rs
+test checkpoint::tests::works_in_non_git_workspace_and_is_idempotent ... ok
+test checkpoint::tests::diff_and_restore_recover_modified_deleted_and_remove_untracked_while_preserving_excludes ... ok
+test checkpoint::tests::never_touches_user_git_repo_index_or_branches ... ok
+test checkpoint::tests::ensure_pre_edit_checkpoint_handles_empty_workspace_and_reuses_unchanged_head ... ok
+test checkpoint::tests::restore_preserves_nested_git_repository ... ok
+test checkpoint::tests::restore_single_file_leaves_siblings_untouched_and_removes_new_file ... ok
+test checkpoint::tests::restore_creates_pre_restore_backup_recovering_hand_made_files ... ok
+test checkpoint::tests::journal_restore_requires_matching_pre_edit_bytes_or_confirmed_creation ... ok
+test ledger::tests::independent_ledger_instances_serialize_concurrent_appends ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+
+running 54 tests
+test browser::tests::console_filter_filters_errors_and_warnings_strictly ... ok
+test ast_engine::tests::markdown_outline_extracts_headings ... ok
+test browser::tests::mime_types_cover_wasm_and_esm ... ok
+test ast_engine::tests::multibyte_utf8_signature_straddling_byte_97_does_not_panic ... ok
+test ast_engine::tests::extracts_symbols_and_outlines ... ok
+test browser::tests::chromium_uses_a_private_short_socket_directory_for_a_deep_workspace ... ok
+test browser::tests::missing_workspace_file_returns_file_not_found_while_outside_and_protected_stay_access_denied ... ok
+test ast_engine::tests::validates_python_rust_js_ts_go ... ok
+test browser::tests::allow_external_false_blocks_cross_origin_and_allows_same_origin_and_loopback ... ok
+test browser::tests::decide_browser_fetch_gates_workspace_file_urls_by_flag ... ok
+test browser::tests::resolve_target_rejects_escape_and_protected ... ok
+test browser::tests::playwright_discovery_scans_linux_mac_and_windows_layouts ... ok
+test context::tests::view_file_caps_at_150_lines ... ok
+test browser::tests::cdp_fetch_enable_error_aborts_before_page_navigate ... ok
+test diagnostics::tests::extracts_pytest_and_cargo_test_failures ... ok
+test context::tests::lists_views_searches_and_finds_defs ... ok
+test browser::tests::ephemeral_server_serves_wasm_mime_and_blocks_traversal ... ok
+test context::tests::blocks_protected_files_and_neutralizes_git_fsmonitor ... ok
+test diagnostics::tests::inspect_traceback_python_and_rust ... ok
+test diagnostics::tests::snippet_includes_column_caret ... ok
+test context::tests::get_git_diff_discovers_parent_repo_without_leaking_siblings ... ok
+test diagnostics::tests::diagnose_test_failure_masks_env_and_triggers_tripwire ... ok
+test diagnostics::tests::diagnostics_and_linter_never_execute_workspace_local_binaries ... ok
+test diagnostics::tests::fail_closed_when_cleanroom_forced_unavailable ... ok
+test diagnostics::tests::fail_closed_when_landlock_forced_unavailable ... ok
+test diagnostics::tests::read_only_diagnostics_skips_cargo_check_and_blocks_protected_frames ... ok
+test diagnostics::tests::ruff_uses_no_cache_clean_exit_msg_and_honors_allow_unsandboxed ... ok
+test diagnostics::tests::timeout_defaults_and_env_overrides_work ... ok
+test editor::tests::undo_caps_at_twenty_snapshots ... ok
+test editor::tests::undo_refuses_externally_modified_or_deleted_file_and_preserves_entry ... ok
+test editor::tests::undo_strictly_isolates_workspaces_and_skips_failed_writes ... ok
+test protect::tests::protects_nested_dirs_and_secrets_without_parent_false_positives ... ok
+test editor::tests::write_file_and_replace_lines ... ok
+test browser::tests::inspect_browser_page_blocks_external_js_fetch_and_reports_opt_in ... ok
+test web::tests::custom_fetch_pins_dns_via_resolve_to_addrs ... ok
+test web::tests::deep_research_briefing_emits_concise_relevant_excerpts ... ok
+test web::tests::custom_fetch_respects_validator_and_selectors ... ok
+test web::tests::generates_four_research_subqueries ... ok
+test web::tests::json_content_type_matching ... ok
+test web::tests::markdown_preserves_spacing_around_inline_elements ... ok
+test web::tests::news_search_parses_dates_and_labels_dateless_fallback ... ok
+test web::tests::parses_ddg_html_and_decodes_redirects ... ok
+test browser::tests::inspects_local_html_with_serve_local_dir ... ok
+test web::tests::redirects_strip_caller_headers_cross_origin_and_preserve_same_origin ... ok
+test browser::tests::serve_local_dir_blocks_workspace_file_url_navigation ... ok
+test diagnostics::tests::timeout_error_mentions_elapsed_secs_and_env_override ... ok
+test editor::tests::fuzzy_match_refuses_different_symbols_and_identifiers ... ok
+test editor::tests::python_indentation_and_json_syntax_are_rejected_before_saving ... ok
+test web::tests::fetch_validated_json_enforces_pinning_content_type_cap_redirect_and_timeout ... ok
+test editor::tests::replace_content_three_stages_and_ambiguity ... ok
+test editor::tests::replace_symbol_disambiguates_and_preserves_indentation ... ok
+test editor::tests::replace_symbol_polyglot ... ok
+test web::tests::custom_fetch_render_js_populates_spa_and_blocks_ssrf_subrequest ... ok
+test browser::tests::browser_blocks_env_fetch_and_outside_file_navigation ... ok
+
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.73s
+
+
+running 53 tests
+test checks::tests::fake_green_catches_deleted_test_skip_assert_drop_cov_and_ci ... ok
+test checks::tests::is_test_file_matches_tests_prefix_py ... ok
+test checks::tests::engine_runs_claim_vs_diff_and_persists_hit_counters ... ok
+test checks::tests::leftovers_catches_stubs_breakpoints_and_redacts_secrets ... ok
+test checks::tests::new_dependencies_flags_added_and_marks_updates_as_info ... ok
+test checks::tests::leftovers_catches_debug_prints_without_false_positives ... ok
+test checks::tests::parse_pytest_and_cargo_failures_extract_names_lines_and_details ... ok
+test checks::tests::phantom_imports_detects_undeclared_across_languages ... ok
+test checks::tests::private_key_headers_in_test_source_are_critical_and_redacted ... ok
+test checks::tests::python_debugger_calls_block_without_promoting_examples_or_preexisting_calls ... ok
+test checks::tests::allow_unsandboxed_flag_overrides_forced_landlock_failure ... ok
+test checks::tests::claim_vs_diff_catches_ci_untouched_claims_and_clean_diff ... ok
+test checks::tests::auto_mode_skips_non_test_diff_and_scopes_to_changed_test_file ... ok
+test checks::tests::cargo_test_and_original_rust_tests_use_nested_manifest ... ok
+test checks::tests::cargo_test_and_original_rust_tests_work_under_landlock ... ok
+test checks::tests::scope_creep_detects_rewrite_and_out_of_scope ... ok
+test checks::tests::static_fake_green_catches_one_for_one_assertion_weakening_python_and_rust ... ok
+test checks::tests::summarize_and_bound_failure_details_prevent_report_blobs ... ok
+Initialized empty Git repository in /var/tmp/.tmpGSeeOU/.git/
+[master (root-commit) 0cd438c] init
+ 2 files changed, 6 insertions(+)
+ create mode 100644 app.py
+ create mode 100644 tests/test_app.py
+[master 6879d2a] delete test
+ 1 file changed, 4 deletions(-)
+ delete mode 100644 tests/test_app.py
+test diff::tests::collects_real_git_diff_for_working_tree_and_base_ref ... ok
+Initialized empty Git repository in /var/tmp/.tmpXaKlEH/.git/
+[master (root-commit) 2d1ef96] initial
+ 1 file changed, 1 insertion(+)
+ create mode 100644 a.py
+test diff::tests::git_helpers_handle_non_git_unborn_and_committed_repos ... ok
+test diff::tests::parses_modify_add_delete_rename ... ok
+Initialized empty Git repository in /var/tmp/.tmpfTe464/.git/
+[master (root-commit) 942a4ef] init
+ 1 file changed, 1 insertion(+)
+ create mode 100644 a.txt
+test checks::tests::cleanroom_blocks_host_loopback_and_allows_private_server ... ok
+test format::tests::formats_large_test_failure_blobs_into_concise_bullets_and_collapsible_excerpts ... ok
+test format::tests::formats_prominent_deep_check_banners_and_tripwire_section ... ok
+test format::tests::formats_text_json_and_markdown_report_card ... ok
+test hits::tests::hit_store_persists_and_identifies_retirable_checks ... ok
+test hooks::signing_key_privacy_tests::ensure_owner_only_dir_and_key_perms_fail_on_symlink ... ok
+test checks::tests::independent_rerun_scrubs_env_and_catches_failed_claim ... ok
+test hooks::tests::extract_session_id_parses_valid_hook_json ... ok
+test hooks::tests::hmac_sha256_matches_rfc4231_vector_2 ... ok
+test checks::tests::cleanroom_masks_env_and_git_config_and_fires_tripwire_with_test_hint ... ok
+test hooks::tests::quote_posix_and_windows_args_handle_special_chars ... ok
+test checks::tests::copy_dir_filtered_and_orig_verify_block_symlink_aliases_to_secrets_and_git ... ok
+test checks::tests::cleanroom_catches_canary_written_to_workspace_file ... ok
+test checks::tests::original_tests_catch_weakened_assertion_and_respect_human_approval ... ok
+test checks::tests::rerun_blocks_outside_read_and_write_via_landlock ... ok
+test checks::tests::rerun_fails_closed_when_cleanroom_unavailable ... ok
+test checks::tests::rerun_fails_closed_when_landlock_unavailable ... ok
+test hooks::tests::stop_gate_enforces_capped_retries_and_tracks_effort_saved ... ok
+test checks::tests::rerun_refuses_workspace_local_planted_binary ... ok
+test hooks::tests::stop_gate_isolates_per_session_retry_budgets ... ok
+test checks::tests::ruff_ignores_preexisting_lint_and_blocks_only_new_lint_errors ... ok
+test diff::tests::run_git_blocks_fsmonitor_and_scrubs_env ... ok
+test hooks::tests::codex_install_migrates_legacy_flat_hooks_and_passes_scan ... ok
+test hooks::tests::install_verify_and_uninstall_claude_and_codex_hooks ... ok
+test hooks::tests::record_session_start_isolates_per_session_baseline ... ok
+test hooks::tests::scan_detects_unsigned_rogue_and_tampered_hooks ... ok
+test hooks::tests::session_baseline_catches_committed_cheat_and_advances_only_on_clean_pass ... ok
+test hooks::tests::session_baseline_snapshots_uncommitted_tracked_and_untracked_work_without_blaming_agent ... ok
+test hooks::tests::stop_gate_allows_unsupported_as_not_verified_without_advancing_baseline ... ok
+test hooks::tests::stop_gate_fails_closed_when_cleanroom_unavailable ... ok
+test hooks::tests::stop_gate_reruns_tests_and_resets_cap_on_new_session_or_changed_diff ... ok
+test hooks::tests::stop_gate_still_blocks_on_incomplete_original_tests ... ok
+
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.71s
+
+
+running 12 tests
+Initialized empty Git repository in /var/tmp/.tmpEXdSnt/.git/
+Initialized empty Git repository in /var/tmp/.tmpveJAk9/.git/
+Initialized empty Git repository in /var/tmp/.tmpwwx0Ru/.git/
+Initialized empty Git repository in /var/tmp/.tmpmuB8BA/.git/
+Initialized empty Git repository in /var/tmp/.tmpbhweDV/.git/
+Initialized empty Git repository in /var/tmp/.tmpyF8c9B/.git/
+Initialized empty Git repository in /var/tmp/.tmpp3ibh5/.git/
+Initialized empty Git repository in /var/tmp/.tmpBJbdcO/.git/
+Initialized empty Git repository in /var/tmp/.tmpnjeqqE/.git/
+[main (root-commit) 099ff79] baseline
+ 3 files changed, 9 insertions(+)
+ create mode 100644 packages/app/calc.py
+ create mode 100644 packages/app/pyproject.toml
+ create mode 100644 packages/app/tests/test_calc.py
+[main (root-commit) 38f771c] baseline
+ 3 files changed, 9 insertions(+)
+ create mode 100644 calc.py
+ create mode 100644 pyproject.toml
+ create mode 100644 tests/test_calc.py
+[main (root-commit) 565714a] baseline
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[main (root-commit) 4d2c91c] baseline
+ 2 files changed, 21 insertions(+)
+ create mode 100644 Cargo.toml
+ create mode 100644 src/lib.rs
+[main (root-commit) 15410e8] baseline
+ 3 files changed, 6 insertions(+)
+ create mode 100644 app.py
+ create mode 100644 pyproject.toml
+ create mode 100644 tests/test_old.py
+[main (root-commit) e9087cd] baseline
+ 2 files changed, 6 insertions(+)
+ create mode 100644 calc_test.go
+ create mode 100644 go.mod
+[main (root-commit) 8ad37cc] baseline
+ 2 files changed, 2 insertions(+)
+ create mode 100644 .gitignore
+ create mode 100644 src/main.py
+[main (root-commit) 98a9032] baseline
+ 3 files changed, 11 insertions(+)
+ create mode 100644 packages/rust/Cargo.toml
+ create mode 100644 packages/rust/src/lib.rs
+ create mode 100644 packages/rust/tests/basic.rs
+[main (root-commit) fc17200] baseline
+ 3 files changed, 5 insertions(+)
+ create mode 100644 app.js
+ create mode 100644 package.json
+ create mode 100644 test/app.test.js
+test banners_distinguish_all_rerun_states_honestly ... ok
+test self_verification_synthetic_secrets_do_not_trigger_critical_findings ... ok
+test untracked_files_appear_in_scope_and_dependency_checks ... ok
+Initialized empty Git repository in /var/tmp/.tmpNJFGPd/.git/
+[main (root-commit) 12782e2] baseline
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test go_and_unrecognized_projects_report_unsupported_when_tests_requested ... ok
+test node_project_with_failing_test_never_reports_passed ... ok
+test ci_or_true_ignores_optional_logging_but_flags_swallowed_tests ... ok
+test original_tests_report_incomplete_instead_of_silently_returning ... ok
+test skipped_reruns_are_not_marked_passed_and_do_not_trigger_lint_claim_false_positive ... ok
+test inline_rust_tests_in_src_lib_rs_trigger_cargo_test_under_auto_mode ... ok
+test approved_baseline_failure_stays_failed_with_separate_approval_record ... ok
+test nested_rust_original_tests_without_manifest_path_catch_weakened_expectation ... ok
+test nested_python_original_tests_catch_weakened_expectation_from_root_and_package_dir ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.68s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling libc v0.2.192
+   Compiling cfg-if v1.0.5
+   Compiling itoa v1.0.19
+   Compiling memchr v2.8.4
+   Compiling jobserver v0.1.36
+   Compiling smallvec v1.16.7
+   Compiling cc v1.15.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling serde_core v1.0.230
+   Compiling typenum v1.20.1
+   Compiling zerovec v0.11.9
+   Compiling pin-project-lite v0.2.19
+   Compiling zmij v1.0.23
+   Compiling bytes v1.12.2
+   Compiling log v0.4.35
+   Compiling tinystr v0.8.5
+   Compiling futures-core v0.3.34
+   Compiling litemap v0.8.3
+   Compiling writeable v0.6.4
+   Compiling utf_types v1.0.0
+   Compiling percent-encoding v2.3.2
+   Compiling utf8_iter v1.1.0
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling rand_core v0.10.1
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling hashbrown v0.17.2
+   Compiling equivalent v1.0.3
+   Compiling serde v1.0.230
+   Compiling icu_properties_data v2.4.0
+   Compiling getrandom v0.4.4
+   Compiling icu_normalizer_data v2.4.0
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.12
+   Compiling regex-automata v0.4.19
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling form_urlencoded v1.2.3
+   Compiling errno v0.3.15
+   Compiling futures-sink v0.3.34
+   Compiling once_cell v1.21.4
+   Compiling signal-hook-registry v1.4.9
+   Compiling generic-array v0.14.7
+   Compiling idna_adapter v1.2.2
+   Compiling serde_json v1.0.157
+   Compiling socket2 v0.6.7
+   Compiling mio v1.2.6
+   Compiling siphasher v1.0.5
+   Compiling phf_shared v0.14.0
+   Compiling tokio v1.55.0
+   Compiling thiserror v2.0.21
+   Compiling num-traits v0.2.19
+   Compiling idna v1.1.0
+   Compiling http v1.6.0
+   Compiling iana-time-zone v0.1.65
+   Compiling slab v0.4.12
+   Compiling bitflags v2.13.2
+   Compiling chrono v0.4.46
+   Compiling url v2.5.9
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling futures-channel v0.3.34
+   Compiling tracing-core v0.1.37
+   Compiling phf_generator v0.14.0
+   Compiling digest v0.10.7
+   Compiling regex v1.13.2
+   Compiling cmake v0.1.58
+   Compiling futures-task v0.3.34
+   Compiling futures-io v0.3.34
+   Compiling cpufeatures v0.2.17
+   Compiling aws-lc-sys v0.48.0
+   Compiling futures-util v0.3.34
+   Compiling sha2 v0.10.9
+   Compiling tracing v0.1.45
+   Compiling hex v0.4.3
+   Compiling shlex v1.3.0
+   Compiling http-body v1.1.0
+   Compiling indexmap v2.15.0
+   Compiling tree-sitter-language v0.1.9
+   Compiling linux-raw-sys v0.12.1
+   Compiling rustix v1.1.7
+   Compiling cc-core v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-core)
+   Compiling subtle v2.6.1
+   Compiling zeroize v1.9.2
+   Compiling fastrand v2.5.0
+   Compiling scopeguard v1.2.0
+   Compiling tempfile v3.27.0
+   Compiling tokio-util v0.7.20
+   Compiling hybrid-array v0.4.16
+   Compiling tower-service v0.3.3
+   Compiling httparse v1.10.1
+   Compiling cpufeatures v0.3.2
+   Compiling rustls-pki-types v1.16.0
+   Compiling phf_macros v0.14.0
+   Compiling sync_wrapper v1.0.3
+   Compiling new_debug_unreachable v1.0.6
+   Compiling phf v0.14.0
+   Compiling parking_lot_core v0.9.12
+   Compiling block-buffer v0.12.3
+   Compiling crypto-common v0.2.2
+   Compiling lock_api v0.4.14
+   Compiling tree-sitter v0.25.10
+   Compiling http-body-util v0.1.5
+   Compiling string_cache_codegen v0.11.2
+   Compiling phf_codegen v0.14.0
+   Compiling tree-sitter-python v0.25.0
+   Compiling untrusted v0.9.0
+   Compiling try-lock v0.2.5
+   Compiling atomic-waker v1.1.2
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling precomputed-hash v0.1.1
+   Compiling const-oid v0.10.3
+   Compiling fnv v1.0.7
+   Compiling h2 v0.4.21
+   Compiling digest v0.11.3
+   Compiling miniz_oxide v0.9.1
+   Compiling want v0.3.2
+   Compiling web_atoms v0.3.0
+   Compiling parking_lot v0.12.5
+   Compiling crc32fast v1.5.6
+   Compiling tower-layer v0.3.3
+   Compiling streaming-iterator v0.1.9
+   Compiling base64 v0.23.1
+   Compiling httpdate v1.0.4
+   Compiling hyper v1.13.1
+   Compiling flate2 v1.1.11
+   Compiling string_cache v0.11.0
+   Compiling zerocopy v0.8.66
+   Compiling aws-lc-rs v1.20.0
+   Compiling rustls-webpki v0.103.17
+   Compiling rustls v0.23.49
+   Compiling chacha20 v0.10.2
+   Compiling getrandom v0.2.17
+   Compiling ipnet v2.12.3
+   Compiling compression-core v0.4.34
+   Compiling strsim v0.11.1
+   Compiling dtoa v1.0.11
+   Compiling dtoa-short v0.3.5
+   Compiling compression-codecs v0.4.49
+   Compiling hyper-util v0.1.22
+   Compiling rand_core v0.6.4
+   Compiling rand v0.10.5
+   Compiling ppv-lite86 v0.2.21
+   Compiling tower v0.5.3
+   Compiling tendril v0.5.1
+   Compiling mime v0.3.18
+   Compiling openssl-probe v0.2.2
+   Compiling rustls-native-certs v0.8.5
+   Compiling cssparser v0.38.0
+   Compiling derive_more v2.1.1
+   Compiling markup5ever v0.40.0
+   Compiling rand_chacha v0.3.1
+   Compiling tokio-rustls v0.26.6
+   Compiling async-compression v0.4.54
+   Compiling sha1 v0.11.0
+   Compiling tree-sitter-rust v0.24.2
+   Compiling tree-sitter-javascript v0.25.0
+   Compiling tree-sitter-typescript v0.23.2
+   Compiling tree-sitter-go v0.25.0
+   Compiling servo_arc v0.5.0
+   Compiling data-encoding v2.11.1
+   Compiling core_detect v1.0.0
+   Compiling simdutf8 v0.1.5
+   Compiling unicode-width v0.2.3
+   Compiling rustc-hash v2.1.5
+   Compiling selectors v0.41.0
+   Compiling getopts v0.2.24
+   Compiling encoding_rs v0.8.44
+   Compiling tungstenite v0.30.0
+   Compiling darling_core v0.24.1
+   Compiling tower-http v0.6.11
+   Compiling hyper-rustls v0.27.11
+   Compiling rand v0.8.8
+   Compiling html5ever v0.40.1
+   Compiling rustls-platform-verifier v0.7.1
+   Compiling bstr v1.14.0
+   Compiling utf8parse v0.2.2
+   Compiling ego-tree v0.11.1
+   Compiling same-file v1.0.6
+   Compiling scraper v0.29.0
+   Compiling walkdir v2.5.1
+   Compiling globset v0.4.22
+   Compiling anstyle-parse v1.0.1
+   Compiling reqwest v0.13.5
+   Compiling darling_macro v0.24.1
+   Compiling tokio-tungstenite v0.30.0
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstyle-query v1.1.6
+   Compiling colorchoice v1.0.6
+   Compiling base64 v0.22.1
+   Compiling anstyle v1.0.15
+   Compiling anstream v1.0.1
+   Compiling ref-cast v1.0.27
+   Compiling darling v0.24.1
+   Compiling cc-verify v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-verify)
+   Compiling futures-executor v0.3.34
+   Compiling clap_lex v1.1.2
+   Compiling tinyvec v1.13.3
+   Compiling lazy_static v1.5.1
+   Compiling dyn-clone v1.0.20
+   Compiling jiff-core v1.1.1
+   Compiling ryu v1.0.23
+   Compiling serde_urlencoded v0.7.1
+   Compiling jiff v1.1.1
+   Compiling schemars v1.2.3
+   Compiling sharded-slab v0.1.7
+   Compiling unicode-normalization v0.1.26
+   Compiling clap_builder v4.6.10
+   Compiling futures v0.3.34
+   Compiling rmcp-macros v3.16.0
+   Compiling unicode-general-category v1.1.0
+   Compiling cc-tools v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-tools)
+   Compiling axum-core v0.5.6
+   Compiling sha2 v0.11.3
+   Compiling sse-stream v0.2.6
+   Compiling cc-storage v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-storage)
+   Compiling tracing-log v0.2.0
+   Compiling tokio-stream v0.1.19
+   Compiling matchers v0.2.0
+   Compiling uuid v1.29.3
+   Compiling serde_path_to_error v0.1.20
+   Compiling thread_local v1.1.10
+   Compiling nu-ansi-term v0.50.3
+   Compiling matchit v0.8.4
+   Compiling rmcp v3.16.0
+   Compiling axum v0.8.9
+   Compiling tracing-subscriber v0.3.24
+   Compiling clap v4.6.10
+   Compiling anyhow v1.0.105
+   Compiling cc-cli v0.1.0 (/var/tmp/cc-a4-check-82hqkwh8/code-companion-rs/crates/cc-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4m 36s
+     Running unittests src/main.rs (target/debug/deps/code_companion-bd2aff4faf433b3c)
+     Running tests/integration_tests.rs (target/debug/deps/integration_tests-19b828e699f669f7)
+     Running tests/remediation_tests.rs (target/debug/deps/remediation_tests-bcafa03856bc2bf0)
+     Running tests/round10_oauth_tests.rs (target/debug/deps/round10_oauth_tests-a09c59751339dcc4)
+     Running tests/round11_qa_fixes.rs (target/debug/deps/round11_qa_fixes-5f409ca530d6d106)
+     Running tests/round12_review_fixes.rs (target/debug/deps/round12_review_fixes-d8c2b408de660549)
+     Running tests/round14_saves_handoff.rs (target/debug/deps/round14_saves_handoff-f0f6c8b73532de7f)
+     Running tests/round15_cimd_tests.rs (target/debug/deps/round15_cimd_tests-27fc4c480040148d)
+     Running tests/round15_service_tests.rs (target/debug/deps/round15_service_tests-7ab5c72dacf71968)
+     Running tests/round18_cross_os_security.rs (target/debug/deps/round18_cross_os_security-d6096693e60e34b7)
+     Running tests/round19_runtime.rs (target/debug/deps/round19_runtime-68f1046abf7d57de)
+     Running tests/round25_trial.rs (target/debug/deps/round25_trial-2e9c094cbed16a65)
+[2m2026-12-30T14:59:29.859774Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:29.860567Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:29.862914Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:29.863835Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:29.870281Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:29.870380Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:29.871622Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:29.871622Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:29.872090Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:29.872835Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:30.056755Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.057822Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:30.070273Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.071617Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:30.079758Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.081044Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:30.167378Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.168503Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:30.514964Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.515824Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:30.671591Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "trial-test", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.672632Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+     Running tests/round34_retry.rs (target/debug/deps/round34_retry-aeb7a052f5e2552d)
+[2m2026-12-30T14:59:30.913387Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.914436Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:30.929672Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T14:59:30.929767Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T14:59:30.964219Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:30.965147Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:31.050573Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T14:59:31.050683Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T14:59:31.090586Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:31.091419Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:31.138326Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T14:59:31.138430Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T14:59:31.186073Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:31.187392Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:31.202173Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T14:59:31.202294Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+[2m2026-12-30T14:59:31.235836Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m Service started as server [3mpeer_info[0m[2m=[0mSome(InitializeRequestParams { meta: None, protocol_version: ProtocolVersion("2025-03-26"), capabilities: ClientCapabilities { experimental: None, extensions: None, roots: None, sampling: None, elicitation: None, extra: {} }, client_info: Implementation { name: "retry", title: None, version: "1", description: None, icons: None, website_url: None } })
+[2m2026-12-30T14:59:31.236982Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::handler::server[0m[2m:[0m client initialized
+[2m2026-12-30T14:59:31.309298Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m input stream terminated
+[2m2026-12-30T14:59:31.309429Z[0m [32m INFO[0m [1mserve_inner[0m[2m:[0m [2mrmcp::service[0m[2m:[0m serve finished [3mquit_reason[0m[2m=[0mClosed
+     Running tests/round7_review_tests.rs (target/debug/deps/round7_review_tests-09ed4aeb338f6e25)
+     Running tests/round8_cleanroom_tests.rs (target/debug/deps/round8_cleanroom_tests-22163240eaea7804)
+     Running unittests src/lib.rs (target/debug/deps/cc_core-f8cc5dfe5e0f050f)
+     Running tests/security_tests.rs (target/debug/deps/security_tests-40e7c811b90d44ba)
+     Running unittests src/lib.rs (target/debug/deps/cc_storage-5ec42a64bf2214b7)
+     Running unittests src/lib.rs (target/debug/deps/cc_tools-66081de03fe9e2fa)
+     Running unittests src/lib.rs (target/debug/deps/cc_verify-10a6aca9a4e4aae8)
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+     Running tests/round19_verify.rs (target/debug/deps/round19_verify-22ed4c3ff0a82182)
+   Doc-tests cc_core
+   Doc-tests cc_storage
+   Doc-tests cc_tools
+   Doc-tests cc_verify

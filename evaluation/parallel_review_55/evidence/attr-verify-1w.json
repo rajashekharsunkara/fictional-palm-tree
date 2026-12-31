@@ -1,0 +1,246 @@
+{
+  "binary_sha256": "cea729ba4f36ab2663facb78956d4ae1b8320901976e3f8de605eb24ba8d0bd0",
+  "workers": 1,
+  "worker_propagation": "TRIAL_TEST_WORKERS -> env TOKIO_WORKER_THREADS on child stdio/CLI processes",
+  "total": 23,
+  "passed": 23,
+  "failed": 0,
+  "ignored": 0,
+  "filtered": 0,
+  "unverified": 0,
+  "cases": [
+    {
+      "case": "attr_bindings_written",
+      "passed": true,
+      "detail": {
+        "bindings_complete": true,
+        "completions": [
+          "completed",
+          "completed"
+        ]
+      }
+    },
+    {
+      "case": "attr_cross_revision_undo",
+      "passed": true,
+      "detail": {
+        "edit_rev": 1,
+        "undo_rev": 2
+      }
+    },
+    {
+      "case": "attr_tampered_root_id_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "unknown",
+          "unknown"
+        ],
+        "conflicts": [
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "case": "attr_tampered_task_revision_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "unknown",
+          "completed"
+        ]
+      }
+    },
+    {
+      "case": "attr_tampered_undo_client_id_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "completed",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "case": "attr_tampered_undo_task_revision_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "completed",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "case": "attr_tampered_ops_checkpoint_mismatch_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "unknown",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "case": "attr_damaged_ops_journal_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "unknown",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "case": "attr_invalid_checkpoint_id_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "unknown",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "case": "attr_missing_ops_receipt_no_rollover_status",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "unknown",
+          "unknown"
+        ]
+      }
+    },
+    {
+      "case": "attr_recover_refuses_transplanted_root_id",
+      "passed": true,
+      "detail": {
+        "targeted_refused": true,
+        "batch_refused": true
+      }
+    },
+    {
+      "case": "attr_recover_refuses_mismatched_ops_checkpoint",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "unchanged": true
+      }
+    },
+    {
+      "case": "attr_recover_refuses_stripped_ops_checkpoint",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "unchanged": true
+      }
+    },
+    {
+      "case": "attr_recover_refuses_missing_ops_receipt_no_rollover",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "unchanged": true
+      }
+    },
+    {
+      "case": "attr_recover_refuses_incomplete_orig_op",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "unchanged": true
+      }
+    },
+    {
+      "case": "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+      "passed": true,
+      "detail": {
+        "write_c_ok": true,
+        "same_a_refused": true,
+        "traversal_a_refused": true,
+        "batch_refused": true,
+        "unrelated_b_undo_ok": true
+      }
+    },
+    {
+      "case": "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "b_unchanged": true
+      }
+    },
+    {
+      "case": "attr_unrelated_undo_blocked_on_shared_multifile_record",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "b_unchanged": true
+      }
+    },
+    {
+      "case": "attr_unrelated_undo_blocked_on_hardlink_alias",
+      "passed": true,
+      "detail": {
+        "refused": true,
+        "b_unchanged": true
+      }
+    },
+    {
+      "case": "attr_same_session_local_recovery_and_cross_session_refusal",
+      "passed": true,
+      "detail": {
+        "cross_targeted_refused": true,
+        "cross_batch_refused": true,
+        "same_session_recovered": true
+      }
+    },
+    {
+      "case": "attr_failed_command_guarded_undo_allowed",
+      "passed": true,
+      "detail": {
+        "completions": [
+          "partial",
+          "completed"
+        ]
+      }
+    },
+    {
+      "case": "attr_rollover_499_500_501_pinned_and_evicted_completed",
+      "passed": true,
+      "detail": {
+        "at_499": {
+          "ops_len": 500,
+          "uj_len": 500,
+          "pending_incomplete": true,
+          "keep_in_ops": false,
+          "keep_in_uj": true
+        },
+        "keep_undo_after_ops_eviction": true,
+        "at_500": {
+          "ops_len": 500,
+          "uj_len": 500,
+          "pending_incomplete": true,
+          "keep_in_ops": true,
+          "keep_in_uj": false
+        },
+        "at_501": {
+          "ops_len": 500,
+          "uj_len": 500,
+          "pending_incomplete": true,
+          "keep_in_ops": true,
+          "keep_in_uj": false
+        }
+      }
+    },
+    {
+      "case": "attr_cancel_preserves_original_revision_and_attribution",
+      "passed": true,
+      "detail": {
+        "before_unchanged": true,
+        "after_revision_preserved": 2
+      }
+    }
+  ]
+}

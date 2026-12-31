@@ -1,0 +1,10 @@
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+cargo: cargo 1.94.1 (29ea6fb6a 2026-03-24)
+clippy: clippy 0.1.94 (e408947bfd 2026-03-25)
+python3: Python 3.15.3
+kernel: Linux 7.3.10-300.fc45.x86_64 x86_64 GNU/Linux
+git_head: e6fb6db48a58977004b854281ff48a10f32f38be
+git_branch: integrate
+orig_writer_patch_sha256: 9ef34af3cea6a009ebc514a77035133701a9f672b76a47fd91f6c2dfcf4b3e26
+followup_patch_sha256: ff5a19a2ad4c761449ef29516f56b31c1f9362bdc9fd0f6443c4b251d084a791
+release_bin_sha256: 0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4

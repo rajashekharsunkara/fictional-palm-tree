@@ -1,0 +1,116 @@
+[
+  {
+    "label": "repro-overlap-integ-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": "evidence/repro-overlap-integ-1w.json",
+    "stderr_file": "evidence/repro-overlap-integ-1w.stderr.txt",
+    "stderr_tail": [
+      "    return fn(t, *args)",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/concurrent_workspace/clients.py\", line 104, in race",
+      "    t.assertIn(\"in progress\", response)",
+      "    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/unittest/case.py\", line 1216, in assertIn",
+      "    self.fail(self._formatMessage(msg, standardMsg))",
+      "    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/unittest/case.py\", line 772, in fail",
+      "    raise self.failureException(msg)",
+      "AssertionError: 'in progress' not found in 'An interrupted operation is incomplete. Undo refused.'"
+    ]
+  },
+  {
+    "label": "repro-preimage-integ-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": "evidence/repro-preimage-integ-1w.json",
+    "stderr_file": "evidence/repro-preimage-integ-1w.stderr.txt",
+    "stderr_tail": [
+      "    return fn(t, *args)",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/round42_review/preimage.py\", line 15, in prior",
+      "    put(t, c, target, lab.AFTER)",
+      "    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/concurrent_workspace/races.py\", line 37, in put",
+      "    t.assertFalse(reply[1], reply)",
+      "    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/unittest/case.py\", line 778, in assertFalse",
+      "    raise self.failureException(msg)",
+      "AssertionError: True is not false : (\"Error: Pre-edit capture excluded 'draft.txt' from shadow-git checkpoints; recovery cannot be verified or promised. No change attempted.\", True)"
+    ]
+  },
+  {
+    "label": "live-baseline-integ-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": [
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 849, in <module>",
+      "    raise SystemExit(main())",
+      "                     ~~~~^^",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 815, in main",
+      "    tmp_root = Path(tempfile.mkdtemp(prefix=\"cc-a54-live-\", dir=args.tmp_dir))",
+      "                    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/tempfile.py\", line 435, in mkdtemp",
+      "    _os.mkdir(file, 0o700)",
+      "    ~~~~~~~~~^^^^^^^^^^^^^",
+      "FileNotFoundError: [Errno 2] No such file or directory: '/var/tmp/cc-a54-sajs5XVs/runs/cc-a54-live-dsplfqdc'"
+    ]
+  },
+  {
+    "label": "repro-overlap-integ-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": "evidence/repro-overlap-integ-4w.json",
+    "stderr_file": "evidence/repro-overlap-integ-4w.stderr.txt",
+    "stderr_tail": [
+      "    return fn(t, *args)",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/concurrent_workspace/clients.py\", line 104, in race",
+      "    t.assertIn(\"in progress\", response)",
+      "    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/unittest/case.py\", line 1216, in assertIn",
+      "    self.fail(self._formatMessage(msg, standardMsg))",
+      "    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/unittest/case.py\", line 772, in fail",
+      "    raise self.failureException(msg)",
+      "AssertionError: 'in progress' not found in 'An interrupted operation is incomplete. Undo refused.'"
+    ]
+  },
+  {
+    "label": "repro-preimage-integ-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": "evidence/repro-preimage-integ-4w.json",
+    "stderr_file": "evidence/repro-preimage-integ-4w.stderr.txt",
+    "stderr_tail": [
+      "    return fn(t, *args)",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/round42_review/preimage.py\", line 15, in prior",
+      "    put(t, c, target, lab.AFTER)",
+      "    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/concurrent_workspace/races.py\", line 37, in put",
+      "    t.assertFalse(reply[1], reply)",
+      "    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/unittest/case.py\", line 778, in assertFalse",
+      "    raise self.failureException(msg)",
+      "AssertionError: True is not false : (\"Error: Pre-edit capture excluded 'draft.txt' from shadow-git checkpoints; recovery cannot be verified or promised. No change attempted.\", True)"
+    ]
+  },
+  {
+    "label": "live-baseline-integ-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": [
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 849, in <module>",
+      "    raise SystemExit(main())",
+      "                     ~~~~^^",
+      "  File \"/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/attribution/followup_54/test_live_and_preimage.py\", line 815, in main",
+      "    tmp_root = Path(tempfile.mkdtemp(prefix=\"cc-a54-live-\", dir=args.tmp_dir))",
+      "                    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"/usr/lib64/python3.15/tempfile.py\", line 435, in mkdtemp",
+      "    _os.mkdir(file, 0o700)",
+      "    ~~~~~~~~~^^^^^^^^^^^^^",
+      "FileNotFoundError: [Errno 2] No such file or directory: '/var/tmp/cc-a54-sajs5XVs/runs/cc-a54-live-7im_lsjr'"
+    ]
+  }
+]

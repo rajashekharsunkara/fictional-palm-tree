@@ -1,0 +1,31 @@
+binary 819322a36ce9aab8632b68ad434b02dfb44b2813efb82f9a4aa6b6d3a1716ddf
+test_cancelled_reservation_remains_unresolved (__main__.Guarded.test_cancelled_reservation_remains_unresolved) ... ok
+test_guard_cannot_silently_downgrade (__main__.Guarded.test_guard_cannot_silently_downgrade) ... ok
+test_independent_edit_survives_old_and_current_keys (__main__.Guarded.test_independent_edit_survives_old_and_current_keys) ... ok
+test_killed_reservation_never_repeats (__main__.Guarded.test_killed_reservation_never_repeats) ... ok
+test_missing_ledger_blocks_new_mutation (__main__.Guarded.test_missing_ledger_blocks_new_mutation) ... ok
+test_missing_malformed_wrong_key (__main__.Guarded.test_missing_malformed_wrong_key) ... ok
+test_one_session_explicit_repeat_after_undo (__main__.Guarded.test_one_session_explicit_repeat_after_undo) ... ok
+test_overlapping_calls_reserve_once (__main__.Guarded.test_overlapping_calls_reserve_once) ... ok
+test_rejected_edit_spends_reservation (__main__.Guarded.test_rejected_edit_spends_reservation) ... ok
+test_revision_and_reset_invalidate_unused_key (__main__.Guarded.test_revision_and_reset_invalidate_unused_key) ... ok
+test_active_or_damaged_trial (links.Link.test_active_or_damaged_trial) ... ok
+test_drift_after_link (links.Link.test_drift_after_link) ... ok
+test_git_index_only_change (links.Link.test_git_index_only_change) ... ok
+test_inflight_old_revision_keeps_identity (links.Link.test_inflight_old_revision_keeps_identity) ... ok
+test_one_binding_per_revision (links.Link.test_one_binding_per_revision) ... ok
+test_ordinary_revision_and_explicit_relink (links.Link.test_ordinary_revision_and_explicit_relink) ... ok
+test_public_copy_and_independent_note (links.Link.test_public_copy_and_independent_note) ... ok
+test_same_bytes_replaced_and_initial_drift (links.Link.test_same_bytes_replaced_and_initial_drift) ... ok
+test_stale_trial_revision (links.Link.test_stale_trial_revision) ... ok
+test_task_ledger_missing (links.Link.test_task_ledger_missing) ... ok
+test_trial_external_write (links.Link.test_trial_external_write) ... ok
+test_twin_and_different_selection (links.Link.test_twin_and_different_selection) ... ok
+test_trial_marker_refused_in_ordinary_workspace (__main__.Ordinary.test_trial_marker_refused_in_ordinary_workspace) ... ok
+test_two_clients_same_request_id_observation_is_passive (__main__.Ordinary.test_two_clients_same_request_id_observation_is_passive) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 3.523s
+
+OK
+TodoMVC owner before and after d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3

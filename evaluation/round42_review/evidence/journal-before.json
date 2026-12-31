@@ -1,0 +1,45 @@
+{
+  "binary": "24447b1195587ecc3821db4e79018261e7c52477bfb92b98072445e5857933a4",
+  "cases": [
+    {
+      "case": "stripped",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    },
+    {
+      "case": "stale-mixed",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    },
+    {
+      "case": "unknown-version",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    },
+    {
+      "case": "false-rollover",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    },
+    {
+      "case": "missing-undo",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    },
+    {
+      "case": "undo-flags",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    },
+    {
+      "case": "duplicate-undo",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    },
+    {
+      "case": "absent",
+      "passed": false,
+      "assertion": "'completed' != 'unknown'\n- completed\n+ unknown\n"
+    }
+  ]
+}

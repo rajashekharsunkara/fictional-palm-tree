@@ -1,0 +1,17 @@
+{
+  "workers": 4,
+  "expectations": {
+    "round42_release_fails_all_13": true,
+    "patched_passes_all_13": true,
+    "negative_control_fails_all_11_verification_cases": true,
+    "cross_binary_legacy_interop_passed": true,
+    "round42_regressions_all_4_passed": true
+  },
+  "differential_counts": {
+    "round42_release": "0/13",
+    "patched_candidate": "13/13",
+    "negative_control": "2/13",
+    "round42_regressions": "4/4",
+    "cross_binary_interop": true
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "patch_sha256": "0009fb337b6afd600c20dd5da1b2dcab1d61121a89492db2318f44ac766aaa23",
+  "release_reproduction": {
+    "total": 8,
+    "passed": 0,
+    "failed": 8,
+    "w1_eq_w4": true
+  },
+  "cargo_clippy_passed": true,
+  "cargo_test_passed": true,
+  "cargo_test_counts": {
+    "passed": 303,
+    "failed": 0,
+    "ignored": 0
+  },
+  "candidate_provider_fixes": {
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "w1_eq_w4": true
+  },
+  "candidate_folder_providers_regression": {
+    "total": 45,
+    "passed": 45,
+    "w1_eq_w4": true,
+    "suites": {
+      "plain_folder": {
+        "w1_passed": 10,
+        "w1_total": 10,
+        "w4_passed": 10,
+        "w4_total": 10,
+        "w1_eq_w4": true
+      },
+      "dirty_git": {
+        "w1_passed": 25,
+        "w1_total": 25,
+        "w4_passed": 25,
+        "w4_total": 25,
+        "w1_eq_w4": true
+      },
+      "rollover_snapshots": {
+        "w1_passed": 10,
+        "w1_total": 10,
+        "w4_passed": 10,
+        "w4_total": 10,
+        "w1_eq_w4": true
+      }
+    }
+  },
+  "negative_controls": {
+    "total_controls": 5,
+    "passed_controls": 5,
+    "failed_controls": 0
+  }
+}

@@ -1,0 +1,3 @@
+raw writer patch exit 1 error: patch failed: crates/cc-cli/src/server.rs:673
+error: crates/cc-cli/src/server.rs: patch does not apply
+

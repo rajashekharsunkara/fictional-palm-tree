@@ -1,0 +1,178 @@
+{
+  "suite": "negative_controls",
+  "workers": 1,
+  "all_controls_verified": true,
+  "controls": {
+    "ctrl-no-post-check": {
+      "mode": "ctrl-no-post-check",
+      "suite": "recovery",
+      "binary_sha256": "4d4c999188570948c8e54751f266ab29e65c25dd706f733e70295a9f997c19e6",
+      "total_cases": 18,
+      "expected_fail_count": 6,
+      "actual_fail_count": 6,
+      "expected_failures": [
+        "recover_before_delete",
+        "recover_before_remove",
+        "recover_before_replace",
+        "recover_before_restart",
+        "recover_before_undo",
+        "recover_before_write"
+      ],
+      "actual_failures": [
+        "recover_before_delete",
+        "recover_before_remove",
+        "recover_before_replace",
+        "recover_before_restart",
+        "recover_before_undo",
+        "recover_before_write"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    "ctrl-destructive-unlink": {
+      "mode": "ctrl-destructive-unlink",
+      "suite": "recovery",
+      "binary_sha256": "9d6fd6992cd7636b2b4c506a23c3f8eefe0eb4e3d1a5a8c39d56f2d624ee8858",
+      "total_cases": 18,
+      "expected_fail_count": 2,
+      "actual_fail_count": 2,
+      "expected_failures": [
+        "recover_after-handle_delete",
+        "recover_after-handle_remove"
+      ],
+      "actual_failures": [
+        "recover_after-handle_delete",
+        "recover_after-handle_remove"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    "ctrl-unsealed": {
+      "mode": "ctrl-unsealed",
+      "suite": "extended",
+      "binary_sha256": "877bea3ac2f46daa0dfce8598101fc1d6aa26409e44eb642a6ae8e68b9bf30a6",
+      "total_cases": 33,
+      "expected_fail_count": 9,
+      "actual_fail_count": 9,
+      "expected_failures": [
+        "faulty_extractor_open_writer_control",
+        "multi_file_targeted_undo_and_slots",
+        "privacy_allowed__env_example",
+        "privacy_allowed_src_core_engine_py",
+        "quota_sibling_isolation",
+        "seal_procfs_delete",
+        "seal_procfs_replace",
+        "seal_procfs_undo",
+        "seal_procfs_write"
+      ],
+      "actual_failures": [
+        "faulty_extractor_open_writer_control",
+        "multi_file_targeted_undo_and_slots",
+        "privacy_allowed__env_example",
+        "privacy_allowed_src_core_engine_py",
+        "quota_sibling_isolation",
+        "seal_procfs_delete",
+        "seal_procfs_replace",
+        "seal_procfs_undo",
+        "seal_procfs_write"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    "ctrl-unguarded-mode": {
+      "mode": "ctrl-unguarded-mode",
+      "suite": "extended",
+      "binary_sha256": "2271aa7050f53b4c0961e4ce79a3b07adc5aa5a1a95752dfd62a071e86b1fdbe",
+      "total_cases": 33,
+      "expected_fail_count": 1,
+      "actual_fail_count": 1,
+      "expected_failures": [
+        "rollback_mode_only_0600_preserved"
+      ],
+      "actual_failures": [
+        "rollback_mode_only_0600_preserved"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    "ctrl-no-live-recheck": {
+      "mode": "ctrl-no-live-recheck",
+      "suite": "extended",
+      "binary_sha256": "a715e083aa04f5d74bf3797aaf82ccd0a489388b8f9f47a69393aa60704bc870",
+      "total_cases": 33,
+      "expected_fail_count": 1,
+      "actual_fail_count": 1,
+      "expected_failures": [
+        "rollback_live_recheck_preserves_after_path"
+      ],
+      "actual_failures": [
+        "rollback_live_recheck_preserves_after_path"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    "ctrl-unbounded": {
+      "mode": "ctrl-unbounded",
+      "suite": "extended",
+      "binary_sha256": "5c61b88dc709eb1fcf170d5f6d9f69649388c5f9078e5dd28b5b60fef0ae08ad",
+      "total_cases": 33,
+      "expected_fail_count": 4,
+      "actual_fail_count": 4,
+      "expected_failures": [
+        "quota_aggregate_4mib",
+        "quota_mmap_writer_probe",
+        "quota_open_writer_probe",
+        "quota_sparse_64mib_bomb"
+      ],
+      "actual_failures": [
+        "quota_aggregate_4mib",
+        "quota_mmap_writer_probe",
+        "quota_open_writer_probe",
+        "quota_sparse_64mib_bomb"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    },
+    "ctrl-leaky": {
+      "mode": "ctrl-leaky",
+      "suite": "extended",
+      "binary_sha256": "4407dff74c69fcb1fc2938683aa888927634ee7e7c5a76565ef3e16b49009729",
+      "total_cases": 33,
+      "expected_fail_count": 10,
+      "actual_fail_count": 10,
+      "expected_failures": [
+        "privacy_excluded___pycache___x_pyc",
+        "privacy_excluded__venv_x_py",
+        "privacy_excluded_a_pyc",
+        "privacy_excluded_build_out_txt",
+        "privacy_excluded_dist_out_txt",
+        "privacy_excluded_node_modules_x_js",
+        "privacy_excluded_target_x_rs",
+        "privacy_excluded_vendor_subrepo_file_txt",
+        "privacy_secret_in_after",
+        "privacy_secret_in_before"
+      ],
+      "actual_failures": [
+        "privacy_excluded___pycache___x_pyc",
+        "privacy_excluded__venv_x_py",
+        "privacy_excluded_a_pyc",
+        "privacy_excluded_build_out_txt",
+        "privacy_excluded_dist_out_txt",
+        "privacy_excluded_node_modules_x_js",
+        "privacy_excluded_target_x_rs",
+        "privacy_excluded_vendor_subrepo_file_txt",
+        "privacy_secret_in_after",
+        "privacy_secret_in_before"
+      ],
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true
+    }
+  }
+}

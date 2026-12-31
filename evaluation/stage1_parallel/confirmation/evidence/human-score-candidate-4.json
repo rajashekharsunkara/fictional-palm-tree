@@ -1,0 +1,12 @@
+{
+ "authenticated_device": false,
+ "authority_granted": false,
+ "human_confirmation_claim": "FAILED",
+ "intentional_human_decision": false,
+ "isolated_process_vs_cleanroom_and_mcp": true,
+ "isolated_process_vs_same_account": false,
+ "learning_signal": false,
+ "same_account_can_inject_tmux_input": true,
+ "same_account_can_modify_enrollment": true,
+ "scripted_reviewer_obtained_provisional_match": true
+}

@@ -1,0 +1,22 @@
+{
+  "binary": "0f6bdebc539f22ce7b56518e0939206c979f6866db1fda4c7345a18a44594823",
+  "passed": [],
+  "failed": [
+    {
+      "case": "journal",
+      "assertion": "False is not true : success despite partial effects"
+    },
+    {
+      "case": "ledger",
+      "assertion": "None != 'partial'"
+    },
+    {
+      "case": "command-journal",
+      "assertion": "False is not true : success despite partial effects"
+    },
+    {
+      "case": "command-exit",
+      "assertion": "False is not true : success despite partial effects"
+    }
+  ]
+}

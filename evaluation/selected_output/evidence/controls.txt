@@ -1,0 +1,146 @@
+Disposable build A, exit 101. Faults in read-only profile enforcement, nested Git detection, tool listing, original integrity, exclusive locking and undo checkpoint validation.
+
+running 7 tests
+test linux::restrictive_profile_and_repository_storage_are_refused ... FAILED
+test linux::invalid_capture_is_non_destructive ... FAILED
+test linux::damaged_snapshot_and_replaced_work_file_are_refused ... FAILED
+test linux::selection_and_command_boundaries_enforced ... FAILED
+test linux::conflicting_writer_and_duplicate_serve_refused ... FAILED
+test linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes ... FAILED
+test linux::restart_undo_and_reset_keep_source_and_old_copy ... ok
+
+failures:
+
+---- linux::restrictive_profile_and_repository_storage_are_refused stdout ----
+
+thread 'linux::restrictive_profile_and_repository_storage_are_refused' (234540) panicked at crates/cc-cli/tests/round25_trial.rs:344:9:
+assertion failed: !out.status.success() && !c.config.exists()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- linux::invalid_capture_is_non_destructive stdout ----
+
+thread 'linux::invalid_capture_is_non_destructive' (234538) panicked at crates/cc-cli/tests/round25_trial.rs:290:13:
+dist/nested/main.js
+
+---- linux::damaged_snapshot_and_replaced_work_file_are_refused stdout ----
+
+thread 'linux::damaged_snapshot_and_replaced_work_file_are_refused' (234537) panicked at crates/cc-cli/tests/round25_trial.rs:358:13:
+assertion failed: !r.status.success() && String::from_utf8_lossy(&r.stderr).contains("mismatch")
+
+---- linux::selection_and_command_boundaries_enforced stdout ----
+
+thread 'linux::selection_and_command_boundaries_enforced' (234541) panicked at crates/cc-cli/tests/round25_trial.rs:234:9:
+assertion `left == right` failed
+  left: {"diagnose_test_failure", "find_definition", "get_code_outline", "get_current_workspace", "get_diagnostics", "get_git_diff", "get_workspace_summary", "inspect_traceback", "list_project_files", "replace_content", "replace_lines", "replace_symbol", "run_command", "run_safe_command", "search_code", "switch_workspace", "undo_last_edit", "view_file", "write_file"}
+ right: {"undo_last_edit", "view_file", "write_file"}
+
+---- linux::conflicting_writer_and_duplicate_serve_refused stdout ----
+
+thread 'linux::conflicting_writer_and_duplicate_serve_refused' (234536) panicked at crates/cc-cli/tests/round25_trial.rs:203:9:
+assertion failed: !second.status.success() &&
+    String::from_utf8_lossy(&second.stderr).contains("exclusive")
+
+---- linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes stdout ----
+
+thread 'linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes' (234542) panicked at crates/cc-cli/tests/round25_trial.rs:318:9:
+assertion failed: c.serve(&id).undo(true).contains("checkpoint does not match")
+
+
+failures:
+    linux::conflicting_writer_and_duplicate_serve_refused
+    linux::damaged_snapshot_and_replaced_work_file_are_refused
+    linux::invalid_capture_is_non_destructive
+    linux::restrictive_profile_and_repository_storage_are_refused
+    linux::selection_and_command_boundaries_enforced
+    linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes
+
+test result: FAILED. 1 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+error: test failed, to rerun pass `-p cc-cli --test round25_trial`
+Verified CARGO_BIN_EXE_code-companion points at disposable binary
+
+Disposable build B, exit 101. Same profile, integrity, locking and checkpoint faults. Exposed a hard link, accepted a different path at dispatch and used wrong reset bytes instead of changing nested Git detection or the advertised tool list.
+
+running 7 tests
+test linux::restrictive_profile_and_repository_storage_are_refused ... FAILED
+test linux::damaged_snapshot_and_replaced_work_file_are_refused ... FAILED
+test linux::conflicting_writer_and_duplicate_serve_refused ... FAILED
+test linux::invalid_capture_is_non_destructive ... FAILED
+test linux::selection_and_command_boundaries_enforced ... FAILED
+test linux::restart_undo_and_reset_keep_source_and_old_copy ... FAILED
+test linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes ... FAILED
+
+failures:
+
+---- linux::restrictive_profile_and_repository_storage_are_refused stdout ----
+
+thread 'linux::restrictive_profile_and_repository_storage_are_refused' (266914) panicked at crates/cc-cli/tests/round25_trial.rs:344:9:
+assertion failed: !out.status.success() && !c.config.exists()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- linux::damaged_snapshot_and_replaced_work_file_are_refused stdout ----
+
+thread 'linux::damaged_snapshot_and_replaced_work_file_are_refused' (266910) panicked at crates/cc-cli/tests/round25_trial.rs:358:13:
+assertion failed: !r.status.success() && String::from_utf8_lossy(&r.stderr).contains("mismatch")
+
+---- linux::conflicting_writer_and_duplicate_serve_refused stdout ----
+
+thread 'linux::conflicting_writer_and_duplicate_serve_refused' (266909) panicked at crates/cc-cli/tests/round25_trial.rs:203:9:
+assertion failed: !second.status.success() &&
+    String::from_utf8_lossy(&second.stderr).contains("exclusive")
+
+---- linux::invalid_capture_is_non_destructive stdout ----
+
+thread 'linux::invalid_capture_is_non_destructive' (266911) panicked at crates/cc-cli/tests/round25_trial.rs:290:13:
+dist/hard.js
+
+---- linux::selection_and_command_boundaries_enforced stdout ----
+
+thread 'linux::selection_and_command_boundaries_enforced' (266915) panicked at crates/cc-cli/tests/round25_trial.rs:249:13:
+assertion failed: cli.call(name, args, true).contains("Security Block")
+
+---- linux::restart_undo_and_reset_keep_source_and_old_copy stdout ----
+
+thread 'linux::restart_undo_and_reset_keep_source_and_old_copy' (266913) panicked at crates/cc-cli/tests/round25_trial.rs:186:9:
+assertion `left == right` failed
+  left: "bad reset"
+ right: "const title = 'local';\n"
+
+---- linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes stdout ----
+
+thread 'linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes' (266916) panicked at crates/cc-cli/tests/round25_trial.rs:318:9:
+assertion failed: c.serve(&id).undo(true).contains("checkpoint does not match")
+
+
+failures:
+    linux::conflicting_writer_and_duplicate_serve_refused
+    linux::damaged_snapshot_and_replaced_work_file_are_refused
+    linux::invalid_capture_is_non_destructive
+    linux::restart_undo_and_reset_keep_source_and_old_copy
+    linux::restrictive_profile_and_repository_storage_are_refused
+    linux::selection_and_command_boundaries_enforced
+    linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes
+
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+
+error: test failed, to rerun pass `-p cc-cli --test round25_trial`
+Verified CARGO_BIN_EXE_code-companion points at disposable binary
+
+Disposable build C. Python checked each specific failure with missing checkpoint enforcement, post-write confirmation and the changed-file guard disabled on synthetic inputs.
+
+checkpoint caught: missing checkpoint accepted
+append caught: false success on append failure
+crash caught: overwrote unrecorded change
+
+Unmodified working tree after disposal, exit 0.
+
+running 7 tests
+test linux::restrictive_profile_and_repository_storage_are_refused ... ok
+test linux::selection_and_command_boundaries_enforced ... ok
+test linux::invalid_capture_is_non_destructive ... ok
+test linux::damaged_snapshot_and_replaced_work_file_are_refused ... ok
+test linux::wrong_checkpoint_cannot_replace_work_even_with_valid_journal_hashes ... ok
+test linux::conflicting_writer_and_duplicate_serve_refused ... ok
+test linux::restart_undo_and_reset_keep_source_and_old_copy ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s

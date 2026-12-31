@@ -1,0 +1,5 @@
+1 workers · 20 guarded outcomes confirmed twice · 7 adverse controls · 2 failed broader claims
+4 workers · 20 guarded outcomes confirmed twice · 7 adverse controls · 2 failed broader claims
+Failed · other process under publisher UID accepted · all evidence restored together admitted mutation
+Host without witness · 270 passed · 32 failed · 0 ignored · 0 filtered
+Exit 1

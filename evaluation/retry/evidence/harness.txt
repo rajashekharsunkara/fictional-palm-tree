@@ -1,0 +1,31 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+faulty
+
+running 1 test
+test guarded_trial_rejects_stale_operation_after_restart_and_undo ... FAILED
+
+failures:
+
+---- guarded_trial_rejects_stale_operation_after_restart_and_undo stdout ----
+
+thread 'guarded_trial_rejects_stale_operation_after_restart_and_undo' (302810) panicked at crates/cc-cli/tests/round34_retry.rs:97:9:
+assertion `left == right` failed: {"_meta":{"code-companion/operation":"e7553c1bb74df7c9d1314e67ec8d81c5663c3de400ea522752bc88ca74535055"},"content":[{"text":"Trial file written.","type":"text"}],"isError":false}
+  left: Bool(false)
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    guarded_trial_rejects_stale_operation_after_restart_and_undo
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+
+release
+
+running 1 test
+test guarded_trial_rejects_stale_operation_after_restart_and_undo ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+

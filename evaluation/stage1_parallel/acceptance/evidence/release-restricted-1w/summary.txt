@@ -1,0 +1,6 @@
+label=release-restricted-1w mode=restricted workers=1
+binary_sha256=0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4
+bwrap_available=False
+counts: passed=2 failed=0 ignored=0 filtered=0 unverified=2
+  UNVERIFIED: e2e_isolation_working_bwrap -> Working bwrap unavailable in this environment: bwrap: Creating new namespace failed: Function not implemented
+  UNVERIFIED: e2e_stop_semantics_and_tamper -> Static stop tamper exited 2, but --run-tests stop check requires working bwrap: bwrap: Creating new namespace failed: Function not implemented

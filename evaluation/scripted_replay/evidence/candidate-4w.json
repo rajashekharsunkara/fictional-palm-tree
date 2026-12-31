@@ -1,0 +1,257 @@
+{
+  "binary": "<disposable:candidate>",
+  "binary_sha256": "003de59697342a022e3d55e621ef3e2dde8575337a42e13cd8e5628af99831d2",
+  "workers": 4,
+  "summary": {
+    "passed": 24,
+    "failed": 0,
+    "unverified": 0,
+    "ignored": 0,
+    "total": 24,
+    "by_group": {
+      "provenance": {
+        "passed": 5,
+        "failed": 0,
+        "total": 5
+      },
+      "click_events": {
+        "passed": 8,
+        "failed": 0,
+        "total": 8
+      },
+      "isolation": {
+        "passed": 3,
+        "failed": 0,
+        "total": 3
+      },
+      "security_bounds": {
+        "passed": 8,
+        "failed": 0,
+        "total": 8
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "prov_reject_model_reported_verify",
+      "group": "provenance",
+      "passed": true,
+      "details": {
+        "rc": 2,
+        "classification": "rejected_model_claim"
+      }
+    },
+    {
+      "id": "prov_reject_model_reported_compare",
+      "group": "provenance",
+      "passed": true,
+      "details": {
+        "rc": 2,
+        "verdict": "rejected_provenance"
+      }
+    },
+    {
+      "id": "prov_reject_forged_observed_mac",
+      "group": "provenance",
+      "passed": true,
+      "details": {
+        "verify_rc": 2,
+        "compare_rc": 2
+      }
+    },
+    {
+      "id": "prov_reject_tampered_stderr_record",
+      "group": "provenance",
+      "passed": true,
+      "details": {
+        "verify_classification": "rejected_tampered_record",
+        "compare_verdict": "rejected_provenance"
+      }
+    },
+    {
+      "id": "prov_reject_incomplete_missing_terminal",
+      "group": "provenance",
+      "passed": true,
+      "details": {
+        "classification": "rejected_incomplete_events"
+      }
+    },
+    {
+      "id": "click_run_command_closed_stdin_vs_replay",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "mcp_tool_count": 24,
+        "event_kinds": [
+          "stdin_chunk",
+          "eof",
+          "stdout",
+          "stdout",
+          "exit"
+        ]
+      }
+    },
+    {
+      "id": "click_eof_baseline_clean_abort",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "exit_code": 1,
+        "exception": "click_abort"
+      }
+    },
+    {
+      "id": "click_false_success_stopiteration_caught",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "piped_matched": true,
+        "eof_verdict": "mismatch",
+        "baseline_exception": "click_abort",
+        "candidate_exception": "python_exception:StopIteration"
+      }
+    },
+    {
+      "id": "click_upstream_fix_matches_repeated",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "repeats": 3,
+        "matched_both": true
+      }
+    },
+    {
+      "id": "click_multistep_interactive_and_partial_eof",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "full_exit": 0,
+        "partial_exception": "click_abort"
+      }
+    },
+    {
+      "id": "event_midstream_interrupt_recorded",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "status": "interrupted",
+        "signal": "SIGTERM"
+      }
+    },
+    {
+      "id": "event_timeout_recorded_and_process_group_killed",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "status": "timed_out",
+        "elapsed_s": 1.05
+      }
+    },
+    {
+      "id": "event_repeat_disagreement_retained",
+      "group": "click_events",
+      "passed": true,
+      "details": {
+        "stable": false,
+        "compare_verdict": "rejected_unstable"
+      }
+    },
+    {
+      "id": "iso_original_tree_and_git_preserved",
+      "group": "isolation",
+      "passed": true,
+      "details": {
+        "original_bytes_identical": true,
+        "disposable_changes": [
+          "created:side_effect.txt",
+          "deleted:notes.txt",
+          "modified:tracked.txt"
+        ]
+      }
+    },
+    {
+      "id": "iso_repeat_reset_clean_slate",
+      "group": "isolation",
+      "passed": true,
+      "details": {
+        "repeats_clean": 3
+      }
+    },
+    {
+      "id": "iso_disposable_staging_cleaned_up",
+      "group": "isolation",
+      "passed": true,
+      "details": {
+        "leftovers": 0
+      }
+    },
+    {
+      "id": "sec_reject_secret_in_input_fixture",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "refused": true
+      }
+    },
+    {
+      "id": "sec_redact_secret_in_output_and_flag_compare",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "redaction_count": 2,
+        "redaction_flagged": true
+      }
+    },
+    {
+      "id": "sec_decoy_env_tripwire_and_no_real_secret",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "tripwire_rc": 3,
+        "compare_verdict": "rejected_security"
+      }
+    },
+    {
+      "id": "sec_network_isolated_by_default",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "network_isolated": true,
+        "host_connections": 0
+      }
+    },
+    {
+      "id": "sec_bwrap_blocks_host_outside_read",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "sandbox_mode": "bwrap_cleanroom"
+      }
+    },
+    {
+      "id": "sec_fail_closed_when_cleanroom_unavailable",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "fail_closed": true
+      }
+    },
+    {
+      "id": "sec_reject_overbound_fixture_steps_and_bytes",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "overbound_cases_rejected": 3
+      }
+    },
+    {
+      "id": "sec_reject_shell_operators_and_untrusted_bin",
+      "group": "security_bounds",
+      "passed": true,
+      "details": {
+        "shell_blocked": true,
+        "local_bin_blocked": true
+      }
+    }
+  ]
+}

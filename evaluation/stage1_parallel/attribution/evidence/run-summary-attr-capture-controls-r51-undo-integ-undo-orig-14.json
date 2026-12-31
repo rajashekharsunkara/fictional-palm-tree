@@ -1,0 +1,186 @@
+[
+  {
+    "label": "undo-orig-1w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "undo-integ-1w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "capture-release-1w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "capture-integ-1w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "r51-crashes-release-1w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-crashes-release-1w.json"
+  },
+  {
+    "label": "r51-crashes-integ-1w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-crashes-integ-1w.json"
+  },
+  {
+    "label": "r51-faults-integ-1w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-faults-integ-1w.jsonl"
+  },
+  {
+    "label": "r51-late-integ-1w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-late-integ-1w.json"
+  },
+  {
+    "label": "r51-rollback-integ-1w",
+    "exit": 1,
+    "stderr_tail": [
+      "joint rollback undetected"
+    ],
+    "output": "evidence/r51-rollback-integ-1w.json"
+  },
+  {
+    "label": "attr-r51-baseline-1w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-integ-1w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-binding-meta-1w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-ops-readonly-check-1w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-recovery-guard-1w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-scope-guard-1w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "undo-orig-4w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "undo-integ-4w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "capture-release-4w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "capture-integ-4w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "r51-crashes-release-4w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-crashes-release-4w.json"
+  },
+  {
+    "label": "r51-crashes-integ-4w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-crashes-integ-4w.json"
+  },
+  {
+    "label": "r51-faults-integ-4w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-faults-integ-4w.jsonl"
+  },
+  {
+    "label": "r51-late-integ-4w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": "evidence/r51-late-integ-4w.json"
+  },
+  {
+    "label": "r51-rollback-integ-4w",
+    "exit": 1,
+    "stderr_tail": [
+      "joint rollback undetected"
+    ],
+    "output": "evidence/r51-rollback-integ-4w.json"
+  },
+  {
+    "label": "attr-r51-baseline-4w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-integ-4w",
+    "exit": 0,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-binding-meta-4w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-ops-readonly-check-4w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-recovery-guard-4w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  },
+  {
+    "label": "attr-ctrl-no-scope-guard-4w",
+    "exit": 1,
+    "stderr_tail": [],
+    "output": null
+  }
+]

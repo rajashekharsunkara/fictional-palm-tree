@@ -1,0 +1,61 @@
+{
+  "binary": "8bbf39c8b6647386835d13588fa3c771cb68d8e6114f1f5b36420d9d75b78474",
+  "commands": [
+    {
+      "event": "cancel",
+      "boundary": "before",
+      "stopped_before_release": true,
+      "changed": false,
+      "recovery": "nothing to undo",
+      "journal": 0,
+      "written": 0,
+      "status": "error",
+      "cancelled": true,
+      "start": 1,
+      "finish": 3,
+      "out_of_order": true
+    },
+    {
+      "event": "cancel",
+      "boundary": "after",
+      "stopped_before_release": true,
+      "changed": true,
+      "recovery": "restored",
+      "journal": 1,
+      "written": 1,
+      "status": "error",
+      "cancelled": true,
+      "start": 1,
+      "finish": 3,
+      "out_of_order": true
+    },
+    {
+      "event": "finish",
+      "boundary": "before",
+      "stopped_before_release": false,
+      "changed": true,
+      "recovery": "restored",
+      "journal": 1,
+      "written": 1,
+      "status": "allowed",
+      "cancelled": false,
+      "start": 1,
+      "finish": 3,
+      "out_of_order": true
+    },
+    {
+      "event": "finish",
+      "boundary": "after",
+      "stopped_before_release": false,
+      "changed": true,
+      "recovery": "restored",
+      "journal": 1,
+      "written": 1,
+      "status": "allowed",
+      "cancelled": false,
+      "start": 1,
+      "finish": 3,
+      "out_of_order": true
+    }
+  ]
+}

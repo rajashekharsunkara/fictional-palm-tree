@@ -1,0 +1,42 @@
+{
+  "unsealed": {
+    "binary": "14794da18f5753135725a6ea3a4a83aa7dd8bd5e74622319e177ca823f21ab76",
+    "exit": 1,
+    "passed": 1,
+    "failed": 17,
+    "signatures_matched": [
+      "/proc/self/fd O_RDONLY->O_WRONLY upgrade succeeded",
+      "/proc/self/fd O_PATH->O_WRONLY upgrade succeeded",
+      "not sealed 0400"
+    ]
+  },
+  "unbounded": {
+    "binary": "2696a6ccc8b8290d6c8b5cb89ce6b02dcb0c9f3238f7ea677f220a3fcbe3f6f7",
+    "exit": 1,
+    "passed": 5,
+    "failed": 2,
+    "signatures_matched": [
+      "5th 900 KiB edit exceeded 4 MiB archive byte quota",
+      "server accepted edit while retained file still had open writer"
+    ]
+  },
+  "leaky": {
+    "binary": "884567bd866d895a4aa66edffc6f293a4f832dafc4557f0421fb968e8d37c357",
+    "exit": 1,
+    "passed": 9,
+    "failed": 11,
+    "signatures_matched": [
+      "excluded path dist/bundle.js was accepted",
+      "excluded path vendor/subrepo/lib.py was accepted",
+      "excluded path src/compiled.pyc was accepted",
+      "secret content (before_aws) was accepted",
+      "secret content (after_github) was accepted"
+    ]
+  },
+  "faulty_discover": {
+    "open_writer_exported_by_faulty": true,
+    "oversized_exported_by_faulty": true,
+    "secret_tainted_exported_by_faulty": true,
+    "unsealed_exported_by_faulty": true
+  }
+}

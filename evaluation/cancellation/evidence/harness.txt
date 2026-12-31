@@ -1,0 +1,40 @@
+prior
+
+running 6 tests
+test cancelled_stdio_write_never_publishes_or_creates_undo ... FAILED
+test http_auth_health_redirect_and_revocation ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+failures:
+
+---- cancelled_stdio_write_never_publishes_or_creates_undo stdout ----
+
+thread 'cancelled_stdio_write_never_publishes_or_creates_undo' (241832) panicked at crates/cc-cli/tests/integration_tests.rs:687:5:
+assertion `left == right` failed
+  left: Allowed
+ right: Error
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cancelled_stdio_write_never_publishes_or_creates_undo
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+
+release
+
+running 6 tests
+test http_auth_health_redirect_and_revocation ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+

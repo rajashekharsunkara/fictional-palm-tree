@@ -1,0 +1,15 @@
+{
+  "binary": "a1cc1abf51c774773ef546ce70d689bd2bb6447f2eaa66c457a96f02d0c0de9a",
+  "cases": [
+    {
+      "case": "replacement",
+      "passed": false,
+      "assertion": "'0o644' != '0o600'\n- 0o644\n+ 0o600\n"
+    },
+    {
+      "case": "mode-only",
+      "passed": false,
+      "assertion": "'0o644' != '0o600'\n- 0o644\n+ 0o600\n"
+    }
+  ]
+}

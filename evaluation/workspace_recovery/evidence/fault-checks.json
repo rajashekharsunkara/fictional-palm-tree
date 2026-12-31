@@ -1,0 +1,128 @@
+{
+  "binary": "4ac58b4559db5e7f56a51df206d91fa0d6685c773ae667b84541f00710e962c0",
+  "passed": [
+    {
+      "substitution": "identity",
+      "refused": true
+    },
+    {
+      "substitution": "symlink",
+      "refused": true
+    },
+    {
+      "substitution": "destination",
+      "refused": true
+    },
+    {
+      "substitution": "grow",
+      "refused": true
+    }
+  ],
+  "failed": [
+    {
+      "test": "race",
+      "case": "write",
+      "assertion": "False is not true : unverified publication accepted"
+    },
+    {
+      "test": "race",
+      "case": "publish",
+      "assertion": "False is not true : unverified publication accepted"
+    },
+    {
+      "test": "refuse",
+      "case": "capacity",
+      "assertion": "False is not true : unsafe write accepted"
+    },
+    {
+      "test": "refuse",
+      "case": "permissions",
+      "assertion": "False is not true : unsafe write accepted"
+    },
+    {
+      "test": "refuse",
+      "case": "xattr",
+      "assertion": "False is not true : unsafe write accepted"
+    },
+    {
+      "test": "refuse",
+      "case": "linked",
+      "assertion": "False is not true : unsafe write accepted"
+    },
+    {
+      "test": "refuse",
+      "case": "readonly",
+      "assertion": "False is not true : unsafe write accepted"
+    },
+    {
+      "test": "refuse",
+      "case": "linked_store",
+      "assertion": "False is not true : unsafe write accepted"
+    },
+    {
+      "test": "refuse",
+      "case": "cross_device",
+      "assertion": "False is not true : unsafe write accepted"
+    },
+    {
+      "test": "permissions",
+      "case": 384,
+      "assertion": "438 != 384"
+    },
+    {
+      "test": "permissions",
+      "case": 416,
+      "assertion": "438 != 416"
+    },
+    {
+      "test": "permissions",
+      "case": 420,
+      "assertion": "438 != 420"
+    },
+    {
+      "test": "permissions",
+      "case": 493,
+      "assertion": "438 != 493"
+    },
+    {
+      "test": "interrupted",
+      "case": "detached",
+      "assertion": "1 != 0 : Extraction refused. Keep the originals and inspect the private folder.\n"
+    },
+    {
+      "test": "interrupted",
+      "case": "installed",
+      "assertion": "1 != 0 : Extraction refused. Keep the originals and inspect the private folder.\n"
+    },
+    {
+      "test": "old_handle",
+      "case": "write",
+      "assertion": "False is not true : old handle detached"
+    },
+    {
+      "test": "old_handle",
+      "case": "replace",
+      "assertion": "False is not true : old handle detached"
+    },
+    {
+      "test": "old_handle",
+      "case": "undo",
+      "assertion": "False is not true : old handle detached"
+    },
+    {
+      "test": "old_handle",
+      "case": "restart",
+      "assertion": "False is not true : old handle detached"
+    },
+    {
+      "test": "old_handle",
+      "case": "delete",
+      "assertion": "False is not true : old handle detached"
+    },
+    {
+      "test": "old_handle",
+      "case": "remove",
+      "assertion": "False is not true : old handle detached"
+    }
+  ]
+}

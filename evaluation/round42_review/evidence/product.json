@@ -1,0 +1,33 @@
+{
+  "results": [
+    {
+      "name": "current-clients-release",
+      "passed": 8,
+      "failed": 0,
+      "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+      "returncode": 0
+    },
+    {
+      "name": "current-clients-probe",
+      "passed": 3,
+      "failed": 0,
+      "binary": "95ba66613c583ac150853e81a99d56fa32a7d9359a72ced20e86c17654ac9391",
+      "returncode": 0
+    },
+    {
+      "name": "current-races-release",
+      "passed": 9,
+      "failed": 3,
+      "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+      "returncode": 1
+    },
+    {
+      "name": "current-races-probe",
+      "passed": 0,
+      "failed": 6,
+      "binary": "95ba66613c583ac150853e81a99d56fa32a7d9359a72ced20e86c17654ac9391",
+      "returncode": 1
+    }
+  ],
+  "errors": []
+}

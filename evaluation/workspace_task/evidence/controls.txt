@@ -1,0 +1,43 @@
+Caught reused-session fallback in a_new_authenticated_client_starts_at_the_initial_root_even_on_a_reused_session
+Caught late result in wrong workspace
+{
+  "binary": "68e1894cf700bdde92682a1ca5b8210e5b2811d02f7fb76c9ec7665cfd1d72b8",
+  "a": {
+    "target": "command result",
+    "activity": [],
+    "undo": []
+  },
+  "b": {
+    "target": "second",
+    "activity": [
+      "switch_workspace",
+      "get_current_workspace",
+      "run_command"
+    ],
+    "undo": [
+      "run_command"
+    ]
+  }
+}
+FAIL: test_binding_and_protection (__main__.Work.test_binding_and_protection)
+AssertionError: True != False : b''
+FAIL: test_excluded_inputs (__main__.Work.test_excluded_inputs)
+AssertionError: True != False : b''
+FAIL: test_failed_snapshot_never_invents_undo (__main__.Work.test_failed_snapshot_never_invents_undo)
+AssertionError: Lists differ: [{'path': 'target.txt', 'before_sha256': '[264 chars]te'}] != []
+FAIL: test_failure_preserves_ordinary_policy (__main__.Work.test_failure_preserves_ordinary_policy)
+AssertionError: True != False : b''
+FAIL: test_interrupted_call_kept_across_restart (__main__.Work.test_interrupted_call_kept_across_restart)
+AssertionError: False is not true
+FAIL: test_ledger_tamper (__main__.Work.test_ledger_tamper)
+AssertionError: True is not false
+FAIL: test_no_project_control_or_content_in_task (__main__.Work.test_no_project_control_or_content_in_task)
+AssertionError: True is not false
+FAIL: test_overlapping_sessions_and_switch (__main__.Work.test_overlapping_sessions_and_switch)
+AssertionError: False is not true
+FAIL: test_stalled_observer_records_gap_without_blocking_tool (__main__.Work.test_stalled_observer_records_gap_without_blocking_tool)
+AssertionError: False is not true
+FAIL: test_unlinked_clients_and_external_edits (__main__.Work.test_unlinked_clients_and_external_edits)
+AssertionError: False is not true
+FAILED (failures=10)
+Caught all 10 workspace cases by assertion

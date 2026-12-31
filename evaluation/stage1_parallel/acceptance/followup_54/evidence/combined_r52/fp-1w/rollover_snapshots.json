@@ -1,0 +1,15 @@
+{
+  "suite": "rollover_snapshots",
+  "binary_sha256": "37530442b8bfa03e6e4b76362c4586e3a2be1a8f99a09491b42d44347a05a75e",
+  "workers": 1,
+  "platform": "linux-x86_64",
+  "execution_env": "host",
+  "run_mode": "local",
+  "run_complete": false,
+  "interrupted": true,
+  "timed_out": true,
+  "timeout_seconds": 600,
+  "returncode": 124,
+  "note": "Preserved from task-93 TimeoutExpired after 600s on unoptimized debug Round 52 combined build (see evidence/combined_r52_run.log).",
+  "cases": []
+}

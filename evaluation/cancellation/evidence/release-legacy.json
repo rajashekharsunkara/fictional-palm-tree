@@ -1,0 +1,17 @@
+{
+  "binary": "0e631f562f4eff689f635b40442437fe4fdc17156f3629ac55514b2b61e3c2d9",
+  "legacy": [
+    {
+      "trial": false,
+      "prior_preserved": true,
+      "linked": false,
+      "new_cancelled": false
+    },
+    {
+      "trial": true,
+      "prior_preserved": true,
+      "linked": false,
+      "new_cancelled": false
+    }
+  ]
+}

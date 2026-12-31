@@ -1,0 +1,50 @@
+[
+  {
+    "label": "overlap-probe-cand-1w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": "evidence/overlap-probe-cand-1w.json",
+    "stderr_file": "evidence/overlap-probe-cand-1w.stderr.txt",
+    "stderr_tail": []
+  },
+  {
+    "label": "overlap-release-cand-1w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": "evidence/overlap-release-cand-1w.json",
+    "stderr_file": "evidence/overlap-release-cand-1w.stderr.txt",
+    "stderr_tail": []
+  },
+  {
+    "label": "live-candidate-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "overlap-probe-cand-4w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": "evidence/overlap-probe-cand-4w.json",
+    "stderr_file": "evidence/overlap-probe-cand-4w.stderr.txt",
+    "stderr_tail": []
+  },
+  {
+    "label": "overlap-release-cand-4w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": "evidence/overlap-release-cand-4w.json",
+    "stderr_file": "evidence/overlap-release-cand-4w.stderr.txt",
+    "stderr_tail": []
+  },
+  {
+    "label": "live-candidate-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  }
+]

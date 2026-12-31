@@ -1,0 +1,21 @@
+=== r51-first rollover (rebuilt cleanly) ===
+   Compiling cc-storage v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/r51-first/code-companion-rs/crates/cc-storage)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.20s
+     Running `/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/examples/rollover`
+later=499 pending=true recovered=true incomplete_target=true
+later=500 pending=true recovered=true incomplete_target=true
+r51-first rollover exit=0
+=== integ rollover ===
+   Compiling cc-core v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/integ/code-companion-rs/crates/cc-core)
+   Compiling cc-storage v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/integ/code-companion-rs/crates/cc-storage)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.12s
+     Running `/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/examples/rollover`
+later=499 pending=true recovered=true incomplete_target=true
+later=500 pending=true recovered=true incomplete_target=true
+integ rollover exit=0
+=== integ transitions ===
+   Compiling cc-storage v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/integ/code-companion-rs/crates/cc-storage)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.93s
+     Running `/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/examples/transitions`
+second_finish_refused=true duplicate_refused=true stale_finish_refused=true history_intact=true
+integ transitions exit=0

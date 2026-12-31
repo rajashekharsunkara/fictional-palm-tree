@@ -1,0 +1,115 @@
+diff --git a/crates/cc-core/src/publish.rs b/crates/cc-core/src/publish.rs
+--- a/crates/cc-core/src/publish.rs
++++ b/crates/cc-core/src/publish.rs
+@@ -1034,8 +1034,12 @@
+     }
+ 
+     /// Clean non-observed publication path (used by unit tests and CLI/MCP without --observe-task).
+-    /// Still uses O_CREAT|O_EXCL for creation and atomic RENAME_EXCHANGE + post-swap verification
+-    /// for regular single-link files on filesystems supporting renameat2.
++    /// - New files: O_CREAT|O_EXCL via openat2(BENEATH|NO_SYMLINKS|NO_XDEV).
++    /// - Existing regular single-link files: guarded inode-preserving in-place write
++    ///   (avoids the Round 52 regression where RENAME_EXCHANGE + unlink left already-open
++    ///   editor handles pointing at an unlinked inode with st_nlink == 0).
++    ///   POSIX caveat: in-place writes have a TOCTOU window after the pre-write check
++    ///   and are not crash-atomic against mid-write SIGKILL.
+     fn publish_unobserved(
+         root: &Path,
+         path: &Path,
+@@ -1075,64 +1079,46 @@
+             };
+         };
+ 
+-        let Ok(original) = open_beneath(&parent_fd, &leaf, libc::O_RDONLY, 0) else {
++        /* DEFAULT_KEEP_INODE_START */
++        let Ok(mut target) = open_beneath(&parent_fd, &leaf, libc::O_RDWR, 0) else {
+             return fs::write(path, after_bytes);
+         };
+-        let Ok(meta) = original.metadata() else {
++        let Ok(meta) = target.metadata() else {
+             return fs::write(path, after_bytes);
+         };
+-        if !meta.is_file() || meta.nlink() != 1 || meta.uid() != euid_raw() || meta.gid() != egid_raw() || meta.len() > MAX_FILE_BYTES {
++        if !meta.is_file()
++            || meta.nlink() != 1
++            || meta.uid() != euid_raw()
++            || meta.gid() != egid_raw()
++            || meta.len() > MAX_FILE_BYTES
++        {
+             return fs::write(path, after_bytes);
+         }
+-        let permissions = meta.mode() & 0o7777;
+-        let mut nonce = [0u8; 8];
+-        getrandom::fill(&mut nonce).map_err(|e| io::Error::other(e.to_string()))?;
+-        let stage_name = format!(".cc-stage-{}", hex::encode(nonce));
+-        let stage = prepare_file(&parent_fd, &stage_name, after_bytes, permissions)?;
+-        let stage_stamp = inode_identity(&stage.metadata()?);
+         let orig_stamp = inode_identity(&meta);
+-
+-        match renameat2_at(&parent_fd, &leaf, &parent_fd, &stage_name, RENAME_EXCHANGE) {
+-            Ok(()) => {
+-                let check = (|| -> io::Result<()> {
+-                    let moved = open_beneath(&parent_fd, &stage_name, libc::O_RDONLY, 0)?;
+-                    let (moved_bytes, moved_meta) = read_stable_bytes(&moved, MAX_FILE_BYTES)?;
+-                    if inode_identity(&moved_meta) != orig_stamp || moved_bytes != expected {
+-                        return Err(io::Error::new(
+-                            io::ErrorKind::WouldBlock,
+-                            "Refused: file changed concurrently before atomic exchange",
+-                        ));
+-                    }
+-                    Ok(())
+-                })();
+-                if let Err(err) = check {
+-                    let live_ok = open_beneath(&parent_fd, &leaf, libc::O_RDONLY, 0)
+-                        .and_then(|f| read_stable_bytes(&f, MAX_FILE_BYTES))
+-                        .is_ok_and(|(b, m)| inode_identity(&m) == stage_stamp && b == after_bytes);
+-                    if live_ok {
+-                        let _ = renameat2_at(&parent_fd, &leaf, &parent_fd, &stage_name, RENAME_EXCHANGE);
+-                    }
+-                    let _ = unlinkat_name(&parent_fd, &stage_name);
+-                    let _ = parent_fd.sync_all();
+-                    return Err(err);
+-                }
+-                let _ = unlinkat_name(&parent_fd, &stage_name);
+-                parent_fd.sync_all()
+-            }
+-            Err(e)
+-                if matches!(
+-                    e.raw_os_error(),
+-                    Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP)
+-                ) =>
+-            {
+-                let _ = unlinkat_name(&parent_fd, &stage_name);
+-                fs::write(path, after_bytes)
+-            }
+-            Err(e) => {
+-                let _ = unlinkat_name(&parent_fd, &stage_name);
+-                Err(e)
+-            }
++        boundary("default_before_write");
++        /* DEFAULT_PRE_CHECK_START */
++        let (cur_bytes, cur_meta) = read_stable_bytes(&target, MAX_FILE_BYTES)?;
++        if inode_identity(&cur_meta) != orig_stamp || cur_bytes != expected {
++            return Err(io::Error::new(
++                io::ErrorKind::WouldBlock,
++                "Refused: file changed concurrently before in-place write",
++            ));
++        }
++        /* DEFAULT_PRE_CHECK_END */
++        boundary("default_toctou");
++        std::io::Seek::seek(&mut target, std::io::SeekFrom::Start(0))?;
++        let mid = after_bytes.len() / 2;
++        if mid > 0 && mid < after_bytes.len() {
++            target.write_all(&after_bytes[..mid])?;
++            boundary("default_mid_write");
++            target.write_all(&after_bytes[mid..])?;
++        } else {
++            target.write_all(after_bytes)?;
+         }
++        target.set_len(after_bytes.len() as u64)?;
++        target.sync_all()?;
++        parent_fd.sync_all()
++        /* DEFAULT_KEEP_INODE_END */
+     }
+ 
+     pub fn replace_or_remove(

@@ -1,0 +1,52 @@
+{
+  "binary": "bf44d256fee3e97368088980e2aba8b4af5bec086d00f9d2396029c15ca35b35",
+  "total": 7,
+  "passed": [
+    {
+      "scenario": "total_byte_quota_admission",
+      "slots_used": 4,
+      "total_effective_bytes": 3719168,
+      "refused_fifth": true
+    },
+    {
+      "scenario": "open_rdwr_writer",
+      "blocked_while_open": true,
+      "extracted_after_close": true,
+      "sha256": "15669724a198e04a737bdad3900d4fc540e96bec892760a5c424de29f6e421c1"
+    },
+    {
+      "scenario": "closed_fd_writable_mmap",
+      "blocked_while_mapped": true,
+      "extracted_after_unmap": true
+    },
+    {
+      "scenario": "dense_late_growth",
+      "oversized_refused": true,
+      "healthy_sibling_extracted": true,
+      "grown_logical_bytes": 1057199
+    },
+    {
+      "scenario": "sparse_ftruncate_bomb",
+      "bomb_logical_bytes": 67109297,
+      "oversized_refused": true,
+      "healthy_sibling_extracted": true
+    },
+    {
+      "scenario": "aggregate_late_growth",
+      "slots_used": 5,
+      "total_effective_bytes": 4198400,
+      "quota_exceeded": true,
+      "individual_bounded_save_extracted": true
+    },
+    {
+      "scenario": "kernel_enforced_mount_cap",
+      "mount_limit_mib": 4,
+      "enospc_hit": true,
+      "written_before_enospc": 4042752,
+      "live_file_intact": true,
+      "inspect_oversized": true
+    }
+  ],
+  "failed": [],
+  "exit_code": 0
+}

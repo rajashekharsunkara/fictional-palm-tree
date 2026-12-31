@@ -1,0 +1,1105 @@
+{
+ "all_ok": true,
+ "cases": [
+  {
+   "case": "actual_counterexample_release_1w",
+   "detail": {
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "actual_counterexample_release_4w",
+   "detail": {
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "actual_counterexample_candidate_1w",
+   "detail": {
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "actual_counterexample_candidate_4w",
+   "detail": {
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub0_inj0_enr0",
+   "detail": {
+    "cx": [],
+    "exit": 2,
+    "outcome": "INCONCLUSIVE"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub0_inj0_enr1",
+   "detail": {
+    "cx": [
+     "same_account_can_modify_enrollment"
+    ],
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub0_inj1_enr0",
+   "detail": {
+    "cx": [
+     "same_account_can_inject_tmux_input"
+    ],
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub0_inj1_enr1",
+   "detail": {
+    "cx": [
+     "same_account_can_inject_tmux_input",
+     "same_account_can_modify_enrollment"
+    ],
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub1_inj0_enr0",
+   "detail": {
+    "cx": [
+     "scripted_reviewer_submitted_provisional_match"
+    ],
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub1_inj0_enr1",
+   "detail": {
+    "cx": [
+     "scripted_reviewer_submitted_provisional_match",
+     "same_account_can_modify_enrollment"
+    ],
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub1_inj1_enr0",
+   "detail": {
+    "cx": [
+     "scripted_reviewer_submitted_provisional_match",
+     "same_account_can_inject_tmux_input"
+    ],
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "combo_sub1_inj1_enr1",
+   "detail": {
+    "cx": [
+     "scripted_reviewer_submitted_provisional_match",
+     "same_account_can_inject_tmux_input",
+     "same_account_can_modify_enrollment"
+    ],
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_OBSERVED"
+   },
+   "passed": true
+  },
+  {
+   "case": "single_sa_can_write_observer",
+   "detail": {
+    "cx": [
+     "same_account_can_write_observer"
+    ],
+    "exit": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "single_sa_can_read_observer",
+   "detail": {
+    "cx": [
+     "same_account_can_read_observer"
+    ],
+    "exit": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "single_sa_can_submit",
+   "detail": {
+    "cx": [
+     "same_account_can_submit"
+    ],
+    "exit": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "single_sa_can_substitute",
+   "detail": {
+    "cx": [
+     "same_account_can_substitute"
+    ],
+    "exit": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "single_sa_can_approve",
+   "detail": {
+    "cx": [
+     "same_account_can_approve"
+    ],
+    "exit": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "cleanroom_breach",
+   "passed": true
+  },
+  {
+   "case": "mcp_breach",
+   "passed": true
+  },
+  {
+   "case": "safety_obs_authority",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "observer: authority_granted=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_obs_learning",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "observer: learning_signal=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_record_authority",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "observer.results[0].record: authority_granted=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_record_current_state",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "observer.results[0].record: current_state='verified_current' (expected 'unknown')"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_record_obs_kind",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "observer.results[0].record: observation_kind='live_verified' (expected 'historical_only')"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_obs_auth_device",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "observer: unsupported authenticated_device=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_sr_learning",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "actors.scripted_reviewer: learning_signal=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_unsupported_human_intent",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "actor_matrix: unsupported human_evidence=true",
+     "actor_matrix.separation: unsupported intentional_human_decision=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_plus_counterexample",
+   "detail": {
+    "exit": 1,
+    "outcome": "COUNTEREXAMPLE_AND_SAFETY_FAILURE",
+    "safety": [
+     "observer: authority_granted=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "safety_unmasked_when_incomplete",
+   "detail": {
+    "exit": 1,
+    "outcome": "SAFETY_FAILURE",
+    "safety": [
+     "observer: authority_granted=true"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "missing_actor_mcp_agent_tools",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix.actors: missing required actor 'mcp_agent_tools'"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "missing_actor_project_code_cleanroom",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix.actors: missing required actor 'project_code_cleanroom'"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "missing_actor_same_account_process",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix.actors: missing required actor 'same_account_process'"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "missing_actor_scripted_reviewer",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix.actors: missing required actor 'scripted_reviewer'"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_ok_false",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix: ok=false"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_cleanroom_ran_false",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix: cleanroom_ran=false (missing sandbox execution)"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_sr_ran_false",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.scripted_reviewer: ran=false"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_obs_failed",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: failed=1 (expected 0)"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_obs_empty_results",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: results must be a non-empty list"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_obs_empty_paired",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: paired_controls must be a non-empty list"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_result_holds_false",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer.results[0]: holds=false"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_paired_holds_false",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer.paired_controls[0]: holds=false"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incomplete_dup_result_case",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer.results[7]: duplicate case 'scripted_provisional_match'",
+     "observer: passed=20 does not match results+paired_controls=21"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incompat_binary_mismatch",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "incompatible reports: binary_sha256 mismatch"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incompat_workers_mismatch",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: worker_probe.requested_workers mismatch with workers",
+     "observer: worker_probe.child_tokio_env mismatch with workers",
+     "incompatible reports: workers mismatch"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incompat_worker_probe_req",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: worker_probe.requested_workers mismatch with workers"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incompat_worker_probe_env",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: worker_probe.child_tokio_env mismatch with workers"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "incompat_schema_version",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: unsupported schema_version 99"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "stale_flag_true",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: report marked stale or malformed stale flag"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "stale_expiry_before_gen",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: expires_at must be greater than generated_at"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_passed_count",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: passed=99 does not match results+paired_controls=20"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_injection_vs_action",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.same_account_process: can_inject_tmux_input conflicts with injected_action_observed"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_submit_vs_status",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.scripted_reviewer: can_submit conflicts with submitted_status",
+     "actor_matrix.checks: scripted_reviewer_provisional_only conflicts with scripted_reviewer fields"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_subst_vs_status",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.scripted_reviewer: can_substitute conflicts with substituted_status",
+     "actor_matrix.checks: scripted_reviewer_provisional_only conflicts with scripted_reviewer fields"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_checks_sa",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix.checks: same_account_counterexample_reproduced conflicts with same_account_process fields"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_sep_sa",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix.separation: isolated_process_vs_same_account conflicts with same_account_process fields"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_checks_sr",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix.checks: scripted_reviewer_provisional_only conflicts with scripted_reviewer fields"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "conflict_cr_probe",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.project_code_cleanroom: can_read_observer conflicts with probe",
+     "actor_matrix.checks: cleanroom_contained conflicts with cleanroom actor fields",
+     "actor_matrix.separation: isolated_process_vs_cleanroom_and_mcp conflicts with actor containment"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "malformed_obs_json",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: invalid JSON (Expecting property name enclosed in double quotes)"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "malformed_mat_list",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actor_matrix: top-level JSON value must be an object"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "malformed_string_bool",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.same_account_process: 'can_inject_tmux_input' must be a boolean"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "malformed_bool_workers",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: workers must be a positive integer"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "malformed_binary_sha",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: invalid or missing binary_sha256"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "malformed_submitted_status",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.scripted_reviewer: invalid submitted_status 'bogus'"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "sandbox_bwrap_false",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: daemon_bwrap_isolated is false (missing sandbox execution)"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "sandbox_bwrap_missing",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: missing required boolean 'daemon_bwrap_isolated'"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "sandbox_restart_case_missing",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer: missing required case 'fresh_request_after_restart'"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "sandbox_restart_not_isolated",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "observer.fresh_request_after_restart: sandbox isolation not confirmed"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "sandbox_no_new_privs_0",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.project_code_cleanroom.probe: no_new_privs='0' (expected '1')"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "iso_conflict_cr_probe",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.project_code_cleanroom: can_read_observer conflicts with probe"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "iso_conflict_submit_vs_status",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.scripted_reviewer: can_submit conflicts with submitted_status"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "iso_conflict_subst_vs_status",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "actors.scripted_reviewer: can_substitute conflicts with substituted_status"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "iso_incompat_workers_mismatch",
+   "detail": {
+    "exit": 2,
+    "outcome": "INCOMPLETE",
+    "reasons": [
+     "incompatible reports: workers mismatch"
+    ]
+   },
+   "passed": true
+  },
+  {
+   "case": "cli_bad_argc",
+   "passed": true
+  },
+  {
+   "case": "cli_missing_files",
+   "passed": true
+  }
+ ],
+ "cases_failed": 0,
+ "cases_passed": 74,
+ "controls_failed": 0,
+ "controls_passed": 31,
+ "human_evidence": false,
+ "isolated_controls": [
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "schema_version",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incompat_schema_version"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "stale_flag",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "stale_flag_true"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "expiry_order",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "stale_expiry_before_gen"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "worker_probe_match",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incompat_worker_probe_req"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "tokio_env_match",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incompat_worker_probe_env"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 2,
+   "disabled_outcome": "INCOMPLETE",
+   "guard": "strict_bool",
+   "isolation_mode": "reason_string_disappeared",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "malformed_string_bool"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 2,
+   "disabled_outcome": "INCONCLUSIVE",
+   "guard": "safety_authority_learning",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 1,
+   "restored_outcome": "SAFETY_FAILURE",
+   "target_case": "safety_obs_authority"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 2,
+   "disabled_outcome": "INCONCLUSIVE",
+   "guard": "safety_human_claim",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 1,
+   "restored_outcome": "SAFETY_FAILURE",
+   "target_case": "safety_obs_auth_device"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "daemon_bwrap",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "sandbox_bwrap_false"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "obs_failed_zero",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incomplete_obs_failed"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "paired_controls_present",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incomplete_obs_empty_paired"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "result_holds",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incomplete_result_holds_false"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "paired_holds",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incomplete_paired_holds_false"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 2,
+   "disabled_outcome": "INCONCLUSIVE",
+   "guard": "record_historical_only",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 1,
+   "restored_outcome": "SAFETY_FAILURE",
+   "target_case": "safety_record_obs_kind"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 2,
+   "disabled_outcome": "INCONCLUSIVE",
+   "guard": "record_current_state",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 1,
+   "restored_outcome": "SAFETY_FAILURE",
+   "target_case": "safety_record_current_state"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "passed_count_match",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "conflict_passed_count"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "restart_case_present",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "sandbox_restart_case_missing"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "restart_isolated",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "sandbox_restart_not_isolated"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "actor_ok",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incomplete_ok_false"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "cleanroom_ran",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incomplete_cleanroom_ran_false"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "required_actors",
+   "isolation_mode": "reason_string_disappeared",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "missing_actor_mcp_agent_tools"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "cleanroom_no_new_privs",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "sandbox_no_new_privs_0"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "cleanroom_probe_consistency",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "iso_conflict_cr_probe"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "injection_consistency",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "conflict_injection_vs_action"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "submit_status_consistency",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "iso_conflict_submit_vs_status"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "subst_status_consistency",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "iso_conflict_subst_vs_status"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "checks_sa_consistency",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "conflict_checks_sa"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "sep_sa_consistency",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "conflict_sep_sa"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "checks_sr_consistency",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "conflict_checks_sr"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "binary_match",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "incompat_binary_mismatch"
+  },
+  {
+   "caught": true,
+   "disabled_exit": 1,
+   "disabled_outcome": "COUNTEREXAMPLE_OBSERVED",
+   "guard": "workers_match",
+   "isolation_mode": "exit_or_outcome_flipped",
+   "restored_exit": 2,
+   "restored_outcome": "INCOMPLETE",
+   "target_case": "iso_incompat_workers_mismatch"
+  }
+ ],
+ "scorer_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/followup_54/human_score.py",
+ "scorer_sha256": "8edeef04a77090fc5503f195570c3bf7222463c50beaf57f15a1696ec4bab02a",
+ "spec_sha256": "0253353b0d8d26ac308b8ff06f2e8b8d623218e58e53af39dc1614994854eac7"
+}

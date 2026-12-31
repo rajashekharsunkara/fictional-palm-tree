@@ -1,0 +1,248 @@
+{
+  "binary": "f1b9c543f755a0e6cce0c93ff0afbe0498104c84533ea6ad1e5df36e74259f40",
+  "workers": 4,
+  "total": 30,
+  "passed": [
+    {
+      "route": "write",
+      "timing": "handle",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "handle",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "handle",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "handle",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "handle",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "handle",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "write",
+      "timing": "mmap-write",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "mmap-write",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "mmap-write",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "mmap-write",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "mmap-write",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "mmap-write",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "write",
+      "timing": "open-at-pause",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "open-at-pause",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "open-at-pause",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "open-at-pause",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "open-at-pause",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "open-at-pause",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "write",
+      "timing": "atomic-rename",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "atomic-rename",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "atomic-rename",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "atomic-rename",
+      "path": "src/module.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "atomic-rename",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "atomic-rename",
+      "path": "src/created.py",
+      "refused": true,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "write",
+      "timing": "after-path",
+      "path": "src/module.py",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "replace",
+      "timing": "after-path",
+      "path": "src/module.py",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "undo",
+      "timing": "after-path",
+      "path": "src/module.py",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "restart",
+      "timing": "after-path",
+      "path": "src/module.py",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "delete",
+      "timing": "after-path",
+      "path": "src/created.py",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    },
+    {
+      "route": "remove",
+      "timing": "after-path",
+      "path": "src/created.py",
+      "refused": false,
+      "preserved": true,
+      "survives_recovery": true
+    }
+  ],
+  "failed": []
+}

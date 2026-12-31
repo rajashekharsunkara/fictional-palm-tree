@@ -1,0 +1,1 @@
+{"binary": "f85dbbfcffea2b3a9b946040a3c154d019c0d118ecc635b1ac420636d32f37fc", "workers": 1, "cases": [{"observed": false, "save_fsynced": true, "links_before_close": 1, "same_inode": true, "live_after_close": true}, {"observed": true, "save_fsynced": true, "links_before_close": 1, "same_inode": false, "live_after_close": false}]}

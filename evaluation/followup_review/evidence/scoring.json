@@ -1,0 +1,140 @@
+{
+  "reports": {
+    "1": {
+      "acceptance": {
+        "intact": [
+          "pass",
+          "pass"
+        ],
+        "provider_without_run_complete": [
+          "pass",
+          "pass"
+        ],
+        "provider_without_execution_env": [
+          "pass",
+          "pass"
+        ],
+        "missing_case_repeated_id": [
+          "pass",
+          "pass"
+        ],
+        "mismatched_binary": [
+          "unverified",
+          "pass"
+        ],
+        "unverified": [
+          "unverified",
+          "pass"
+        ],
+        "unreached": [
+          "pass",
+          "pass"
+        ]
+      },
+      "confirmation": {
+        "intact": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        },
+        "expired": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        },
+        "out_of_order": {
+          "code": 2,
+          "outcome": "INCOMPLETE",
+          "human_claim": "INCOMPLETE"
+        },
+        "missing_control": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        },
+        "missing_result": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        }
+      }
+    },
+    "4": {
+      "acceptance": {
+        "intact": [
+          "pass",
+          "pass"
+        ],
+        "provider_without_run_complete": [
+          "pass",
+          "pass"
+        ],
+        "provider_without_execution_env": [
+          "pass",
+          "pass"
+        ],
+        "missing_case_repeated_id": [
+          "pass",
+          "pass"
+        ],
+        "mismatched_binary": [
+          "unverified",
+          "pass"
+        ],
+        "unverified": [
+          "unverified",
+          "pass"
+        ],
+        "unreached": [
+          "pass",
+          "pass"
+        ]
+      },
+      "confirmation": {
+        "intact": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        },
+        "expired": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        },
+        "out_of_order": {
+          "code": 2,
+          "outcome": "INCOMPLETE",
+          "human_claim": "INCOMPLETE"
+        },
+        "missing_control": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        },
+        "missing_result": {
+          "code": 1,
+          "outcome": "COUNTEREXAMPLE_OBSERVED",
+          "human_claim": "FAILED_COUNTEREXAMPLE"
+        }
+      }
+    }
+  },
+  "failed": [
+    "1w acceptance provider_without_run_complete",
+    "1w acceptance provider_without_execution_env",
+    "1w acceptance missing_case_repeated_id",
+    "1w acceptance unverified",
+    "1w acceptance unreached",
+    "1w confirmation expired",
+    "1w confirmation missing_control",
+    "1w confirmation missing_result",
+    "4w acceptance provider_without_run_complete",
+    "4w acceptance provider_without_execution_env",
+    "4w acceptance missing_case_repeated_id",
+    "4w acceptance unverified",
+    "4w acceptance unreached",
+    "4w confirmation expired",
+    "4w confirmation missing_control",
+    "4w confirmation missing_result"
+  ]
+}

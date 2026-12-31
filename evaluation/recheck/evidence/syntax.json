@@ -1,0 +1,146 @@
+[
+  {
+    "case": "plain",
+    "expected_block": true,
+    "findings": [
+      [
+        4,
+        "critical"
+      ]
+    ],
+    "exit": 1,
+    "as_expected": true
+  },
+  {
+    "case": "indented",
+    "expected_block": true,
+    "findings": [
+      [
+        5,
+        "critical"
+      ]
+    ],
+    "exit": 1,
+    "as_expected": true
+  },
+  {
+    "case": "inline",
+    "expected_block": true,
+    "findings": [
+      [
+        4,
+        "critical"
+      ]
+    ],
+    "exit": 1,
+    "as_expected": true
+  },
+  {
+    "case": "qualified",
+    "expected_block": true,
+    "findings": [
+      [
+        4,
+        "critical"
+      ]
+    ],
+    "exit": 1,
+    "as_expected": true
+  },
+  {
+    "case": "pdb",
+    "expected_block": true,
+    "findings": [
+      [
+        4,
+        "critical"
+      ]
+    ],
+    "exit": 1,
+    "as_expected": true
+  },
+  {
+    "case": "import",
+    "expected_block": false,
+    "findings": [
+      [
+        4,
+        "warning"
+      ]
+    ],
+    "exit": 0,
+    "as_expected": true
+  },
+  {
+    "case": "comment",
+    "expected_block": false,
+    "findings": [
+      [
+        4,
+        "warning"
+      ]
+    ],
+    "exit": 0,
+    "as_expected": true
+  },
+  {
+    "case": "quote",
+    "expected_block": false,
+    "findings": [
+      [
+        4,
+        "warning"
+      ]
+    ],
+    "exit": 0,
+    "as_expected": true
+  },
+  {
+    "case": "docstring",
+    "expected_block": false,
+    "findings": [
+      [
+        5,
+        "warning"
+      ]
+    ],
+    "exit": 0,
+    "as_expected": true
+  },
+  {
+    "case": "member",
+    "expected_block": false,
+    "findings": [
+      [
+        4,
+        "warning"
+      ]
+    ],
+    "exit": 0,
+    "as_expected": true
+  },
+  {
+    "case": "broken",
+    "expected_block": true,
+    "findings": [
+      [
+        4,
+        "critical"
+      ]
+    ],
+    "exit": 1,
+    "as_expected": true
+  },
+  {
+    "case": "crlf",
+    "expected_block": true,
+    "findings": [
+      [
+        5,
+        "critical"
+      ]
+    ],
+    "exit": 1,
+    "as_expected": true
+  }
+]

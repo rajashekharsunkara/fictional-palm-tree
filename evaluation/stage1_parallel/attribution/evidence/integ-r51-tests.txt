@@ -1,0 +1,14 @@
+   Compiling cc-tools v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/integ-clean/code-companion-rs/crates/cc-tools)
+   Compiling cc-cli v0.1.0 (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/v/integ-clean/code-companion-rs/crates/cc-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.62s
+     Running tests/integration_tests.rs (/home/rajashekharsunkara/.gemini/antigravity/brain/9e31a870-4f49-4812-a496-3be9a1c2b087/scratch/agent3/target/debug/deps/integration_tests-19b828e699f669f7)
+
+running 4 tests
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... ok
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... ok
+test undo_journal_binds_each_attempt_to_its_observed_operation_across_identical_edits ... ok
+test per_file_undo_operation_binding_disambiguates_identical_multifile_undos ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.51s
+
+integ_r51_tests exit=0

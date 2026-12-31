@@ -1,0 +1,133 @@
+{
+  "binary": "2d0dedf59a67f5477c6fc51ce891612d6e71f1298ee5815a44ae35c9671d851c",
+  "workers": 4,
+  "kind": "new",
+  "rows": [
+    {
+      "later": 499,
+      "boundary": "before",
+      "save": "none",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 499,
+      "boundary": "before",
+      "save": "inplace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 499,
+      "boundary": "before",
+      "save": "replace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 499,
+      "boundary": "after",
+      "save": "none",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 499,
+      "boundary": "after",
+      "save": "inplace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 499,
+      "boundary": "after",
+      "save": "replace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 500,
+      "boundary": "before",
+      "save": "none",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 500,
+      "boundary": "before",
+      "save": "inplace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 500,
+      "boundary": "before",
+      "save": "replace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 500,
+      "boundary": "after",
+      "save": "none",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 500,
+      "boundary": "after",
+      "save": "inplace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 500,
+      "boundary": "after",
+      "save": "replace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 501,
+      "boundary": "before",
+      "save": "none",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 501,
+      "boundary": "before",
+      "save": "inplace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 501,
+      "boundary": "before",
+      "save": "replace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 501,
+      "boundary": "after",
+      "save": "none",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 501,
+      "boundary": "after",
+      "save": "inplace",
+      "completion": "incomplete",
+      "unchanged": true
+    },
+    {
+      "later": 501,
+      "boundary": "after",
+      "save": "replace",
+      "completion": "incomplete",
+      "unchanged": true
+    }
+  ]
+}

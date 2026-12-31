@@ -1,0 +1,20 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=CC Disposable Lab
+Signer #1 certificate SHA-256 digest: cc980d11a6da4fc2a23b40c8ad28f0f3965c3f9c04be774fb054808f67d68c80
+Signer #1 certificate SHA-1 digest: 055bfcdae439089b6f53f8c1faf5391a142af5e0
+Signer #1 certificate MD5 digest: ff3cb71c33f992428112010bd2ed8cfe
+Signer #1 key algorithm: EC
+Signer #1 key size (bits): 256
+Signer #1 public key SHA-256 digest: 78a02eb2f74d2d95ea79669a89c18a6c5098d99cd8851d5628a329d2a3c34215
+Signer #1 public key SHA-1 digest: cf0e0bff7e2da5bfdcda52e6951567e6f6a8fd38
+Signer #1 public key MD5 digest: 517e4d32e5476afc17f855f9875a2c89
+package: org.codecompanion.confirmationlab
+cc980d11a6da4fc2a23b40c8ad28f0f3965c3f9c04be774fb054808f67d68c80
+486482f2ee5469cdf161d271c1a23a3f52fec0657c3ed747c4f158ad0f482398  review.apk

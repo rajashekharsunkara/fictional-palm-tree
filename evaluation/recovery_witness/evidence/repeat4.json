@@ -1,0 +1,49 @@
+{
+  "workers": 4,
+  "cases": {
+    "movable_root_control": "renamed",
+    "write_undo_restart": true,
+    "filesystem_isolation": true,
+    "other_process_same_server_uid": "accepted",
+    "publisher_disabled": "accepted",
+    "publisher_guarded": "refused",
+    "binding_disabled": "accepted",
+    "binding_guarded": "refused",
+    "compare_disabled": "accepted",
+    "compare_guarded": "refused",
+    "endpoint_disabled": "ok",
+    "endpoint_guarded": "blocked",
+    "two_publishers": true,
+    "overlapping_edit": "busy",
+    "no_service": true,
+    "absent": true,
+    "damaged": true,
+    "unenrolled": true,
+    "rebound": true,
+    "exact_return": true,
+    "protocol_publications": 501,
+    "receipt_committed_1": {
+      "response": "uncertain",
+      "changed": true
+    },
+    "guarded_prepared_1": {
+      "response": "blocked",
+      "changed": false
+    },
+    "guarded_prepared_2": {
+      "response": "uncertain",
+      "changed": true
+    },
+    "guarded_committed_1": {
+      "response": "blocked",
+      "changed": false
+    },
+    "guarded_committed_2": {
+      "response": "uncertain",
+      "changed": true
+    },
+    "restore_rollback": "ok",
+    "restore_guarded": "blocked",
+    "restore_all": "ok"
+  }
+}

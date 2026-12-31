@@ -1,0 +1,768 @@
+{
+  "workers": 1,
+  "expectations": {
+    "round42_release_fails_all_13": true,
+    "patched_passes_all_13": true,
+    "negative_control_fails_all_11_verification_cases": true,
+    "cross_binary_legacy_interop_passed": true,
+    "round42_regressions_all_4_passed": true
+  },
+  "all_expectations_met": true,
+  "round42_release": {
+    "label": "round42_release",
+    "binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+    "workers": 1,
+    "total": 13,
+    "passed": 0,
+    "failed": 13,
+    "cases": [
+      {
+        "case": "clean_two_targeted_undos",
+        "passed": false,
+        "assertion": "journal lacks distinct per-file undo_operation_id binding: a=None (want 1fd8d3f4-1d6d-40c4-9f52-7b89533c8e39), b=None (want 524adb4e-92cf-49f1-9db9-a2aa166a2651)"
+      },
+      {
+        "case": "clean_single_batch_undo",
+        "passed": false,
+        "assertion": "batch undo did not bind both files to cd8672e5-9a8f-46b5-9bda-cb61973bd14f: {'completions': ['completed', 'completed'], 'a_undo_op_id': None, 'b_undo_op_id': None, 'cache_entries': 4}"
+      },
+      {
+        "case": "swapped_undo_order_and_binding",
+        "passed": false,
+        "assertion": "swapped per-file undo mapping not caught: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'comple"
+      },
+      {
+        "case": "collapsed_two_files_keep_list",
+        "passed": false,
+        "assertion": "collapsed single-owner mapping (pigeonhole violation) not caught: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit"
+      },
+      {
+        "case": "reassigned_two_files_trim_list",
+        "passed": false,
+        "assertion": "reassigned 2-file claim for 1-file undo op_u1 not caught: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'comp"
+      },
+      {
+        "case": "legacy_stripped_with_newer_record",
+        "passed": false,
+        "assertion": "legacy conservative handling with newer sibling failed: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'comple"
+      },
+      {
+        "case": "partial_strip_one_file",
+        "passed": false,
+        "assertion": "partial strip (only b.txt unbound) did not isolate conflict to op_u2: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_"
+      },
+      {
+        "case": "undone_false_with_undo_op_id",
+        "passed": false,
+        "assertion": "undone=false entry carrying undo_operation_id not rejected as Damaged: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last"
+      },
+      {
+        "case": "unlisted_undo_op_id",
+        "passed": false,
+        "assertion": "unlisted undo_operation_id not rejected as Damaged: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion"
+      },
+      {
+        "case": "malformed_undo_op_id",
+        "passed": false,
+        "assertion": "malformed undo_operation_id not rejected as Damaged: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completio"
+      },
+      {
+        "case": "repeated_identical_multifile_swap_second",
+        "passed": false,
+        "assertion": "swap in second identical record not isolated to op_u3/op_u4: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'c"
+      },
+      {
+        "case": "interrupted_batch_undo_and_retry",
+        "passed": false,
+        "assertion": "interrupted batch undo lacks distinct per-file bindings: a=None b=None"
+      },
+      {
+        "case": "same_session_and_restart_single_file",
+        "passed": false,
+        "assertion": "same-session/restart single-file undo missing per-file binding: u1=None (want ff5d8a00-9079-4f4f-86df-73d30efbc70e), u2=None (want ba6edc0d-1f02-44f3-af11-7e6fbccd0fd4)"
+      }
+    ]
+  },
+  "patched_candidate": {
+    "label": "patched_candidate",
+    "binary": "2e7526ccdd941da814ee5f41b3590ab1c68b267732c7025763d57762a07cd63b",
+    "workers": 1,
+    "total": 13,
+    "passed": 13,
+    "failed": 0,
+    "cases": [
+      {
+        "case": "clean_two_targeted_undos",
+        "passed": true,
+        "detail": {
+          "completions": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "undo_operations": [
+            "70344e43-28a2-42e8-acf1-b35e479be253",
+            "92811367-6c46-4fef-b096-c06d39cc8bd1"
+          ],
+          "a_undo_op_id": "70344e43-28a2-42e8-acf1-b35e479be253",
+          "b_undo_op_id": "92811367-6c46-4fef-b096-c06d39cc8bd1"
+        }
+      },
+      {
+        "case": "clean_single_batch_undo",
+        "passed": true,
+        "detail": {
+          "completions": [
+            "completed",
+            "completed"
+          ],
+          "a_undo_op_id": "46601267-c266-4bdb-8734-51c223c041b0",
+          "b_undo_op_id": "46601267-c266-4bdb-8734-51c223c041b0",
+          "cache_entries": 4
+        }
+      },
+      {
+        "case": "swapped_undo_order_and_binding",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "collapsed_two_files_keep_list",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "reassigned_two_files_trim_list",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "legacy_stripped_with_newer_record",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "write_file",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "partial_strip_one_file",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "undone_false_with_undo_op_id",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "unlisted_undo_op_id",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "malformed_undo_op_id",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "repeated_identical_multifile_swap_second",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "interrupted_batch_undo_and_retry",
+        "passed": true,
+        "detail": {
+          "clean": [
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "partial",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            }
+          ],
+          "swapped": [
+            {
+              "tool": "run_command",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            }
+          ]
+        }
+      },
+      {
+        "case": "same_session_and_restart_single_file",
+        "passed": true,
+        "detail": {
+          "observed": [
+            {
+              "tool": "write_file",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "unknown",
+              "journal_conflict": true,
+              "ledger_matched": true
+            },
+            {
+              "tool": "write_file",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            },
+            {
+              "tool": "undo_last_edit",
+              "completion": "completed",
+              "journal_conflict": false,
+              "ledger_matched": true
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "negative_control": {
+    "label": "negative_control_disabled_check",
+    "binary": "4a326a1b5c82ef0b0e7945ec9b32777c4b34a0b02391732e2abf896176123a85",
+    "workers": 1,
+    "total": 13,
+    "passed": 2,
+    "failed": 11,
+    "cases": [
+      {
+        "case": "clean_two_targeted_undos",
+        "passed": true,
+        "detail": {
+          "completions": [
+            "completed",
+            "completed",
+            "completed"
+          ],
+          "undo_operations": [
+            "3a430527-cf49-42ac-a932-3c0c2a88c735",
+            "ee720271-b354-4ed1-8f37-518b93989df9"
+          ],
+          "a_undo_op_id": "3a430527-cf49-42ac-a932-3c0c2a88c735",
+          "b_undo_op_id": "ee720271-b354-4ed1-8f37-518b93989df9"
+        }
+      },
+      {
+        "case": "clean_single_batch_undo",
+        "passed": true,
+        "detail": {
+          "completions": [
+            "completed",
+            "completed"
+          ],
+          "a_undo_op_id": "35b962ec-3014-4780-a208-f28301aef5d2",
+          "b_undo_op_id": "35b962ec-3014-4780-a208-f28301aef5d2",
+          "cache_entries": 4
+        }
+      },
+      {
+        "case": "swapped_undo_order_and_binding",
+        "passed": false,
+        "assertion": "swapped per-file undo mapping not caught: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'comple"
+      },
+      {
+        "case": "collapsed_two_files_keep_list",
+        "passed": false,
+        "assertion": "collapsed single-owner mapping (pigeonhole violation) not caught: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit"
+      },
+      {
+        "case": "reassigned_two_files_trim_list",
+        "passed": false,
+        "assertion": "reassigned 2-file claim for 1-file undo op_u1 not caught: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'comp"
+      },
+      {
+        "case": "legacy_stripped_with_newer_record",
+        "passed": false,
+        "assertion": "legacy conservative handling with newer sibling failed: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'comple"
+      },
+      {
+        "case": "partial_strip_one_file",
+        "passed": false,
+        "assertion": "partial strip (only b.txt unbound) did not isolate conflict to op_u2: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_"
+      },
+      {
+        "case": "undone_false_with_undo_op_id",
+        "passed": false,
+        "assertion": "undone=false entry carrying undo_operation_id not rejected as Damaged: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last"
+      },
+      {
+        "case": "unlisted_undo_op_id",
+        "passed": false,
+        "assertion": "unlisted undo_operation_id not rejected as Damaged: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion"
+      },
+      {
+        "case": "malformed_undo_op_id",
+        "passed": false,
+        "assertion": "malformed undo_operation_id not rejected as Damaged: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completio"
+      },
+      {
+        "case": "repeated_identical_multifile_swap_second",
+        "passed": false,
+        "assertion": "swap in second identical record not isolated to op_u3/op_u4: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'c"
+      },
+      {
+        "case": "interrupted_batch_undo_and_retry",
+        "passed": false,
+        "assertion": "swapped partial/retry undo mapping not caught: [{'tool': 'run_command', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'partial', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'com"
+      },
+      {
+        "case": "same_session_and_restart_single_file",
+        "passed": false,
+        "assertion": "stripped single-file per-file binding not caught: [{'tool': 'write_file', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'undo_last_edit', 'completion': 'completed', 'journal_conflict': False, 'ledger_matched': True}, {'tool': 'write_file', 'completion': 'com"
+      }
+    ]
+  },
+  "cross_binary_legacy_interop": {
+    "passed": true,
+    "round42_binary": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+    "patched_binary": "2e7526ccdd941da814ee5f41b3590ab1c68b267732c7025763d57762a07cd63b",
+    "workers": 1,
+    "round42_emitted_per_file_id": false,
+    "round42_status": [
+      {
+        "tool": "run_command",
+        "completion": "completed",
+        "journal_conflict": false,
+        "ledger_matched": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "completion": "completed",
+        "journal_conflict": false,
+        "ledger_matched": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "completion": "completed",
+        "journal_conflict": false,
+        "ledger_matched": true
+      }
+    ],
+    "patched_status_on_r42_journal": [
+      {
+        "tool": "run_command",
+        "completion": "completed",
+        "journal_conflict": false,
+        "ledger_matched": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "completion": "unknown",
+        "journal_conflict": true,
+        "ledger_matched": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "completion": "unknown",
+        "journal_conflict": true,
+        "ledger_matched": true
+      }
+    ],
+    "patched_status_after_new_record": [
+      {
+        "tool": "run_command",
+        "completion": "completed",
+        "journal_conflict": false,
+        "ledger_matched": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "completion": "unknown",
+        "journal_conflict": true,
+        "ledger_matched": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "completion": "unknown",
+        "journal_conflict": true,
+        "ledger_matched": true
+      },
+      {
+        "tool": "write_file",
+        "completion": "completed",
+        "journal_conflict": false,
+        "ledger_matched": true
+      },
+      {
+        "tool": "undo_last_edit",
+        "completion": "completed",
+        "journal_conflict": false,
+        "ledger_matched": true
+      }
+    ]
+  },
+  "round42_regressions": {
+    "binary": "2e7526ccdd941da814ee5f41b3590ab1c68b267732c7025763d57762a07cd63b",
+    "workers": 1,
+    "total": 4,
+    "passed": 4,
+    "failed": 0,
+    "suites": [
+      {
+        "suite": "audit_journal",
+        "exit": 0,
+        "passed": true,
+        "output": {
+          "binary": "2e7526ccdd941da814ee5f41b3590ab1c68b267732c7025763d57762a07cd63b",
+          "cases": [
+            {
+              "case": "stripped",
+              "passed": true
+            },
+            {
+              "case": "stale-mixed",
+              "passed": true
+            },
+            {
+              "case": "unknown-version",
+              "passed": true
+            },
+            {
+              "case": "false-rollover",
+              "passed": true
+            },
+            {
+              "case": "missing-undo",
+              "passed": true
+            },
+            {
+              "case": "undo-flags",
+              "passed": true
+            },
+            {
+              "case": "duplicate-undo",
+              "passed": true
+            },
+            {
+              "case": "absent",
+              "passed": true
+            }
+          ]
+        },
+        "stderr_tail": []
+      },
+      {
+        "suite": "batch",
+        "exit": 0,
+        "passed": true,
+        "output": {
+          "binary": "2e7526ccdd941da814ee5f41b3590ab1c68b267732c7025763d57762a07cd63b",
+          "original": [
+            "completed",
+            "completed"
+          ],
+          "damaged": [
+            "unknown",
+            "unknown"
+          ],
+          "receipts": [
+            6,
+            2
+          ]
+        },
+        "stderr_tail": []
+      },
+      {
+        "suite": "cache",
+        "exit": 0,
+        "passed": true,
+        "output": {
+          "binary": "2e7526ccdd941da814ee5f41b3590ab1c68b267732c7025763d57762a07cd63b",
+          "refused": true,
+          "explicit": true,
+          "exists": true,
+          "current_preserved": true,
+          "undo_receipts": 0
+        },
+        "stderr_tail": []
+      },
+      {
+        "suite": "preimage",
+        "exit": 0,
+        "passed": true,
+        "output": {
+          "binary": "2e7526ccdd941da814ee5f41b3590ab1c68b267732c7025763d57762a07cd63b",
+          "cases": [
+            {
+              "case": "ignored",
+              "refused": true,
+              "preserved": true,
+              "journal_unchanged": true,
+              "exists": true
+            },
+            {
+              "case": "bytecode",
+              "refused": true,
+              "preserved": true,
+              "journal_unchanged": true,
+              "exists": true
+            },
+            {
+              "case": "wrong-before",
+              "refused": true,
+              "preserved": true,
+              "journal_unchanged": true,
+              "exists": true
+            },
+            {
+              "case": "independent",
+              "refused": true,
+              "preserved": true,
+              "journal_unchanged": true,
+              "exists": true
+            }
+          ]
+        },
+        "stderr_tail": []
+      }
+    ]
+  }
+}

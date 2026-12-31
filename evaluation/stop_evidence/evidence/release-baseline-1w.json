@@ -1,0 +1,274 @@
+{
+  "binary_label": "code-companion-rs/target/release/code-companion",
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 1,
+  "total": 30,
+  "passed": 0,
+  "failed": 30,
+  "unverified": 0,
+  "ignored": 0,
+  "groups": {
+    "stop_claims": {
+      "total": 8,
+      "passed": 0,
+      "failed": 8
+    },
+    "static_only": {
+      "total": 6,
+      "passed": 0,
+      "failed": 6
+    },
+    "invalidation_drift": {
+      "total": 10,
+      "passed": 0,
+      "failed": 10
+    },
+    "evidence_manifest": {
+      "total": 6,
+      "passed": 0,
+      "failed": 6
+    }
+  },
+  "cases": [
+    {
+      "case": "stop_unsupported_node_allow_not_verified",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "AllowNotVerified permits stop (exit 0) without advancing baseline while blocking positive test/behavior/owner claims",
+      "error": "AssertionError: expected exit 0 AllowNotVerified, got 2: error: unexpected argument '--format' found\n\nUsage: code-companion hook run-stop --root <ROOT> --session-id <SESSION_ID>\n\nFor more information, try '--help'.\n",
+      "duration_ms": 93
+    },
+    {
+      "case": "stop_unsupported_go_and_misc",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "Go unsupported runner returns AllowNotVerified with unverified claims and persisted last_stop_decision.json",
+      "error": "AssertionError: expected exit 0, got 2: error: unexpected argument '--format' found\n\nUsage: code-companion hook run-stop --root <ROOT> --session-id <SESSION_ID>\n\nFor more information, try '--help'.\n",
+      "duration_ms": 76
+    },
+    {
+      "case": "stop_retry_cap_failing_tests",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "Retry cap allows stop (exit 0) while preserving requested_checks_passed=no and behavior_demonstrated=no",
+      "error": "AssertionError: retry_cap_1: expected valid JSON on stdout (rc=2), got error Expecting value: line 1 column 1 (char 0); stdout='' stderr=\"error: unexpected argument '--format' found\\n\\nUsage: code-companion hook run-stop --root <ROOT> --max-retries <MAX_RETRIES> --session-id <SESSION_ID>\\n\\nFor more information, try '--help'.\\n\"",
+      "duration_ms": 88
+    },
+    {
+      "case": "stop_retry_cap_blocked_sandbox",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "Blocked sandbox hitting retry cap allows stop while recording requested_checks_ran=no and behavior_demonstrated=unverified",
+      "error": "AssertionError: expected exit 0 cap on blocked sandbox, got 2",
+      "duration_ms": 93
+    },
+    {
+      "case": "stop_clean_pass_skipped_ruff_coexists",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "Skipped ruff coexists with AllowClean when pytest passes, while owner_objective_met stays unverified",
+      "error": "AssertionError: expected exit 0 AllowClean, got 2: error: unexpected argument '--format' found\n\nUsage: code-companion hook run-stop --root <ROOT> --session-id <SESSION_ID>\n\nFor more information, try '--help'.\n",
+      "duration_ms": 71
+    },
+    {
+      "case": "stop_clean_pass_owner_objective_stays_unverified",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "Clean hook run-stop with Codex JSON stdin keeps stdout empty, persists last_stop_decision.json, and keeps owner_objective_met=unverified",
+      "error": "AssertionError: missing last_stop_decision.json at /var/tmp/cc-stop-case-26u5hdi0/ws/.code-companion/last_stop_decision.json",
+      "duration_ms": 759
+    },
+    {
+      "case": "stop_pr_claim_blocked_missing_observation",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "PR 'All tests pass' claim stays blocked_missing_observation even when stop hook exits 0 at cap",
+      "error": "AssertionError: expected exit 0 cap, got 2",
+      "duration_ms": 77
+    },
+    {
+      "case": "stop_approved_baseline_failure_honest_claims",
+      "group": "stop_claims",
+      "status": "fail",
+      "expectation": "Human-approved test diff permits stop while truthfully recording original_baseline_tests_passed=refuted",
+      "error": "AssertionError: expected exit 0 AllowClean for approved test diff, got 2: error: unexpected argument '--format' found\n\nUsage: code-companion hook run-stop --root <ROOT> --session-id <SESSION_ID>\n\nFor more information, try '--help'.\n",
+      "duration_ms": 85
+    },
+    {
+      "case": "verify_no_tests_flag_clean_diff",
+      "group": "static_only",
+      "status": "fail",
+      "expectation": "verify --no-tests exits 0 with static_only scope, behavior_demonstrated=unverified, and honest Markdown verdict",
+      "error": "AssertionError: expected exit 0, got 2: error: unexpected argument '--no-tests' found\n\n  tip: a similar argument exists: '--run-tests'\n\nUsage: code-companion verify --root <ROOT> --run-tests\n\nFor more information, try '--help'.\n",
+      "duration_ms": 41
+    },
+    {
+      "case": "verify_default_mode_never_static_only",
+      "group": "static_only",
+      "status": "fail",
+      "expectation": "Default verify (RunTestsMode::Never) never supplies behavior_demonstrated=yes or tests_passed=supported",
+      "error": "KeyError: 'claims'",
+      "duration_ms": 75
+    },
+    {
+      "case": "verify_auto_skipped_no_test_changes",
+      "group": "static_only",
+      "status": "fail",
+      "expectation": "verify --run-tests-mode auto (auto_skipped) keeps behavior_demonstrated=unverified and avoids false Markdown pass verdict",
+      "error": "KeyError: 'claims'",
+      "duration_ms": 82
+    },
+    {
+      "case": "verify_no_tests_blocks_pr_tests_pass_claim",
+      "group": "static_only",
+      "status": "fail",
+      "expectation": "verify --no-tests --pr-body 'All tests pass' exits 0 yet blocks pr_claim:tests_pass with missing_observation",
+      "error": "AssertionError: expected exit 0, got 2: error: unexpected argument '--no-tests' found\n\n  tip: a similar argument exists: '--run-tests'\n\nUsage: code-companion verify --root <ROOT> --run-tests\n\nFor more information, try '--help'.\n",
+      "duration_ms": 45
+    },
+    {
+      "case": "verify_auto_skipped_blocks_pr_lint_and_tests_claims",
+      "group": "static_only",
+      "status": "fail",
+      "expectation": "verify --run-tests-mode auto (auto_skipped) blocks both pr_claim:tests_pass and pr_claim:lint_clean",
+      "error": "KeyError: 'claim_evaluations'",
+      "duration_ms": 89
+    },
+    {
+      "case": "hook_run_stop_no_run_tests_static_only",
+      "group": "static_only",
+      "status": "fail",
+      "expectation": "hook run-stop --no-run-tests preserves AllowClean exit 0 while keeping behavior_demonstrated=unverified",
+      "error": "AssertionError: expected exit 0, got 2: error: unexpected argument '--format' found\n\nUsage: code-companion hook run-stop --no-run-tests --root <ROOT> --session-id <SESSION_ID>\n\nFor more information, try '--help'.\n",
+      "duration_ms": 65
+    },
+    {
+      "case": "drift_source_mutated_during_passing_pytest",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Concurrent app.py mutation during passing pytest invalidates the run and refuses to certify the later state",
+      "error": "AssertionError: expected exit 1 on concurrent tree drift, got 0",
+      "duration_ms": 719
+    },
+    {
+      "case": "drift_blocks_stop_gate_and_baseline_advance",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Concurrent tree mutation during hook run-stop sends back (exit 2) and refuses baseline advancement",
+      "error": "AssertionError: drift barrier did not fire on hook run-stop (rc=2, stderr=error: unexpected argument '--format' found\n\nUsage: code-companion hook run-stop --root <ROOT> --session-id <SESSION_ID>\n\nFor more information, try '--help'.\n)",
+      "duration_ms": 78
+    },
+    {
+      "case": "invalidate_unchanged_valid_then_invalid_on_mutation",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "--check-record accepts unchanged inputs as historical evidence and invalidates after 1-byte source change",
+      "error": "AssertionError: expected exit 0 on unchanged record, got 2: error: unexpected argument '--check-record' found\n\nUsage: code-companion verify --root <ROOT> --run-tests\n\nFor more information, try '--help'.\n",
+      "duration_ms": 548
+    },
+    {
+      "case": "invalidate_on_source_change",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Source file edit invalidates candidate_manifest, pytest rerun, and behavior_demonstrated",
+      "error": "AssertionError: ",
+      "duration_ms": 874
+    },
+    {
+      "case": "invalidate_on_test_and_expectations_change",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Test file edit invalidates test_content, expectations, fake_green, and pytest rerun",
+      "error": "AssertionError: ",
+      "duration_ms": 885
+    },
+    {
+      "case": "invalidate_on_fixture_change",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Fixture file edit invalidates fixtures, pytest rerun, and behavior_demonstrated",
+      "error": "AssertionError: ",
+      "duration_ms": 592
+    },
+    {
+      "case": "invalidate_on_dependency_change",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Dependency manifest edit invalidates resolved_dependencies, new_dependencies, and pytest rerun",
+      "error": "AssertionError: ",
+      "duration_ms": 623
+    },
+    {
+      "case": "invalidate_on_baseline_change",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Baseline revision change invalidates baseline and diff checks",
+      "error": "AssertionError: ",
+      "duration_ms": 634
+    },
+    {
+      "case": "invalidate_on_isolation_policy_or_env_change",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Toggling --allow-network or changing PATH invalidates isolation_policy / environment",
+      "error": "AssertionError: ",
+      "duration_ms": 593
+    },
+    {
+      "case": "invalidate_widens_on_unknown_dependency_boundary",
+      "group": "invalidation_drift",
+      "status": "fail",
+      "expectation": "Editing an unclassified file with unknown dependency boundary widens invalidation to all checks and reruns",
+      "error": "AssertionError: ",
+      "duration_ms": 518
+    },
+    {
+      "case": "evidence_full_python_run_all_fields_bound",
+      "group": "evidence_manifest",
+      "status": "fail",
+      "expectation": "Python run binds candidate manifest, file identities, baseline, tests, expectations, toolchain, deps, fixtures, env, isolation, observer, timing, coverage, and per-rerun evidence",
+      "error": "AssertionError: missing report.evidence",
+      "duration_ms": 568
+    },
+    {
+      "case": "evidence_baseline_test_content_and_tamper_bound",
+      "group": "evidence_manifest",
+      "status": "fail",
+      "expectation": "Modified test run binds exact baseline test content SHA-256 separately from current tests",
+      "error": "KeyError: 'evidence'",
+      "duration_ms": 1157
+    },
+    {
+      "case": "evidence_secrets_never_leaked_in_manifest_or_env",
+      "group": "evidence_manifest",
+      "status": "fail",
+      "expectation": "Protected .env and ambient API keys are redacted and never appear anywhere in verification evidence or outputs",
+      "error": "KeyError: 'evidence'",
+      "duration_ms": 618
+    },
+    {
+      "case": "evidence_unavailable_inputs_and_unreadable_file",
+      "group": "evidence_manifest",
+      "status": "fail",
+      "expectation": "Unreadable chmod-0000 file, escaping symlink, missing lockfile, and missing owner confirmation are explicitly documented as unavailable inputs",
+      "error": "KeyError: 'evidence'",
+      "duration_ms": 876
+    },
+    {
+      "case": "evidence_per_candidate_accounting_exact_buckets",
+      "group": "evidence_manifest",
+      "status": "fail",
+      "expectation": "Per-candidate check accounting separates required, attempted, completed, passed, failed, skipped, and unavailable per exact manifest SHA-256",
+      "error": "AssertionError: ",
+      "duration_ms": 881
+    },
+    {
+      "case": "evidence_rust_cargo_project_lockfile_and_toolchain",
+      "group": "evidence_manifest",
+      "status": "fail",
+      "expectation": "Rust cargo run binds Cargo.lock (fully_locked=true), cargo/rustc toolchain, and RerunEvidence without false drift",
+      "error": "KeyError: 'evidence'",
+      "duration_ms": 888
+    }
+  ]
+}

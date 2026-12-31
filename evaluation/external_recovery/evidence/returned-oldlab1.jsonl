@@ -1,0 +1,2 @@
+{"binary": "360c0e6c383f0a071a63a2f2e0a09c42f8549d2113dcb874f057d15328842382", "workers": 1, "case": "journal_first", "checks": {"refused_stale": false, "independent_safe": true}, "passed": false}
+{"binary": "360c0e6c383f0a071a63a2f2e0a09c42f8549d2113dcb874f057d15328842382", "workers": 1, "case": "checksum_first", "checks": {"refused_stale": false, "independent_safe": true}, "passed": false}

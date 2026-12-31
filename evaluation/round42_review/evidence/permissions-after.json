@@ -1,0 +1,13 @@
+{
+  "binary": "e4b07b02ff53ca81643d93a4f08f76c79a6de1c10dabb8e653e7845fb03be111",
+  "cases": [
+    {
+      "case": "replacement",
+      "passed": true
+    },
+    {
+      "case": "mode-only",
+      "passed": true
+    }
+  ]
+}

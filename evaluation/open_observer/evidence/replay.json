@@ -1,0 +1,22 @@
+{
+  "checked": 36,
+  "formats": [
+    "compare-without-replacement",
+    "outline-extraction",
+    "record-failure",
+    "show-preserving-patch",
+    "side-by-side-preview",
+    "trace-consumers"
+  ],
+  "deleted_fields_rejected": 50,
+  "probe": {
+    "marker": false,
+    "receipt": false,
+    "host_directory": false,
+    "read_only_root": true,
+    "lab_env": false,
+    "proc": false,
+    "args": []
+  },
+  "owner": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3"
+}

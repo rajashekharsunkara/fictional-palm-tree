@@ -1,0 +1,424 @@
+{
+ "all_controls_caught": true,
+ "human_evidence": false,
+ "workers": {
+  "1": {
+   "candidate": {
+    "ext": {
+     "exit": 0,
+     "failed": 0,
+     "failed_cases": [],
+     "passed": 24
+    },
+    "goal": {
+     "exit": 0,
+     "failed": 0,
+     "failed_cases": [],
+     "passed": 16
+    }
+   },
+   "faults": {
+    "context-recheck": {
+     "actual_failed": [
+      "changed_copy_during_prompt",
+      "changed_original_during_prompt",
+      "changed_root_during_prompt"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "changed_copy_during_prompt",
+      "changed_original_during_prompt",
+      "changed_root_during_prompt"
+     ],
+     "failed": 3,
+     "passed": 21,
+     "suite": "ext"
+    },
+    "extra-input": {
+     "actual_failed": [
+      "delayed_second_line",
+      "paste_partial_second_line",
+      "paste_two_lines"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "delayed_second_line",
+      "paste_partial_second_line",
+      "paste_two_lines"
+     ],
+     "failed": 3,
+     "passed": 13,
+     "suite": "goal"
+    },
+    "extra-invisible": {
+     "actual_failed": [
+      "combining_grapheme_joiner",
+      "hangul_filler",
+      "ivs_selector",
+      "khmer_inherent_vowel"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "combining_grapheme_joiner",
+      "hangul_filler",
+      "ivs_selector",
+      "khmer_inherent_vowel"
+     ],
+     "failed": 4,
+     "passed": 20,
+     "suite": "ext"
+    },
+    "hangup-pending": {
+     "actual_failed": [
+      "disconnect_during_pending"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "disconnect_during_pending"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "hangup-prompt": {
+     "actual_failed": [
+      "disconnect_before_answer"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "disconnect_before_answer"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "hidden": {
+     "actual_failed": [
+      "bidi_isolate",
+      "bidi_override",
+      "line_separator",
+      "right_to_left_mark",
+      "soft_hyphen",
+      "tag_characters",
+      "zero_width_space"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "bidi_isolate",
+      "bidi_override",
+      "line_separator",
+      "right_to_left_mark",
+      "soft_hyphen",
+      "tag_characters",
+      "zero_width_space"
+     ],
+     "failed": 7,
+     "passed": 9,
+     "suite": "goal"
+    },
+    "nested-paste": {
+     "actual_failed": [
+      "nested_paste_begin"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "nested_paste_begin"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "original-recheck": {
+     "actual_failed": [
+      "changed_original_during_prompt"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "changed_original_during_prompt"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "pretyped-flush": {
+     "actual_failed": [
+      "pretyped_before_prompt"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "pretyped_before_prompt"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "unmatched-end": {
+     "actual_failed": [
+      "unbalanced_paste_end_before_begin"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "unbalanced_paste_end_before_begin"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    }
+   },
+   "release": {
+    "ext": {
+     "exit": 1,
+     "failed": 9,
+     "failed_cases": [
+      "changed_original_during_prompt",
+      "combining_grapheme_joiner",
+      "disconnect_before_answer",
+      "disconnect_during_pending",
+      "display_binding_120cols",
+      "hangul_filler",
+      "ivs_selector",
+      "khmer_inherent_vowel",
+      "narrow_terminal_40cols"
+     ],
+     "passed": 15
+    },
+    "goal": {
+     "exit": 1,
+     "failed": 10,
+     "failed_cases": [
+      "bidi_isolate",
+      "bidi_override",
+      "delayed_second_line",
+      "line_separator",
+      "paste_partial_second_line",
+      "paste_two_lines",
+      "right_to_left_mark",
+      "soft_hyphen",
+      "tag_characters",
+      "zero_width_space"
+     ],
+     "passed": 6
+    }
+   }
+  },
+  "4": {
+   "candidate": {
+    "ext": {
+     "exit": 0,
+     "failed": 0,
+     "failed_cases": [],
+     "passed": 24
+    },
+    "goal": {
+     "exit": 0,
+     "failed": 0,
+     "failed_cases": [],
+     "passed": 16
+    }
+   },
+   "faults": {
+    "context-recheck": {
+     "actual_failed": [
+      "changed_copy_during_prompt",
+      "changed_original_during_prompt",
+      "changed_root_during_prompt"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "changed_copy_during_prompt",
+      "changed_original_during_prompt",
+      "changed_root_during_prompt"
+     ],
+     "failed": 3,
+     "passed": 21,
+     "suite": "ext"
+    },
+    "extra-input": {
+     "actual_failed": [
+      "delayed_second_line",
+      "paste_partial_second_line",
+      "paste_two_lines"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "delayed_second_line",
+      "paste_partial_second_line",
+      "paste_two_lines"
+     ],
+     "failed": 3,
+     "passed": 13,
+     "suite": "goal"
+    },
+    "extra-invisible": {
+     "actual_failed": [
+      "combining_grapheme_joiner",
+      "hangul_filler",
+      "ivs_selector",
+      "khmer_inherent_vowel"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "combining_grapheme_joiner",
+      "hangul_filler",
+      "ivs_selector",
+      "khmer_inherent_vowel"
+     ],
+     "failed": 4,
+     "passed": 20,
+     "suite": "ext"
+    },
+    "hangup-pending": {
+     "actual_failed": [
+      "disconnect_during_pending"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "disconnect_during_pending"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "hangup-prompt": {
+     "actual_failed": [
+      "disconnect_before_answer"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "disconnect_before_answer"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "hidden": {
+     "actual_failed": [
+      "bidi_isolate",
+      "bidi_override",
+      "line_separator",
+      "right_to_left_mark",
+      "soft_hyphen",
+      "tag_characters",
+      "zero_width_space"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "bidi_isolate",
+      "bidi_override",
+      "line_separator",
+      "right_to_left_mark",
+      "soft_hyphen",
+      "tag_characters",
+      "zero_width_space"
+     ],
+     "failed": 7,
+     "passed": 9,
+     "suite": "goal"
+    },
+    "nested-paste": {
+     "actual_failed": [
+      "nested_paste_begin"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "nested_paste_begin"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "original-recheck": {
+     "actual_failed": [
+      "changed_original_during_prompt"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "changed_original_during_prompt"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "pretyped-flush": {
+     "actual_failed": [
+      "pretyped_before_prompt"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "pretyped_before_prompt"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    },
+    "unmatched-end": {
+     "actual_failed": [
+      "unbalanced_paste_end_before_begin"
+     ],
+     "caught": true,
+     "exit": 1,
+     "expected_failed": [
+      "unbalanced_paste_end_before_begin"
+     ],
+     "failed": 1,
+     "passed": 23,
+     "suite": "ext"
+    }
+   },
+   "release": {
+    "ext": {
+     "exit": 1,
+     "failed": 9,
+     "failed_cases": [
+      "changed_original_during_prompt",
+      "combining_grapheme_joiner",
+      "disconnect_before_answer",
+      "disconnect_during_pending",
+      "display_binding_120cols",
+      "hangul_filler",
+      "ivs_selector",
+      "khmer_inherent_vowel",
+      "narrow_terminal_40cols"
+     ],
+     "passed": 15
+    },
+    "goal": {
+     "exit": 1,
+     "failed": 10,
+     "failed_cases": [
+      "bidi_isolate",
+      "bidi_override",
+      "delayed_second_line",
+      "line_separator",
+      "paste_partial_second_line",
+      "paste_two_lines",
+      "right_to_left_mark",
+      "soft_hyphen",
+      "tag_characters",
+      "zero_width_space"
+     ],
+     "passed": 6
+    }
+   }
+  }
+ }
+}

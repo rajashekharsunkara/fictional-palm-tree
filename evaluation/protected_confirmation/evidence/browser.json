@@ -1,0 +1,11 @@
+{
+  "chromium": "156.0.8078.4",
+  "playwright": "1.62.1",
+  "virtual_authenticator": true,
+  "signature_verified": true,
+  "presence_flag": true,
+  "verification_flag": true,
+  "human_input": false,
+  "owner_proven": false,
+  "authority_granted": false
+}

@@ -1,0 +1,18 @@
+e6fb6db48a58977004b854281ff48a10f32f38be
+Linux 7.3.10-300.fc45.x86_64 x86_64
+git version 2.56.1
+cargo 1.94.1 (29ea6fb6a 2026-03-24)
+rustc 1.94.1 (e408947bf 2026-03-25)
+Python 3.15.3
+ruff 0.15.15
+Python 3.12.16
+QEMU emulator version 11.1.4 (qemu-11.1.4-1.fc45)
+Copyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers
+GNU strip version 2.47.20260726
+0d6d073828e62677c31d08079631fc29a2d64c5b7f408618700ec02dde8d9882  /boot/vmlinuz-7.3.10-300.fc45.x86_64
+97b262a6299313508bf8aab0bcad0f7251bd0aabfd6d27ba044a2c9b4a423433  /usr/bin/git
+377439dc82a0a178b1e3e4a565299f6a498e69ade35e9676e657cf3fad802cce  /lib64/libpcre2-8.so.0
+bcc97bb783dd4986a54482af2182841712728646ed19236aac3f4aad6605e172  /lib64/libz.so.1
+0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4  code-companion-rs/target/release/code-companion
+174ac548d988a88d6240c56c2984ee4de40135051bc91c02c6fa29af182ac9f0  bin/qemu-system-x86_64
+98e758068b3ffd7b9b0236d5d7275ead51c4e1b9c6ecd291b1c933c426046fe8  share/seabios/bios-256k.bin

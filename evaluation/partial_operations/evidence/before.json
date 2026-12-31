@@ -1,0 +1,21 @@
+{
+  "binary": "b7e82bf66d077dd2fa264b06d7a6c712613d99caed1025d9043488800a094ab9",
+  "cases": [
+    {
+      "injected_enospc": "detached",
+      "response_error": true,
+      "file_changed": false,
+      "original_available": true,
+      "writes": 0,
+      "receipt_accurate": true
+    },
+    {
+      "injected_enospc": "installed",
+      "response_error": true,
+      "file_changed": true,
+      "original_available": true,
+      "writes": 0,
+      "receipt_accurate": false
+    }
+  ]
+}

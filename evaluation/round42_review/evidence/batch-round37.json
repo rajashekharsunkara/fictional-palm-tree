@@ -1,0 +1,5 @@
+{
+  "binary": "8bbf39c8b6647386835d13588fa3c771cb68d8e6114f1f5b36420d9d75b78474",
+  "undo_error": "Single-file checkpoint restore failed for '.pytest_cache/.gitignore': invalid input: invalid workspace relative path: \".pytest_cache/.gitignore\"",
+  "restored": 0
+}

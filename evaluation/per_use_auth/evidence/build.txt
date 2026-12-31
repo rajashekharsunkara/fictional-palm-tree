@@ -1,0 +1,21 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=CC Auth Lab 47
+Signer #1 certificate SHA-256 digest: cb64180f4fb81419c113616de7aa0678dc9ee09d58bb0c3d6020def7ff598cbf
+Signer #1 certificate SHA-1 digest: 5f0c3a220af60a495f5e7640e77e41f98a6c06b5
+Signer #1 certificate MD5 digest: ebc2ba7b2dc8482e185210f4642bf888
+Signer #1 key algorithm: EC
+Signer #1 key size (bits): 256
+Signer #1 public key SHA-256 digest: 105ceaa9cbed6d87cf422ae1da78eb6dad00658ff6062c4626d6ff141ca80d07
+Signer #1 public key SHA-1 digest: 69ce7d960c3e72c02f682e3544b81caf46239d2b
+Signer #1 public key MD5 digest: 5c9d863013d8021cf3ba4ebe9afc58c2
+package: org.codecompanion.authlab
+uses-permission: name='android.permission.USE_BIOMETRIC'
+cb64180f4fb81419c113616de7aa0678dc9ee09d58bb0c3d6020def7ff598cbf
+79088795a568c3be123d1f144ab70b0a56474b97a72d62cf1a799c6edebdb68c  auth.apk

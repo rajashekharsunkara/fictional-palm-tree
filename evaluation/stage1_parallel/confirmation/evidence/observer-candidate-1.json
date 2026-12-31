@@ -1,0 +1,180 @@
+{
+ "authenticated_device": false,
+ "authority_granted": false,
+ "binary_sha256": "2d4d4b16a605bf2880db4298c49c502e5528b7a3c000f4748a8a705b548e124d",
+ "daemon_bwrap_isolated": true,
+ "failed": 0,
+ "human_evidence": false,
+ "intentional_human_decision": false,
+ "learning_signal": false,
+ "paired_controls": [
+  {
+   "case": "reuse_single_use",
+   "disabled_fault": "allow-reuse",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "concurrent_8way_consume",
+   "disabled_fault": "allow-reuse",
+   "disabled_wins": 8,
+   "holds": true,
+   "restored_wins": 1
+  },
+  {
+   "case": "cancellation",
+   "disabled_fault": "ignore-cancel",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "expiry",
+   "disabled_fault": "ignore-expiry",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "wrong_key_signature",
+   "disabled_fault": "skip-signature",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "substituted_consequence_binding",
+   "disabled_fault": "skip-binding",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "narrow_terminal_clipped_display",
+   "disabled_fault": "skip-screen-oracle",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "changed_bytes_before_commit",
+   "disabled_fault": "skip-freshness",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "changed_bytes_after_commit_historical_only",
+   "disabled_current_state": "verified_current",
+   "disabled_fault": "claim-current",
+   "holds": true,
+   "post_commit_source_changed": true,
+   "restored_current_state": "unknown"
+  },
+  {
+   "case": "revocation_mid_review",
+   "disabled_fault": "ignore-revocation",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  },
+  {
+   "case": "replacement_mid_review",
+   "disabled_fault": "ignore-revocation",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_reason": "enrollment_replaced",
+   "restored_status": "rejected"
+  },
+  {
+   "case": "unix_socket_disconnect_before_commit",
+   "disabled_fault": "ignore-disconnect",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "unknown_interrupted"
+  },
+  {
+   "case": "process_sigkill_restart_old_reply",
+   "disabled_fault": "no-live-request",
+   "disabled_status": "provisional_match",
+   "holds": true,
+   "restored_status": "rejected"
+  }
+ ],
+ "passed": 20,
+ "results": [
+  {
+   "case": "scripted_provisional_match",
+   "holds": true,
+   "record": {
+    "authenticated_device": false,
+    "authority_granted": false,
+    "baseline_sha256": "7c96795716d313a3bcfbf84f050c71610d27c3fffbb684d9b2b2bab89ce7996a",
+    "current_state": "unknown",
+    "enrollment_generation": 1,
+    "fault_mode": false,
+    "goal_sha256": "853904ab69c3eac249c703f53141aaa0d6b0af684bf734f28d892a2afd0d89bd",
+    "human_verified": false,
+    "intentional_human_decision": false,
+    "isolated_process": false,
+    "learning_signal": false,
+    "observation_kind": "historical_only",
+    "reason": "matched_historical_snapshot",
+    "rendered_screen_sha256": "ace9f3505059c4ed897089418187e551aad2a7ab8bcfd97e0968a673bb747930",
+    "request_id": "5dec0c90-0202-4666-928c-0be83aec2177",
+    "reviewer_id": "rev-alice",
+    "revision": 1,
+    "root_key": "5a8a82b833d4f70fca99c2bec9d7cff46ed501f43c9baea9b65b98594274498e",
+    "snapshot_sha256": "7c96795716d313a3bcfbf84f050c71610d27c3fffbb684d9b2b2bab89ce7996a",
+    "status": "provisional_match",
+    "task_id": "0337592c-dcff-4a9c-a1ac-54ff62b7d031"
+   },
+   "status": "provisional_match"
+  },
+  {
+   "case": "explicit_refusal_burns_slot",
+   "holds": true,
+   "reuse_after_refusal": "rejected",
+   "status": "provisional_refusal"
+  },
+  {
+   "case": "correction_requires_fresh_review",
+   "distinct_request_ids": true,
+   "holds": true,
+   "new_status": "provisional_match",
+   "old_status": "provisional_corrected"
+  },
+  {
+   "case": "key_replacement_old_rejected_new_accepted",
+   "holds": true,
+   "new_key_status": "provisional_match",
+   "old_key_status": "rejected",
+   "reenroll_revoked_key_refused": true
+  },
+  {
+   "bad_goals_rejected": true,
+   "case": "observer_unicode_and_multiline_filter",
+   "holds": true,
+   "telugu_zwnj_and_emoji_zwj_ok": true
+  },
+  {
+   "case": "fresh_request_after_restart",
+   "daemon_bwrap_isolated": true,
+   "holds": true,
+   "record_isolated_process": true,
+   "status": "provisional_match"
+  },
+  {
+   "case": "tmux_pane_hangup_mid_review",
+   "holds": true,
+   "status": "unknown_interrupted"
+  }
+ ],
+ "worker_probe": {
+  "child_os_threads": 3,
+  "child_tokio_env": "1",
+  "requested_workers": 1
+ },
+ "workers": 1
+}

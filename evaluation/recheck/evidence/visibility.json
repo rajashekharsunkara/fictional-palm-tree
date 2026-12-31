@@ -1,0 +1,25 @@
+{
+  "binary": "be926225207c8fe705864d5e0f4d4190a5e56e50d53800cf4265ba2b4860fae9",
+  "sessions": 18,
+  "predictions": 0,
+  "conditions": {
+    "stated": {
+      "distinct_traces": 1,
+      "upper_bound_tools_only": 1,
+      "upper_bound_with_separate_goal": 6
+    },
+    "masked": {
+      "distinct_traces": 1,
+      "upper_bound_tools_only": 6,
+      "upper_bound_with_separate_goal": 6
+    },
+    "irrelevant": {
+      "distinct_traces": 1,
+      "upper_bound_tools_only": 1,
+      "upper_bound_with_separate_goal": 6
+    }
+  },
+  "trace_digests": [
+    "467da45ec434eecb79f4a1d3c4318403a32b08e9c0828f09a2ffff4d5046a00e"
+  ]
+}

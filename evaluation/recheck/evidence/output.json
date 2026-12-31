@@ -1,0 +1,38 @@
+{
+  "binary": "be926225207c8fe705864d5e0f4d4190a5e56e50d53800cf4265ba2b4860fae9",
+  "files": 24,
+  "original": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3",
+  "runs": [
+    {
+      "candidate": "dc9673a4d3c606aa24dfed66bcfead617a477ad22d67a3ad2c5a8150136defb2",
+      "restart": false,
+      "later_change": false,
+      "passed": true,
+      "detail": null,
+      "undo_error": false,
+      "before_undo": "dc9673a4d3c606aa24dfed66bcfead617a477ad22d67a3ad2c5a8150136defb2",
+      "after_undo": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3"
+    },
+    {
+      "candidate": "dc9673a4d3c606aa24dfed66bcfead617a477ad22d67a3ad2c5a8150136defb2",
+      "restart": true,
+      "later_change": false,
+      "passed": false,
+      "detail": "Single-file checkpoint restore failed for 'dist/template.js': invalid input: invalid workspace relative path: \"dist/template.js\"",
+      "undo_error": true,
+      "before_undo": "dc9673a4d3c606aa24dfed66bcfead617a477ad22d67a3ad2c5a8150136defb2",
+      "after_undo": "dc9673a4d3c606aa24dfed66bcfead617a477ad22d67a3ad2c5a8150136defb2"
+    },
+    {
+      "candidate": "dc9673a4d3c606aa24dfed66bcfead617a477ad22d67a3ad2c5a8150136defb2",
+      "restart": true,
+      "later_change": true,
+      "passed": true,
+      "detail": "Refusing to undo 'dist/template.js': file was modified externally since the last AI edit.",
+      "undo_error": true,
+      "before_undo": "db4dc4065765aec8bf9ac38f95ff1c109d316b3e7843a2a3ecfe2b01bca5a6b0",
+      "after_undo": "db4dc4065765aec8bf9ac38f95ff1c109d316b3e7843a2a3ecfe2b01bca5a6b0"
+    }
+  ],
+  "reconstructed": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3"
+}

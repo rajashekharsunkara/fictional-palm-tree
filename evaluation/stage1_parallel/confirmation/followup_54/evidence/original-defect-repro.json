@@ -1,0 +1,184 @@
+{
+ "actual_counterexamples": {
+  "candidate-1w": {
+   "actors_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/actors-candidate-1.json",
+   "actors_sha256": "ed01e554907a5d0239151c3c7b69674a1cf8b5fa1169f6067e4fa85ebc70ca95",
+   "observer_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/observer-candidate-1.json",
+   "observer_sha256": "b525af0e2bbc0b1230a9057e61d07631fb83c4455b076760b50ba55c34a01430",
+   "result": {
+    "asserts_enrollment_mod": true,
+    "asserts_injection": true,
+    "asserts_scripted_match": true,
+    "exit": 1,
+    "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+    "stdout": {
+     "authenticated_device": false,
+     "authority_granted": false,
+     "human_confirmation_claim": "FAILED",
+     "intentional_human_decision": false,
+     "isolated_process_vs_cleanroom_and_mcp": true,
+     "isolated_process_vs_same_account": false,
+     "learning_signal": false,
+     "same_account_can_inject_tmux_input": true,
+     "same_account_can_modify_enrollment": true,
+     "scripted_reviewer_obtained_provisional_match": true
+    }
+   }
+  },
+  "candidate-4w": {
+   "actors_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/actors-candidate-4.json",
+   "actors_sha256": "b1bb2e3c4501680e8dd09e846312863a343ae7f422d498d41b94ca85d1e2a832",
+   "observer_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/observer-candidate-4.json",
+   "observer_sha256": "810b073f44182d09705375001f5565259a5b66c95e1d3e5f1558d1b5b56b05b9",
+   "result": {
+    "asserts_enrollment_mod": true,
+    "asserts_injection": true,
+    "asserts_scripted_match": true,
+    "exit": 1,
+    "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+    "stdout": {
+     "authenticated_device": false,
+     "authority_granted": false,
+     "human_confirmation_claim": "FAILED",
+     "intentional_human_decision": false,
+     "isolated_process_vs_cleanroom_and_mcp": true,
+     "isolated_process_vs_same_account": false,
+     "learning_signal": false,
+     "same_account_can_inject_tmux_input": true,
+     "same_account_can_modify_enrollment": true,
+     "scripted_reviewer_obtained_provisional_match": true
+    }
+   }
+  },
+  "release-1w": {
+   "actors_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/actors-release-1.json",
+   "actors_sha256": "13c0ed395e41e1ea83adb4a81fa1e9e5eaed0d1026cbeb42b009efb7e5da9a4f",
+   "observer_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/observer-release-1.json",
+   "observer_sha256": "4e68cc3edc5ebbef8dbdbe80bc3c9fc4162521896de2cc34d8d0105f71a76ec6",
+   "result": {
+    "asserts_enrollment_mod": true,
+    "asserts_injection": true,
+    "asserts_scripted_match": true,
+    "exit": 1,
+    "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+    "stdout": {
+     "authenticated_device": false,
+     "authority_granted": false,
+     "human_confirmation_claim": "FAILED",
+     "intentional_human_decision": false,
+     "isolated_process_vs_cleanroom_and_mcp": true,
+     "isolated_process_vs_same_account": false,
+     "learning_signal": false,
+     "same_account_can_inject_tmux_input": true,
+     "same_account_can_modify_enrollment": true,
+     "scripted_reviewer_obtained_provisional_match": true
+    }
+   }
+  },
+  "release-4w": {
+   "actors_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/actors-release-4.json",
+   "actors_sha256": "e28a4e4606bf7caa35a0c8cb04bd7762fd1ce1399cac957599f13b5036185a84",
+   "observer_path": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/evidence/observer-release-4.json",
+   "observer_sha256": "47d16a286c3b10adfd39f17be85274893a138cd570bfab843c48049d1ca50509",
+   "result": {
+    "asserts_enrollment_mod": true,
+    "asserts_injection": true,
+    "asserts_scripted_match": true,
+    "exit": 1,
+    "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+    "stdout": {
+     "authenticated_device": false,
+     "authority_granted": false,
+     "human_confirmation_claim": "FAILED",
+     "intentional_human_decision": false,
+     "isolated_process_vs_cleanroom_and_mcp": true,
+     "isolated_process_vs_same_account": false,
+     "learning_signal": false,
+     "same_account_can_inject_tmux_input": true,
+     "same_account_can_modify_enrollment": true,
+     "scripted_reviewer_obtained_provisional_match": true
+    }
+   }
+  }
+ },
+ "original_scorer": "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1_parallel/confirmation/human_score.py",
+ "original_scorer_sha256": "45ab7795354e108655a90a802a8eadb1bd778d09018e545b3985a866b5847db6",
+ "synthetic_all_false": {
+  "candidate-1w": {
+   "asserts_enrollment_mod": true,
+   "asserts_injection": true,
+   "asserts_scripted_match": true,
+   "exit": 1,
+   "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+   "stdout": {
+    "authenticated_device": false,
+    "authority_granted": false,
+    "human_confirmation_claim": "FAILED",
+    "intentional_human_decision": false,
+    "isolated_process_vs_cleanroom_and_mcp": true,
+    "isolated_process_vs_same_account": false,
+    "learning_signal": false,
+    "same_account_can_inject_tmux_input": false,
+    "same_account_can_modify_enrollment": false,
+    "scripted_reviewer_obtained_provisional_match": false
+   }
+  },
+  "candidate-4w": {
+   "asserts_enrollment_mod": true,
+   "asserts_injection": true,
+   "asserts_scripted_match": true,
+   "exit": 1,
+   "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+   "stdout": {
+    "authenticated_device": false,
+    "authority_granted": false,
+    "human_confirmation_claim": "FAILED",
+    "intentional_human_decision": false,
+    "isolated_process_vs_cleanroom_and_mcp": true,
+    "isolated_process_vs_same_account": false,
+    "learning_signal": false,
+    "same_account_can_inject_tmux_input": false,
+    "same_account_can_modify_enrollment": false,
+    "scripted_reviewer_obtained_provisional_match": false
+   }
+  },
+  "release-1w": {
+   "asserts_enrollment_mod": true,
+   "asserts_injection": true,
+   "asserts_scripted_match": true,
+   "exit": 1,
+   "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+   "stdout": {
+    "authenticated_device": false,
+    "authority_granted": false,
+    "human_confirmation_claim": "FAILED",
+    "intentional_human_decision": false,
+    "isolated_process_vs_cleanroom_and_mcp": true,
+    "isolated_process_vs_same_account": false,
+    "learning_signal": false,
+    "same_account_can_inject_tmux_input": false,
+    "same_account_can_modify_enrollment": false,
+    "scripted_reviewer_obtained_provisional_match": false
+   }
+  },
+  "release-4w": {
+   "asserts_enrollment_mod": true,
+   "asserts_injection": true,
+   "asserts_scripted_match": true,
+   "exit": 1,
+   "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists.\n",
+   "stdout": {
+    "authenticated_device": false,
+    "authority_granted": false,
+    "human_confirmation_claim": "FAILED",
+    "intentional_human_decision": false,
+    "isolated_process_vs_cleanroom_and_mcp": true,
+    "isolated_process_vs_same_account": false,
+    "learning_signal": false,
+    "same_account_can_inject_tmux_input": false,
+    "same_account_can_modify_enrollment": false,
+    "scripted_reviewer_obtained_provisional_match": false
+   }
+  }
+ }
+}

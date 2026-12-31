@@ -1,0 +1,4 @@
+1 workers · 20 guarded outcomes confirmed twice · 7 adverse controls · 2 failed broader claims
+4 workers · 20 guarded outcomes confirmed twice · 7 adverse controls · 2 failed broader claims
+Unsafe outcomes · movable_root_control, publisher_disabled, binding_disabled, compare_disabled, endpoint_disabled, receipt_committed_1, restore_rollback
+Exit 1

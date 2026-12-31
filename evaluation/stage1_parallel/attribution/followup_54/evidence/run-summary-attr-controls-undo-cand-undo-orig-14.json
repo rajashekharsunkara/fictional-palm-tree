@@ -1,0 +1,146 @@
+[
+  {
+    "label": "live-ctrl-no-liveness-distinction-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-unknown-liveness-guard-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-nlink-lock-check-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-scope-classify-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-originating-liveness-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "undo-orig-1w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "undo-cand-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "attr-r51-baseline-1w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "attr-cand-1w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=1 TOKIO_WORKER_THREADS=1",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-liveness-distinction-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-unknown-liveness-guard-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-nlink-lock-check-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-scope-classify-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "live-ctrl-no-originating-liveness-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "undo-orig-4w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "undo-cand-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "attr-r51-baseline-4w",
+    "exit": 1,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  },
+  {
+    "label": "attr-cand-4w",
+    "exit": 0,
+    "worker_env": "TRIAL_TEST_WORKERS=4 TOKIO_WORKER_THREADS=4",
+    "stdout_file": null,
+    "stderr_file": null,
+    "stderr_tail": []
+  }
+]

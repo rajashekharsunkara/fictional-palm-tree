@@ -1,0 +1,150 @@
+{
+  "workers": 4,
+  "all_exact_match": true,
+  "controls": [
+    {
+      "control": "no-stop-claim-guard",
+      "disabled_guard": "Disables stop-outcome claim blocking on AllowNotVerified, AllowRetryCapReached, and AllowClean",
+      "target_group": "stop_claims",
+      "binary_sha256": "5d654626a96c54c5c6bc35f2bf9b915046db49a01bcf7300703141a6fb711259",
+      "workers": 4,
+      "expected_failures": 8,
+      "actual_failures": 8,
+      "passed": 22,
+      "total": 30,
+      "missed": [],
+      "extra": [],
+      "exact_match": true,
+      "groups": {
+        "stop_claims": {
+          "total": 8,
+          "passed": 0,
+          "failed": 8
+        },
+        "static_only": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "invalidation_drift": {
+          "total": 10,
+          "passed": 10,
+          "failed": 0
+        },
+        "evidence_manifest": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        }
+      }
+    },
+    {
+      "control": "no-static-only-guard",
+      "disabled_guard": "Disables static-only (--no-tests / Never / auto_skipped / --no-run-tests) separation & Markdown verdict guard",
+      "target_group": "static_only",
+      "binary_sha256": "1a3fb22a16eeee57e72b17590322332557c745f1b45c57a45ad309ddc0a9f651",
+      "workers": 4,
+      "expected_failures": 6,
+      "actual_failures": 6,
+      "passed": 24,
+      "total": 30,
+      "missed": [],
+      "extra": [],
+      "exact_match": true,
+      "groups": {
+        "stop_claims": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "static_only": {
+          "total": 6,
+          "passed": 0,
+          "failed": 6
+        },
+        "invalidation_drift": {
+          "total": 10,
+          "passed": 10,
+          "failed": 0
+        },
+        "evidence_manifest": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        }
+      }
+    },
+    {
+      "control": "no-invalidation-guard",
+      "disabled_guard": "Disables concurrent tree-drift detection and --check-record input-change / widened-boundary invalidation",
+      "target_group": "invalidation_drift",
+      "binary_sha256": "333d82ab3b4af18f288da904a950eb07970123ddb2feda1b502557a37f25f477",
+      "workers": 4,
+      "expected_failures": 10,
+      "actual_failures": 10,
+      "passed": 20,
+      "total": 30,
+      "missed": [],
+      "extra": [],
+      "exact_match": true,
+      "groups": {
+        "stop_claims": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "static_only": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "invalidation_drift": {
+          "total": 10,
+          "passed": 0,
+          "failed": 10
+        },
+        "evidence_manifest": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        }
+      }
+    },
+    {
+      "control": "no-evidence-manifest-guard",
+      "disabled_guard": "Strips detailed per-candidate manifest, RerunEvidence, and CandidateCheckAccounting provenance",
+      "target_group": "evidence_manifest",
+      "binary_sha256": "b4a751d7a3ffdf8560f422dce846facabe1d564e7a9d27f8dac67c1e9bec3c03",
+      "workers": 4,
+      "expected_failures": 6,
+      "actual_failures": 6,
+      "passed": 24,
+      "total": 30,
+      "missed": [],
+      "extra": [],
+      "exact_match": true,
+      "groups": {
+        "stop_claims": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "static_only": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "invalidation_drift": {
+          "total": 10,
+          "passed": 10,
+          "failed": 0
+        },
+        "evidence_manifest": {
+          "total": 6,
+          "passed": 0,
+          "failed": 6
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+e6fb6db48a58977004b854281ff48a10f32f38be
+Linux 7.3.10-300.fc45.x86_64 x86_64 GNU/Linux
+Python 3.15.3
+v22.23.4
+bubblewrap 0.13.1
+ruff 0.15.15
+rustc 1.94.1 (e408947bf 2026-03-25)
+0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4  code-companion-rs/target/release/code-companion
+0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4  code-companion-rs/target/round42/code-companion
+cargo clippy --offline --workspace --all-targets --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.52s
+cargo test --workspace --locked --offline --no-fail-fast
+     Running unittests src/main.rs (target/debug/deps/code_companion-bd2aff4faf433b3c)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/integration_tests.rs (target/debug/deps/integration_tests-19b828e699f669f7)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+     Running tests/remediation_tests.rs (target/debug/deps/remediation_tests-bcafa03856bc2bf0)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.37s
+     Running tests/round10_oauth_tests.rs (target/debug/deps/round10_oauth_tests-a09c59751339dcc4)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+     Running tests/round11_qa_fixes.rs (target/debug/deps/round11_qa_fixes-5f409ca530d6d106)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+     Running tests/round12_review_fixes.rs (target/debug/deps/round12_review_fixes-d8c2b408de660549)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+     Running tests/round14_saves_handoff.rs (target/debug/deps/round14_saves_handoff-f0f6c8b73532de7f)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+     Running tests/round15_cimd_tests.rs (target/debug/deps/round15_cimd_tests-27fc4c480040148d)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+     Running tests/round15_service_tests.rs (target/debug/deps/round15_service_tests-7ab5c72dacf71968)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/round18_cross_os_security.rs (target/debug/deps/round18_cross_os_security-d6096693e60e34b7)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+     Running tests/round19_runtime.rs (target/debug/deps/round19_runtime-68f1046abf7d57de)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.43s
+     Running tests/round25_trial.rs (target/debug/deps/round25_trial-2e9c094cbed16a65)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+     Running tests/round34_retry.rs (target/debug/deps/round34_retry-aeb7a052f5e2552d)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running tests/round7_review_tests.rs (target/debug/deps/round7_review_tests-09ed4aeb338f6e25)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.64s
+     Running tests/round8_cleanroom_tests.rs (target/debug/deps/round8_cleanroom_tests-22163240eaea7804)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.51s
+     Running unittests src/lib.rs (target/debug/deps/cc_core-f8cc5dfe5e0f050f)
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+     Running tests/security_tests.rs (target/debug/deps/security_tests-40e7c811b90d44ba)
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+     Running unittests src/lib.rs (target/debug/deps/cc_storage-5ec42a64bf2214b7)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running unittests src/lib.rs (target/debug/deps/cc_tools-66081de03fe9e2fa)
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.75s
+     Running unittests src/lib.rs (target/debug/deps/cc_verify-10a6aca9a4e4aae8)
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.04s
+     Running tests/round19_verify.rs (target/debug/deps/round19_verify-22ed4c3ff0a82182)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.29s
+   Doc-tests cc_core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_storage
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_tools
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests cc_verify
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Workspace totals 297 passed 0 failed 0 ignored 0 filtered

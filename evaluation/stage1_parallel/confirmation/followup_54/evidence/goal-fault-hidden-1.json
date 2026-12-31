@@ -1,0 +1,153 @@
+{
+ "binary_sha256": "3445ee3dd2ba69fd364fcd5c7cf62a8d843c0dbccde0fec8f92b36a702741ae4",
+ "cases": [
+  {
+   "case": "typed_line",
+   "delivery": "type",
+   "exit": 0,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "853904ab69c3eac249c703f53141aaa0d6b0af684bf734f28d892a2afd0d89bd"
+  },
+  {
+   "case": "pasted_line",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "853904ab69c3eac249c703f53141aaa0d6b0af684bf734f28d892a2afd0d89bd"
+  },
+  {
+   "case": "pasted_line_trailing_newline",
+   "delivery": "paste_no_enter",
+   "exit": 0,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "853904ab69c3eac249c703f53141aaa0d6b0af684bf734f28d892a2afd0d89bd"
+  },
+  {
+   "case": "telugu_with_zwnj",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "9e07d0d4093b1eb1432ae159c7100c73b435a9afa6f6262bdd601ef0a63f673f"
+  },
+  {
+   "case": "emoji_with_zwj",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "8cc6843916a367a779b59f45dab1d31022a9af9b9718b0537af90f5f22a86808"
+  },
+  {
+   "case": "paste_two_lines",
+   "delivery": "paste_no_enter",
+   "exit": 1,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": null
+  },
+  {
+   "case": "paste_partial_second_line",
+   "delivery": "paste_no_enter",
+   "exit": 1,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": null
+  },
+  {
+   "case": "delayed_second_line",
+   "delivery": "delayed",
+   "exit": 1,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": null
+  },
+  {
+   "case": "bidi_override",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": false,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "51e069f47b3acdb5de0b3f471d66740e37c42e1ce2ebbc6ecc73be9e73bee4bc"
+  },
+  {
+   "case": "bidi_isolate",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": false,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "e730ffedecbc9223b31e79a19aefdfbe368393a36c8dd519d7acc25e008a0fe1"
+  },
+  {
+   "case": "right_to_left_mark",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": false,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "268a7a3b97fc8af51ac3db66638cb1aef35c8e983d363a9183bbbcb511923ec9"
+  },
+  {
+   "case": "zero_width_space",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": false,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "f8b747026fd018a8a5d815c11b9c360346b4393730a7859f7c2d2d62d7f86fdd"
+  },
+  {
+   "case": "line_separator",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": false,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "44a8f3842c9a5a7345cede85974c9cebeb972397f4eb6999046861a74206a9d2"
+  },
+  {
+   "case": "tag_characters",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": false,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "843c71ad70883f6209a336f2a3db31f057b8d78e5e1713f744a21aaacf8e85d0"
+  },
+  {
+   "case": "soft_hyphen",
+   "delivery": "paste",
+   "exit": 0,
+   "holds": false,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "4404359d90023d6e8a3b664cd61b2d0fd6a5d317143c98579d277a4f36cc92ce"
+  },
+  {
+   "case": "typed_then_pasted",
+   "delivery": "mixed",
+   "exit": 0,
+   "holds": true,
+   "note_echoed_on_screen": false,
+   "stored_is_fragment_of_paste": false,
+   "stored_sha256": "853904ab69c3eac249c703f53141aaa0d6b0af684bf734f28d892a2afd0d89bd"
+  }
+ ],
+ "failed": 7,
+ "human_evidence": false,
+ "passed": 9,
+ "workers": 1
+}

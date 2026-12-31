@@ -1,0 +1,33 @@
+{
+  "binary": "e8751c623390b4e22be55964e5275bbca51ccde965bbac28dc99f674c4a914d3",
+  "workers": 1,
+  "rows": [
+    {
+      "save": "none",
+      "completion": "incomplete",
+      "ledger": "allowed",
+      "undo_refused": false,
+      "explained": false,
+      "unchanged": false,
+      "still_pending": false
+    },
+    {
+      "save": "equal",
+      "completion": "incomplete",
+      "ledger": "allowed",
+      "undo_refused": false,
+      "explained": false,
+      "unchanged": false,
+      "still_pending": false
+    },
+    {
+      "save": "different",
+      "completion": "incomplete",
+      "ledger": "allowed",
+      "undo_refused": true,
+      "explained": false,
+      "unchanged": true,
+      "still_pending": true
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+Linux 7.3.10-300.fc45.x86_64 x86_64 GNU/Linux
+QEMU emulator version 11.1.4 (qemu-11.1.4-1.fc45)
+Copyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers
+Python 3.12.16
+Python 3.15.3
+ruff 0.15.15
+0d6d073828e62677c31d08079631fc29a2d64c5b7f408618700ec02dde8d9882  /boot/vmlinuz-7.3.10-300.fc45.x86_64
+0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4  code-companion-rs/target/round42/code-companion
+0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4  code-companion-rs/target/release/code-companion

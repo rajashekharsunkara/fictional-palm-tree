@@ -1,0 +1,56 @@
+{
+  "binary": "95ba66613c583ac150853e81a99d56fa32a7d9359a72ced20e86c17654ac9391",
+  "cases": [
+    {
+      "case": "overlap",
+      "first": "write",
+      "second": "write_file",
+      "refused": false,
+      "receipts": 1,
+      "receipt_matches_disk": true,
+      "overlaps": true,
+      "revision": 1,
+      "finished": 3,
+      "ledger_matched": true,
+      "second_refused": true,
+      "preserved_second": true,
+      "journal_correct": true,
+      "restart_recovered": true,
+      "safe": true
+    },
+    {
+      "case": "overlap",
+      "first": "undo",
+      "second": "write_file",
+      "refused": false,
+      "receipts": 1,
+      "receipt_matches_disk": true,
+      "overlaps": true,
+      "revision": 1,
+      "finished": 3,
+      "ledger_matched": true,
+      "second_refused": true,
+      "preserved_second": true,
+      "journal_correct": true,
+      "restart_recovered": true,
+      "safe": true
+    },
+    {
+      "case": "overlap",
+      "first": "undo",
+      "second": "undo_last_edit",
+      "refused": false,
+      "receipts": 1,
+      "receipt_matches_disk": true,
+      "overlaps": true,
+      "revision": 1,
+      "finished": 3,
+      "ledger_matched": true,
+      "second_refused": true,
+      "preserved_second": true,
+      "journal_correct": true,
+      "restart_recovered": true,
+      "safe": true
+    }
+  ]
+}

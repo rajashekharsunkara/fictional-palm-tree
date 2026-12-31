@@ -1,0 +1,28 @@
+test_cancel_oversize_and_revision (__main__.Trial.test_cancel_oversize_and_revision) ... ok
+test_changed_ledger_is_not_evidence (__main__.Trial.test_changed_ledger_is_not_evidence) ... ok
+test_changes_during_checkpoint (__main__.Trial.test_changes_during_checkpoint) ... ok
+test_crash_before_journal (__main__.Trial.test_crash_before_journal) ... ok
+test_failed_begin_and_independent_reset (__main__.Trial.test_failed_begin_and_independent_reset) ... ok
+test_failed_ledger_append_after_effect (__main__.Trial.test_failed_ledger_append_after_effect) ... ok
+test_git_dirty_and_unindexed (__main__.Trial.test_git_dirty_and_unindexed) ... ok
+test_lost_finish_is_not_success (__main__.Trial.test_lost_finish_is_not_success) ... ok
+test_missing_ledger_after_success (__main__.Trial.test_missing_ledger_after_success) ... ok
+test_stale_reply_and_wrong_copy (__main__.Trial.test_stale_reply_and_wrong_copy) ... ok
+test_todomvc_two_sessions_and_reset (__main__.Trial.test_todomvc_two_sessions_and_reset) ... ERROR
+
+======================================================================
+ERROR: test_todomvc_two_sessions_and_reset (__main__.Trial.test_todomvc_two_sessions_and_reset)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/rajashekharsunkara/Documents/code-companion/evaluation/stage1/exercise.py", line 116, in test_todomvc_two_sessions_and_reset
+    prepare(Path(os.environ["TODOMVC_CHECKOUT"]), self.owner)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 729, in __getitem__
+KeyError: 'TODOMVC_CHECKOUT'
+
+----------------------------------------------------------------------
+Ran 11 tests in 5.460s
+
+FAILED (errors=1)
+binary 2d4d4b16a605bf2880db4298c49c502e5528b7a3c000f4748a8a705b548e124d
+exit=1

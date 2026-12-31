@@ -1,0 +1,690 @@
+{
+  "schema": 2,
+  "label": "combined_55-4w",
+  "frozen_spec_sha256": "194ae0b1f02c36149874d1a8141d6b5f4775e01e3bd6f42ec3e4493335b8acfa",
+  "binary_path": "/var/tmp/cc-r55-Ye3kKN2A/bins/code-companion-plain",
+  "binary_sha256": "cea729ba4f36ab2663facb78956d4ae1b8320901976e3f8de605eb24ba8d0bd0",
+  "build_inputs_sha256": "696ee74ccf9aa3c49b130a15b4e623bbea7be8c90e0cebd29ca3ba07f56fe0e0",
+  "workers": 4,
+  "worker_propagation": {
+    "cli_workers_arg": 4,
+    "env_TOKIO_WORKER_THREADS_passed_to_children": "4",
+    "env_TRIAL_TEST_WORKERS": "4",
+    "proc_comm_observation": {
+      "requested_workers": 4,
+      "observed": {
+        "pid": 2769301,
+        "tokio_rt_threads": 5,
+        "tokio_comms": [
+          "tokio-rt-worker",
+          "tokio-rt-worker",
+          "tokio-rt-worker",
+          "tokio-rt-worker",
+          "tokio-rt-worker"
+        ],
+        "all_thread_comms": [
+          "code-companion-",
+          "tokio-rt-worker",
+          "tokio-rt-worker",
+          "tokio-rt-worker",
+          "tokio-rt-worker",
+          "tokio-rt-worker"
+        ],
+        "all_threads": 6
+      },
+      "comparison_workers": 1,
+      "comparison_observed": {
+        "pid": 2769310,
+        "tokio_rt_threads": 2,
+        "tokio_comms": [
+          "tokio-rt-worker",
+          "tokio-rt-worker"
+        ],
+        "all_thread_comms": [
+          "code-companion-",
+          "tokio-rt-worker",
+          "tokio-rt-worker"
+        ],
+        "all_threads": 3
+      },
+      "thread_delta": 3,
+      "expected_delta": 3,
+      "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+    }
+  },
+  "mode": "full",
+  "platform": "linux-x86_64",
+  "kernel": "7.3.10-300.fc45.x86_64",
+  "python_version": "3.15.3",
+  "execution_env": "host",
+  "run_mode": "local",
+  "bwrap": {
+    "available": true,
+    "bwrap_path": "/usr/bin/bwrap",
+    "returncode": 0,
+    "stderr": ""
+  },
+  "run_complete": true,
+  "interrupted": false,
+  "original_21_counts": {
+    "passed": 19,
+    "failed": 2,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 0
+  },
+  "diagnostic_6_counts": {
+    "passed": 1,
+    "failed": 5,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 0
+  },
+  "counts": {
+    "passed": 20,
+    "failed": 7,
+    "ignored": 0,
+    "filtered": 0,
+    "unverified": 0
+  },
+  "checks": [
+    {
+      "check_id": "meta_worker_propagation",
+      "suite": "original_21",
+      "requirement_ids": [],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 131.95,
+      "details": {
+        "requested_workers": 4,
+        "observed": {
+          "pid": 2769301,
+          "tokio_rt_threads": 5,
+          "tokio_comms": [
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_thread_comms": [
+            "code-companion-",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_threads": 6
+        },
+        "comparison_workers": 1,
+        "comparison_observed": {
+          "pid": 2769310,
+          "tokio_rt_threads": 2,
+          "tokio_comms": [
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_thread_comms": [
+            "code-companion-",
+            "tokio-rt-worker",
+            "tokio-rt-worker"
+          ],
+          "all_threads": 3
+        },
+        "thread_delta": 3,
+        "expected_delta": 3,
+        "note": "rmcp stdio adds blocking pool thread(s) sharing the tokio-rt-worker comm name"
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_ordinary_observation",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-OBS-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 386.36,
+      "details": {
+        "task_dir_perm": {
+          "exists": true,
+          "mode": "0o700",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o700"
+        },
+        "task_file_perm": {
+          "exists": true,
+          "mode": "0o600",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o600"
+        },
+        "ledger_count": 4,
+        "leaks": [],
+        "fs_diff": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "app.py"
+          ]
+        }
+      }
+    },
+    {
+      "check_id": "e2e_unobserved_vs_unchanged",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-OBS-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 254.19,
+      "details": {
+        "unobserved_changed_paths": [
+          "app.py"
+        ],
+        "deleted_ledger_completion": "unknown",
+        "deleted_ledger_matched": false
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_client_and_workspace_switch",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-OBS-03"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 744.71,
+      "details": {
+        "a_undo_tools": [
+          "write_file",
+          "run_command"
+        ],
+        "b_undo_tools": [],
+        "task_calls": 4
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_trial_selected_output",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-TRIAL-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 422.6,
+      "details": {
+        "tool_names": [
+          "undo_last_edit",
+          "view_file",
+          "write_file"
+        ],
+        "source_unchanged": true,
+        "git_index_unchanged": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_trial_reset_and_retry_key",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-TRIAL-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 499.06,
+      "details": {
+        "replay_blocked": true,
+        "fresh_key_allowed": true,
+        "reset_new_id": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_provisional_goal_no_echo",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-TRIAL-03"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 574.04,
+      "details": {
+        "non_tty_refused": true,
+        "drift_refused": true,
+        "no_echo": true,
+        "provisional_only": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_revision_and_link",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-LINK-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 419.74,
+      "details": {
+        "twin_refused": true,
+        "matched_start": true,
+        "same_bytes_replace_unresolved": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_cancellation_and_late_completion",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-CANCEL-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 173.07,
+      "details": {
+        "cancelled_write_blocked": true,
+        "reply_77_count": 0,
+        "outcome_status": "error",
+        "cancellation_observed": true,
+        "file_untouched": true,
+        "undo_empty": true
+      }
+    },
+    {
+      "check_id": "e2e_lifecycle_undo_restart_and_caches",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-UNDO-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 563.96,
+      "details": {
+        "in_session_undo": true,
+        "restart_undo": true,
+        "later_edit_preserved": true,
+        "caches_intact": true
+      }
+    },
+    {
+      "check_id": "e2e_provider_clean_git",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-PROV-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 468.6,
+      "details": {
+        "git_head_and_index_intact": true,
+        "verify_rc": 0
+      }
+    },
+    {
+      "check_id": "e2e_provider_dirty_git",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-PROV-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 584.24,
+      "details": {
+        "index_preserved": true,
+        "unstaged_restored": true,
+        "index_reset_breaks_link": true
+      }
+    },
+    {
+      "check_id": "e2e_provider_plain_folder",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-PROV-01",
+        "S1-PROV-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 407.98,
+      "details": {
+        "git_never_initialized": true,
+        "verify_rc": 1,
+        "hook_stop_rc": 1,
+        "plain_folder_verify_provider_present": false,
+        "note": "Honest refusal passes S1-PROV-01; non-Git verify provider gap tracked separately under S1-PROV-02."
+      }
+    },
+    {
+      "check_id": "e2e_provider_selected_excluded_and_nested_git",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-PROV-03"
+      ],
+      "status": "fail",
+      "error": "AssertionError at line 839: assert not c.call_tool(\"write_file\", {\"file_path\": \"dist/bundle.js\", \"content\": DIST_V1})[1]",
+      "unreached_assertions": [
+        "post_restart_undo_excluded_dist",
+        "hostile_fsmonitor_blocked",
+        "nested_repositories_meta",
+        "dist_omitted_in_baseline"
+      ],
+      "duration_ms": 265.58,
+      "details": {
+        "assertion_line": 839,
+        "assertion_source": "assert not c.call_tool(\"write_file\", {\"file_path\": \"dist/bundle.js\", \"content\": DIST_V1})[1]"
+      }
+    },
+    {
+      "check_id": "e2e_provider_unavailable_snapshots_and_rollover",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-PROV-04"
+      ],
+      "status": "fail",
+      "error": "S1-PROV-04 gap present (live bytes safe): rs04_doctor_rc=0, rs04_status_checks_cp=False, rs02_second_undo_is_error=False, rs02_msg=\"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\"",
+      "unreached_assertions": [],
+      "duration_ms": 58614.79,
+      "details": {
+        "rs04_doctor_rc": 0,
+        "rs04_status_checks_cp": false,
+        "rs02_second_undo_is_error": false,
+        "rs02_msg": "Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.",
+        "live_bytes_safe": true
+      }
+    },
+    {
+      "check_id": "e2e_provider_unexpected_extra_roots",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-EXTRA-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 143.62,
+      "details": {
+        "unpermitted_refused": true,
+        "symlink_escape_refused": true,
+        "root_swap_refused": true,
+        "leaks": []
+      }
+    },
+    {
+      "check_id": "e2e_isolation_working_bwrap",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-ISOL-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 706.51,
+      "details": {
+        "bwrap_run_command": "pass",
+        "verify_run_tests": "pass",
+        "decoy_masked": true,
+        "marker_inaccessible": true,
+        "leaks": []
+      }
+    },
+    {
+      "check_id": "e2e_isolation_restricted_and_forced_fail",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-ISOL-02"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 484.84,
+      "details": {
+        "force_cleanroom_fail": {
+          "run_command_refused": true,
+          "verify_rc": 1,
+          "hook_stop_rc": 2,
+          "side_effect_created": false,
+          "doctor_rc": 0,
+          "doctor_warned_unavailable": true
+        },
+        "force_landlock_fail": {
+          "run_command_refused": true,
+          "verify_rc": 1,
+          "hook_stop_rc": 2,
+          "side_effect_created": false,
+          "doctor_rc": 0,
+          "doctor_warned_unavailable": true
+        }
+      }
+    },
+    {
+      "check_id": "e2e_stop_semantics_and_tamper",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-STOP-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 1500.9,
+      "details": {
+        "tamper_stop_rc": 2,
+        "clean_stop_rc": 0,
+        "static_only_ran_tests": false
+      }
+    },
+    {
+      "check_id": "e2e_security_invariants_and_no_optout",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-SEC-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 34.37,
+      "details": {
+        "observe_task_refuses_unsafe_no_sandbox": true,
+        "replay_optout_used": false
+      }
+    },
+    {
+      "check_id": "e2e_privacy_permission_error_injection",
+      "suite": "original_21",
+      "requirement_ids": [
+        "S1-PRIV-01"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 72.44,
+      "details": {
+        "default_token_dir_perm": {
+          "exists": true,
+          "mode": "0o700",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o700"
+        },
+        "default_tokens_file_perm": {
+          "exists": true,
+          "mode": "0o600",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o600"
+        },
+        "default_hook_dir_perm": {
+          "exists": true,
+          "mode": "0o700",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o700"
+        },
+        "default_hook_key_perm": {
+          "exists": true,
+          "mode": "0o600",
+          "uid_matches": true,
+          "is_symlink": false,
+          "owner_only": true,
+          "expected_max_perm": "0o600"
+        },
+        "injected_token_create_dir_only": {
+          "returncode": 1,
+          "injected_syscalls": 1,
+          "injected_calls": [
+            "chmod:/var/tmp/cc-acc54-run-8fx1npwg/cc-agent4-case-43neg1a0/cfg-tok-fail"
+          ],
+          "config_dir_after": {
+            "exists": true,
+            "mode": "0o755",
+            "uid_matches": true,
+            "is_symlink": false,
+            "owner_only": false,
+            "expected_max_perm": "0o700"
+          },
+          "tokens_file_exists": false
+        },
+        "injected_hook_install": {
+          "returncode": 1,
+          "injected_syscalls": 1,
+          "injected_calls": [
+            "chmod:/var/tmp/cc-acc54-run-8fx1npwg/cc-agent4-case-43neg1a0/cfg-hk-fail"
+          ],
+          "config_dir_after": {
+            "exists": true,
+            "mode": "0o755",
+            "uid_matches": true,
+            "is_symlink": false,
+            "owner_only": false,
+            "expected_max_perm": "0o700"
+          },
+          "hook_key_after": {
+            "exists": false,
+            "mode": null,
+            "owner_only": false,
+            "expected": "0o600"
+          }
+        }
+      }
+    },
+    {
+      "check_id": "diag_excluded_ordinary_write",
+      "suite": "diagnostic_6",
+      "requirement_ids": [
+        "S1-PROV-03"
+      ],
+      "status": "fail",
+      "error": "ordinary write to excluded dist/bundle.js refused (bytes intact): Error: Pre-edit capture excluded 'dist/bundle.js' from shadow-git checkpoints; recovery cannot be verified or promised. No change attempted.",
+      "unreached_assertions": [],
+      "duration_ms": 113.22,
+      "details": {
+        "ordinary_write_is_error": true,
+        "ordinary_write_msg": "Error: Pre-edit capture excluded 'dist/bundle.js' from shadow-git checkpoints; recovery cannot be verified or promised. No change attempted.",
+        "bytes_unchanged_on_refusal": true
+      }
+    },
+    {
+      "check_id": "diag_excluded_permitted_selected_output",
+      "suite": "diagnostic_6",
+      "requirement_ids": [
+        "S1-PROV-03"
+      ],
+      "status": "pass",
+      "error": null,
+      "unreached_assertions": [],
+      "duration_ms": 417.69,
+      "details": {
+        "selected_output": "dist/bundle.js",
+        "trial_write_ok": true,
+        "unselected_excluded_write_refused": true,
+        "trial_restart_undo_ok": true,
+        "source_project_unchanged": true
+      }
+    },
+    {
+      "check_id": "diag_nested_git_boundaries",
+      "suite": "diagnostic_6",
+      "requirement_ids": [
+        "S1-PROV-03"
+      ],
+      "status": "fail",
+      "error": "verify JSON report missing nested_repositories metadata",
+      "unreached_assertions": [],
+      "duration_ms": 144.4,
+      "details": {
+        "task_start_nested_refused": true,
+        "trial_create_nested_refused": true,
+        "nested_git_config_write_refused": true,
+        "hostile_fsmonitor_blocked": true,
+        "nested_repositories_meta": false,
+        "verify_rc": 0
+      }
+    },
+    {
+      "check_id": "diag_tracked_dist_baseline_verify",
+      "suite": "diagnostic_6",
+      "requirement_ids": [
+        "S1-PROV-03"
+      ],
+      "status": "fail",
+      "error": "tracked dist/bundle.js omitted in verify baseline rerun",
+      "unreached_assertions": [],
+      "duration_ms": 566.71,
+      "details": {
+        "baseline_rows_count": 1,
+        "dist_omitted_in_baseline": true,
+        "verify_rc": 1
+      }
+    },
+    {
+      "check_id": "diag_missing_snapshot_rs04",
+      "suite": "diagnostic_6",
+      "requirement_ids": [
+        "S1-PROV-04"
+      ],
+      "status": "fail",
+      "error": "rs_04 gap: rs04_doctor_rc=0, rs04_status_checks_cp=False",
+      "unreached_assertions": [],
+      "duration_ms": 342.45,
+      "details": {
+        "live_bytes_safe": true,
+        "undo_refused": true,
+        "rs04_status_checks_cp": false,
+        "rs04_doctor_rc": 0
+      }
+    },
+    {
+      "check_id": "diag_rollover_incomplete_undo_rs02",
+      "suite": "diagnostic_6",
+      "requirement_ids": [
+        "S1-PROV-04"
+      ],
+      "status": "fail",
+      "error": "rs_02 gap: second undo returned isError=False with msg=\"Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone.\"",
+      "unreached_assertions": [],
+      "duration_ms": 54153.49,
+      "details": {
+        "first_undo_ok": true,
+        "live_bytes_safe": true,
+        "rs02_second_undo_is_error": false,
+        "rs02_msg": "Nothing to undo for 'mixed.txt': all recorded AI edits have already been undone."
+      }
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "binary": "bf44d256fee3e97368088980e2aba8b4af5bec086d00f9d2396029c15ca35b35",
+  "workers": 4,
+  "total": 18,
+  "passed": [
+    {
+      "kind": "fd_reopen",
+      "route": "write",
+      "fd_kind": "O_RDONLY",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "write",
+      "fd_kind": "O_PATH",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "replace",
+      "fd_kind": "O_RDONLY",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "replace",
+      "fd_kind": "O_PATH",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "undo",
+      "fd_kind": "O_RDONLY",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "undo",
+      "fd_kind": "O_PATH",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "restart",
+      "fd_kind": "O_RDONLY",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "restart",
+      "fd_kind": "O_PATH",
+      "path": "src/app.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "delete",
+      "fd_kind": "O_RDONLY",
+      "path": "pkg/sub/created.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "delete",
+      "fd_kind": "O_PATH",
+      "path": "pkg/sub/created.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "remove",
+      "fd_kind": "O_RDONLY",
+      "path": "pkg/sub/created.py",
+      "sealed": true
+    },
+    {
+      "kind": "fd_reopen",
+      "route": "remove",
+      "fd_kind": "O_PATH",
+      "path": "pkg/sub/created.py",
+      "sealed": true
+    },
+    {
+      "kind": "mode_preserved",
+      "mode": "0o600",
+      "sealed": true
+    },
+    {
+      "kind": "mode_preserved",
+      "mode": "0o640",
+      "sealed": true
+    },
+    {
+      "kind": "mode_preserved",
+      "mode": "0o644",
+      "sealed": true
+    },
+    {
+      "kind": "mode_preserved",
+      "mode": "0o755",
+      "sealed": true
+    },
+    {
+      "kind": "rollback_mode",
+      "competing": false,
+      "ok": true
+    },
+    {
+      "kind": "rollback_mode",
+      "competing": true,
+      "ok": true
+    }
+  ],
+  "failed": [],
+  "exit_code": 0
+}

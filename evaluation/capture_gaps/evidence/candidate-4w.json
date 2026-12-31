@@ -1,0 +1,523 @@
+{
+  "binary": "<tmp>/candidate",
+  "binary_sha256": "d5e77863235f9ca23d70047ee191f4290a4e2abd38f83fc5723e227155e52f59",
+  "workers": 4,
+  "summary": {
+    "total": 30,
+    "passed": 30,
+    "failed": 0,
+    "unverified": 0,
+    "ignored": 0,
+    "by_group": {
+      "digest": {
+        "passed": 7,
+        "failed": 0,
+        "total": 7
+      },
+      "preedit": {
+        "passed": 9,
+        "failed": 0,
+        "total": 9
+      },
+      "snapshot": {
+        "passed": 5,
+        "failed": 0,
+        "total": 5
+      },
+      "journal": {
+        "passed": 4,
+        "failed": 0,
+        "total": 4
+      },
+      "restart": {
+        "passed": 5,
+        "failed": 0,
+        "total": 5
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "digest_complete_clean_command",
+      "group": "digest",
+      "passed": true,
+      "expected": "Clean command reports capture=complete, recoverable=true, allowed ledger, and completed task status.",
+      "falsifier": "Any error, missing capture=complete metadata, or unrecorded target.txt write disproves it.",
+      "observed": {
+        "isError": false,
+        "capture": "complete",
+        "recoverable": true,
+        "ledger_status": "allowed",
+        "files_written": [
+          "target.txt"
+        ],
+        "task_completion": "completed"
+      }
+    },
+    {
+      "id": "digest_excluded_dir_command",
+      "group": "digest",
+      "passed": true,
+      "expected": "Command in workspace with dist/ and symlink reports capture=excluded while recording covered writes.",
+      "falsifier": "Reporting capture=complete or leaking dist/bundle.js into covered writes disproves it.",
+      "observed": {
+        "isError": false,
+        "capture": "excluded",
+        "files_written": [
+          "target.txt"
+        ]
+      }
+    },
+    {
+      "id": "digest_partial_unreadable_file_created",
+      "group": "digest",
+      "passed": true,
+      "expected": "Command modifying target.txt and creating chmod-0000 locked.txt reports isError=true, capture=partial, recoverable=false, preserves target.txt write, and never marks task completed.",
+      "falsifier": "Returning isError=false, status=allowed, completion=completed, or fabricating locked.txt diff disproves it.",
+      "observed": {
+        "isError": true,
+        "capture": "partial",
+        "completion_meta": "partial",
+        "recoverable": false,
+        "first_block_warns": true,
+        "ledger_status": "error",
+        "files_written": [
+          "target.txt"
+        ],
+        "task_completion": "partial"
+      }
+    },
+    {
+      "id": "digest_partial_existing_file_chmod_0000",
+      "group": "digest",
+      "passed": true,
+      "expected": "Command making existing note.txt unreadable (chmod 0000) reports capture=partial error and NEVER emits a fabricated deletion or unchanged/completed status.",
+      "falsifier": "Emitting delete for note.txt, returning isError=false, or reporting completion=completed disproves it.",
+      "observed": {
+        "isError": true,
+        "capture": "partial",
+        "completion_meta": "unknown",
+        "recoverable": false,
+        "fabricated_delete": false,
+        "ledger_status": "error",
+        "task_completion": "unknown"
+      }
+    },
+    {
+      "id": "digest_partial_unreadable_subdir",
+      "group": "digest",
+      "passed": true,
+      "expected": "Command creating an unreadable chmod-0000 subdirectory reports isError=true, capture=partial, recoverable=false, and non-completed task status.",
+      "falsifier": "Returning isError=false or completion=completed disproves it.",
+      "observed": {
+        "isError": true,
+        "capture": "partial",
+        "recoverable": false,
+        "ledger_status": "error",
+        "task_completion": "unknown"
+      }
+    },
+    {
+      "id": "digest_partial_readonly_preexisting_unreadable",
+      "group": "digest",
+      "passed": true,
+      "expected": "Read-only command in workspace with readable target.txt and chmod-0000 locked.txt reports isError=true, capture=partial, completion=unknown.",
+      "falsifier": "Returning isError=false, status=allowed, or completion=completed disproves it.",
+      "observed": {
+        "isError": true,
+        "capture": "partial",
+        "completion_meta": "unknown",
+        "recoverable": false,
+        "ledger_status": "error",
+        "task_completion": "unknown"
+      }
+    },
+    {
+      "id": "digest_failed_zero_readable_files",
+      "group": "digest",
+      "passed": true,
+      "expected": "Workspace with only chmod-0000 unreadable file reports isError=true, capture=failed, recoverable=false, never empty-map allowed success.",
+      "falsifier": "Returning isError=false, capture!=failed, or status=allowed disproves it.",
+      "observed": {
+        "isError": true,
+        "capture": "failed",
+        "completion_meta": "unknown",
+        "recoverable": false,
+        "first_block_warns": true,
+        "ledger_status": "error"
+      }
+    },
+    {
+      "id": "preedit_complete_write_and_replace",
+      "group": "preedit",
+      "passed": true,
+      "expected": "Normal write_file and replace_lines verify pre-edit snapshot readability/identity, report capture=complete + recoverable=true, and undo cleanly after restart.",
+      "falsifier": "Missing capture/recoverable metadata or failed post-restart restore disproves it.",
+      "observed": {
+        "write_capture": "complete",
+        "write_recoverable": true,
+        "replace_capture": "complete",
+        "replace_recoverable": true,
+        "undo1_err": false,
+        "undo2_err": false,
+        "restored_mid": true,
+        "restored_final": true
+      }
+    },
+    {
+      "id": "preedit_failed_write_file",
+      "group": "preedit",
+      "passed": true,
+      "expected": "Broken checkpoints.git causes write_file to refuse BEFORE mutating target.txt with capture=failed, recoverable=false, and 0 writes.",
+      "falsifier": "Mutating target.txt on disk or omitting capture=failed disproves it.",
+      "observed": {
+        "tool": "write_file",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_untouched": true,
+        "ledger_writes": 0,
+        "journal_exists": false
+      }
+    },
+    {
+      "id": "preedit_failed_replace_content",
+      "group": "preedit",
+      "passed": true,
+      "expected": "Broken checkpoints.git causes replace_content to refuse BEFORE mutating target.txt with capture=failed, recoverable=false.",
+      "falsifier": "Mutating target.txt on disk or omitting capture=failed disproves it.",
+      "observed": {
+        "tool": "replace_content",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_untouched": true,
+        "ledger_writes": 0,
+        "journal_exists": false
+      }
+    },
+    {
+      "id": "preedit_failed_replace_lines",
+      "group": "preedit",
+      "passed": true,
+      "expected": "Broken checkpoints.git causes replace_lines to refuse BEFORE mutating target.txt with capture=failed, recoverable=false.",
+      "falsifier": "Mutating target.txt on disk or omitting capture=failed disproves it.",
+      "observed": {
+        "tool": "replace_lines",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_untouched": true,
+        "ledger_writes": 0,
+        "journal_exists": false
+      }
+    },
+    {
+      "id": "preedit_failed_replace_symbol",
+      "group": "preedit",
+      "passed": true,
+      "expected": "Broken checkpoints.git causes replace_symbol to refuse BEFORE mutating app.py with capture=failed, recoverable=false.",
+      "falsifier": "Mutating app.py on disk or omitting capture=failed disproves it.",
+      "observed": {
+        "tool": "replace_symbol",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_untouched": true,
+        "ledger_writes": 0,
+        "journal_exists": false
+      }
+    },
+    {
+      "id": "preedit_failed_run_command",
+      "group": "preedit",
+      "passed": true,
+      "expected": "Broken checkpoints.git causes writable run_command to refuse BEFORE spawning command, leaving target.txt untouched with capture=failed.",
+      "falsifier": "Spawning command and mutating target.txt disproves it.",
+      "observed": {
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_untouched": true
+      }
+    },
+    {
+      "id": "preedit_excluded_gitignored",
+      "group": "preedit",
+      "passed": true,
+      "expected": "write_file targeting .gitignore-excluded existing file refuses with capture=excluded (distinct from failed), recoverable=false, file untouched, no false journal.",
+      "falsifier": "Overwriting ignored.txt, creating a misleading journal record, or misclassifying as failed/complete disproves it.",
+      "observed": {
+        "target": "ignored.txt",
+        "isError": true,
+        "capture": "excluded",
+        "recoverable": false,
+        "file_untouched": true,
+        "false_journal_created": false
+      }
+    },
+    {
+      "id": "preedit_excluded_dist",
+      "group": "preedit",
+      "passed": true,
+      "expected": "write_file targeting checkpoint-excluded dist/app.js refuses with capture=excluded, recoverable=false, file untouched, no false journal.",
+      "falsifier": "Overwriting dist/app.js or promising recovery via journal disproves it.",
+      "observed": {
+        "target": "dist/app.js",
+        "isError": true,
+        "capture": "excluded",
+        "recoverable": false,
+        "file_untouched": true,
+        "false_journal_created": false
+      }
+    },
+    {
+      "id": "preedit_excluded_pyc",
+      "group": "preedit",
+      "passed": true,
+      "expected": "write_file targeting checkpoint-excluded cache.pyc refuses with capture=excluded, recoverable=false, file untouched, no false journal.",
+      "falsifier": "Overwriting cache.pyc or promising recovery via journal disproves it.",
+      "observed": {
+        "target": "cache.pyc",
+        "isError": true,
+        "capture": "excluded",
+        "recoverable": false,
+        "file_untouched": true,
+        "false_journal_created": false
+      }
+    },
+    {
+      "id": "snapshot_reused_head_missing_blob",
+      "group": "snapshot",
+      "passed": true,
+      "expected": "Deleting target.txt loose blob from cached HEAD in checkpoints.git is caught BEFORE write_file mutates target.txt (capture=failed, recoverable=false).",
+      "falsifier": "Accepting cached HEAD without blob readback and overwriting target.txt disproves it.",
+      "observed": {
+        "damage": "delete",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_untouched": true
+      }
+    },
+    {
+      "id": "snapshot_reused_head_corrupt_blob",
+      "group": "snapshot",
+      "passed": true,
+      "expected": "Corrupting target.txt loose blob in cached HEAD is caught BEFORE write_file mutates target.txt (capture=failed, recoverable=false).",
+      "falsifier": "Accepting corrupt cached blob and overwriting target.txt disproves it.",
+      "observed": {
+        "damage": "corrupt",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_untouched": true
+      }
+    },
+    {
+      "id": "snapshot_undo_targeted_missing_blob",
+      "group": "snapshot",
+      "passed": true,
+      "expected": "Targeted post-restart undo_last_edit refuses when target.txt blob is missing in checkpoints.git (capture=failed, recoverable=false, disk & journal unchanged).",
+      "falsifier": "Mutating disk, mutating journal, or omitting capture=failed/recoverable=false disproves it.",
+      "observed": {
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "file_preserved": true,
+        "journal_unchanged": true
+      }
+    },
+    {
+      "id": "snapshot_undo_batch_corrupt_second_blob",
+      "group": "snapshot",
+      "passed": true,
+      "expected": "Untargeted post-restart batch undo verifies ALL blobs upfront; corrupt b.txt blob refuses BEFORE modifying a.txt (0 writes, both files & journal untouched).",
+      "falsifier": "Restoring a.txt before discovering b.txt's corrupt blob disproves it.",
+      "observed": {
+        "mode": "corrupt-blob",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "a_untouched": true,
+        "b_untouched": true,
+        "undo_writes": 0,
+        "journal_unchanged": true
+      }
+    },
+    {
+      "id": "snapshot_undo_batch_identity_mismatch",
+      "group": "snapshot",
+      "passed": true,
+      "expected": "Untargeted post-restart batch undo verifies pre-image SHA-256 identity upfront; tampered b.txt before_sha256 refuses BEFORE modifying a.txt.",
+      "falsifier": "Restoring a.txt before discovering b.txt's identity mismatch disproves it.",
+      "observed": {
+        "mode": "identity-mismatch",
+        "isError": true,
+        "capture": "failed",
+        "recoverable": false,
+        "a_untouched": true,
+        "b_untouched": true,
+        "undo_writes": 0,
+        "journal_unchanged": true
+      }
+    },
+    {
+      "id": "journal_missing_append_write_file",
+      "group": "journal",
+      "passed": true,
+      "expected": "Blocked undo_journal.json append reports partial + recoverable=false, and post-restart undo refuses honestly citing missing journal (never 'no AI edit is recorded').",
+      "falsifier": "Post-restart undo claiming 'no AI edit is recorded' or omitting recoverable=false disproves it.",
+      "observed": {
+        "write_isError": true,
+        "write_completion": "partial",
+        "write_recoverable": false,
+        "undo_isError": true,
+        "undo_recoverable": false,
+        "undo_lied_no_ai_edit": false,
+        "undo_mentions_journal_gap": true,
+        "file_preserved": true
+      }
+    },
+    {
+      "id": "journal_missing_append_command",
+      "group": "journal",
+      "passed": true,
+      "expected": "Blocked undo_journal.json append on run_command reports partial + recoverable=false, and post-restart undo refuses honestly (never 'no AI edit is recorded').",
+      "falsifier": "Post-restart undo claiming 'no AI edit is recorded' or omitting recoverable=false disproves it.",
+      "observed": {
+        "cmd_isError": true,
+        "cmd_completion": "partial",
+        "cmd_recoverable": false,
+        "undo_isError": true,
+        "undo_recoverable": false,
+        "undo_lied_no_ai_edit": false,
+        "file_preserved": true
+      }
+    },
+    {
+      "id": "journal_truncated_zero_bytes",
+      "group": "journal",
+      "passed": true,
+      "expected": "0-byte truncated undo_journal.json is rejected as empty/truncated on both undo and write_file (never silently treated as empty or overwritten as id=1).",
+      "falsifier": "Treating 0-byte undo_journal.json as empty history or overwriting it with id=1 disproves it.",
+      "observed": {
+        "undo_isError": true,
+        "undo_cites_truncated_or_failed_read": true,
+        "write_isError": true,
+        "write_completion": "partial",
+        "write_recoverable": false,
+        "journal_not_silently_overwritten": true
+      }
+    },
+    {
+      "id": "journal_deleted_after_allowed_write",
+      "group": "journal",
+      "passed": true,
+      "expected": "Deleting undo_journal.json after an Allowed write flags task status unknown + journal_conflict=true and refuses post-restart undo with recoverable=false.",
+      "falsifier": "Task status remaining completed or undo omitting recoverable=false disproves it.",
+      "observed": {
+        "task_completion": "unknown",
+        "journal_conflict": true,
+        "undo_isError": true,
+        "undo_recoverable": false,
+        "file_preserved": true
+      }
+    },
+    {
+      "id": "restart_mid_op_ordinary_before_write",
+      "group": "restart",
+      "passed": true,
+      "expected": "SIGKILL mid-operation at checkpoints.lock leaves in_progress in operations.json, and restarting a server durably transitions it to state=incomplete + interrupted_on_restart=true.",
+      "falsifier": "Missing operations.json record or failing to mark state=incomplete on restart disproves it.",
+      "observed": {
+        "kill_rc": -9,
+        "before_kill_states": [
+          "in_progress"
+        ],
+        "after_restart_states": [
+          "incomplete"
+        ],
+        "interrupted_flags": [
+          true
+        ],
+        "file_still_before": true
+      }
+    },
+    {
+      "id": "restart_mid_op_ordinary_after_write",
+      "group": "restart",
+      "passed": true,
+      "expected": "SIGKILL after disk write at undo_journal.json.lock is marked state=incomplete on restart, and undo_last_edit refuses citing the interrupted incomplete op (never 'no AI edit is recorded').",
+      "falsifier": "Failing to mark state=incomplete or undo lying 'no AI edit is recorded' disproves it.",
+      "observed": {
+        "kill_rc": -9,
+        "before_kill_states": [
+          "in_progress"
+        ],
+        "reconciled_state": "incomplete",
+        "interrupted_on_restart": true,
+        "undo_isError": true,
+        "undo_recoverable": false,
+        "undo_mentions_incomplete": true,
+        "undo_lied_no_ai_edit": false,
+        "file_preserved": true
+      }
+    },
+    {
+      "id": "restart_mid_op_ordinary_command",
+      "group": "restart",
+      "passed": true,
+      "expected": "SIGKILL mid-run_command at undo_journal.json.lock is marked state=incomplete on restart and blocks false recovery claims on undo_last_edit.",
+      "falsifier": "Failing to mark run_command incomplete on restart disproves it.",
+      "observed": {
+        "kill_rc": -9,
+        "before_kill_states": [
+          "in_progress"
+        ],
+        "reconciled_tool": "run_command",
+        "reconciled_state": "incomplete",
+        "interrupted_on_restart": true,
+        "undo_isError": true,
+        "undo_mentions_incomplete": true
+      }
+    },
+    {
+      "id": "restart_mid_op_observed_task",
+      "group": "restart",
+      "passed": true,
+      "expected": "SIGKILL under --observe-task marks killed call completion=incomplete + interrupted_on_restart=true + status.incomplete=1 on restart without falsely setting overlaps=true on post-restart calls.",
+      "falsifier": "Leaving completion=unknown, missing incomplete=1, or falsely marking post-restart view_file overlaps=true disproves it.",
+      "observed": {
+        "kill_rc": -9,
+        "task_incomplete_count": 1,
+        "task_unresolved_count": 1,
+        "call0_completion": "incomplete",
+        "call0_interrupted_on_restart": true,
+        "call0_outcome_is_none": true,
+        "call1_overlaps": false,
+        "call1_completion": "completed",
+        "ops_state": "incomplete"
+      }
+    },
+    {
+      "id": "restart_concurrent_live_peer_preserved",
+      "group": "restart",
+      "passed": true,
+      "expected": "Starting a second server while peer 1 is alive mid-operation does NOT falsely mark peer 1's active op incomplete; peer 1 later settles to completed.",
+      "falsifier": "Falsely marking a live peer's in_progress operation as incomplete disproves it.",
+      "observed": {
+        "during_states": [
+          "in_progress"
+        ],
+        "during_interrupted": [
+          false
+        ],
+        "after_states": [
+          "completed"
+        ],
+        "file_final": true
+      }
+    }
+  ]
+}

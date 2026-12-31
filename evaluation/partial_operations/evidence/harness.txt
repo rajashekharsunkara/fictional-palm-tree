@@ -1,0 +1,59 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.76s
+prior
+
+running 11 tests
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... FAILED
+test http_auth_health_redirect_and_revocation ... ok
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... FAILED
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test ordinary_editor_io_failures_never_report_success ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+failures:
+
+---- failed_journal_append_reports_the_write_and_preserves_local_recovery stdout ----
+
+thread 'failed_journal_append_reports_the_write_and_preserves_local_recovery' (183990) panicked at crates/cc-cli/tests/integration_tests.rs:849:5:
+assertion `left == right` failed: missing partial error: {"content":[{"text":"Success: Wrote 7 characters to draft.txt.","type":"text"}],"isError":false}
+  left: Bool(false)
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- interrupted_batch_undo_records_completed_files_and_retries_only_pending_files stdout ----
+
+thread 'interrupted_batch_undo_records_completed_files_and_retries_only_pending_files' (183992) panicked at crates/cc-cli/tests/integration_tests.rs:935:5:
+assertion `left == right` failed: missing earlier restore
+  left: 0
+ right: 1
+
+
+failures:
+    failed_journal_append_reports_the_write_and_preserves_local_recovery
+    interrupted_batch_undo_records_completed_files_and_retries_only_pending_files
+
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+
+release
+
+running 11 tests
+test http_auth_health_redirect_and_revocation ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test failed_journal_append_reports_the_write_and_preserves_local_recovery ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test ordinary_editor_io_failures_never_report_success ... ok
+test interrupted_batch_undo_records_completed_files_and_retries_only_pending_files ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+

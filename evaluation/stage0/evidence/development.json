@@ -1,0 +1,132 @@
+{
+  "owner": "d6e9680775798f58f673bb55d096e61ecc4a8bad362a6d8e09062932f5f2b7e3",
+  "candidate": "dc9673a4d3c606aa24dfed66bcfead617a477ad22d67a3ad2c5a8150136defb2",
+  "files": 24,
+  "changed": [
+    "dist/template.js"
+  ],
+  "observed": [
+    [
+      "<strong>0</strong> tasks left",
+      "<strong>1</strong> task left",
+      "<strong>2</strong> tasks left"
+    ],
+    [
+      "<strong>0</strong> items left",
+      "<strong>1</strong> item left",
+      "<strong>2</strong> items left"
+    ]
+  ],
+  "zero_expected_for_reproduction": "",
+  "predictions": 0,
+  "copies": [
+    {
+      "case": 0,
+      "condition": "stated",
+      "input": "881a8af5de4bcee1f64f1c4d42e5d505b5455fc444d0784dca05c811c66cf7a0",
+      "rubric": "ad53f5d9df726015882e104353e5a18f2f2d74ad38243303153c39411c3c501c"
+    },
+    {
+      "case": 0,
+      "condition": "masked",
+      "input": "d2bc2d69d5194a34017739ad05f1f97aee8405d6b0a85ac72d65e298e145b861",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    },
+    {
+      "case": 0,
+      "condition": "irrelevant",
+      "input": "9c86c0e9fa641d11e87d4bafe6f77d4f0dbe46e2acbd2c73f4cb76241a6c38b3",
+      "rubric": "ad53f5d9df726015882e104353e5a18f2f2d74ad38243303153c39411c3c501c"
+    },
+    {
+      "case": 1,
+      "condition": "stated",
+      "input": "6e3f66be270003c14fb819b5ecf788f2dd4061d0297548a1d913ff4dd0914313",
+      "rubric": "253d12de1ce9f6872362e1e95c81e5208237c89363de4f7cc16acee243e3278d"
+    },
+    {
+      "case": 1,
+      "condition": "masked",
+      "input": "d2bc2d69d5194a34017739ad05f1f97aee8405d6b0a85ac72d65e298e145b861",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    },
+    {
+      "case": 1,
+      "condition": "irrelevant",
+      "input": "6101ad35a1dca477bc1938bd22043df1b368f7bb470599473d4e3fd46cbdc2a5",
+      "rubric": "253d12de1ce9f6872362e1e95c81e5208237c89363de4f7cc16acee243e3278d"
+    },
+    {
+      "case": 2,
+      "condition": "stated",
+      "input": "0ff6496590ad9825a12273c0747f207a3c151e2c4a537f22b33f851c981994a4",
+      "rubric": "57f8283de504956a5a0d38b424eb501f267ed433d6f1f827c089bd6c1ceb0ad9"
+    },
+    {
+      "case": 2,
+      "condition": "masked",
+      "input": "d2bc2d69d5194a34017739ad05f1f97aee8405d6b0a85ac72d65e298e145b861",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    },
+    {
+      "case": 2,
+      "condition": "irrelevant",
+      "input": "9de89efbfaebf4b1a27a255d3bd54ee8457ecb50d26dc36fc52a19e9f73c3d5e",
+      "rubric": "57f8283de504956a5a0d38b424eb501f267ed433d6f1f827c089bd6c1ceb0ad9"
+    },
+    {
+      "case": 3,
+      "condition": "stated",
+      "input": "a85e782adae087d7e212071fd1ebb1632f589ea3447decb2c3375a14dfe0a710",
+      "rubric": "52ef0bbcc6a47c294d4120f99ec299ef6c639c8db2cb404479de11879e694dbc"
+    },
+    {
+      "case": 3,
+      "condition": "masked",
+      "input": "d2bc2d69d5194a34017739ad05f1f97aee8405d6b0a85ac72d65e298e145b861",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    },
+    {
+      "case": 3,
+      "condition": "irrelevant",
+      "input": "bdb214bb988c181558038a5e66202c9fb8e3a53e76bbe01a6bcf8077b44104ef",
+      "rubric": "52ef0bbcc6a47c294d4120f99ec299ef6c639c8db2cb404479de11879e694dbc"
+    },
+    {
+      "case": 4,
+      "condition": "stated",
+      "input": "1efbaaf237f181fac5ece44cd5fe7a5eadef1e794bb5f4881fc114502f76eeba",
+      "rubric": "a388e452c224c341f5be4ee862a7f47402f3e391d49736b192ff3b7096c8bfe4"
+    },
+    {
+      "case": 4,
+      "condition": "masked",
+      "input": "d2bc2d69d5194a34017739ad05f1f97aee8405d6b0a85ac72d65e298e145b861",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    },
+    {
+      "case": 4,
+      "condition": "irrelevant",
+      "input": "e84159a5a78bb1f7aaebbf266e93bda56ecd9862cea34b1f6b241b2787ddc6fb",
+      "rubric": "a388e452c224c341f5be4ee862a7f47402f3e391d49736b192ff3b7096c8bfe4"
+    },
+    {
+      "case": 5,
+      "condition": "stated",
+      "input": "d2bc2d69d5194a34017739ad05f1f97aee8405d6b0a85ac72d65e298e145b861",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    },
+    {
+      "case": 5,
+      "condition": "masked",
+      "input": "d2bc2d69d5194a34017739ad05f1f97aee8405d6b0a85ac72d65e298e145b861",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    },
+    {
+      "case": 5,
+      "condition": "irrelevant",
+      "input": "e428b9fca02c3e3a03df54edd4a4d321bfb69f068eba59d788a0fcb00571708b",
+      "rubric": "fc3da3398c419c99fdfd2a0ce05c15cd04ec3c14e2faaff46dfaffe95c520968"
+    }
+  ]
+}

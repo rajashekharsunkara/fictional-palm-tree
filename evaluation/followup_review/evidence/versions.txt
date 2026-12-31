@@ -1,0 +1,35 @@
+e6fb6db48a58977004b854281ff48a10f32f38be
+Linux 7.3.10-300.fc45.x86_64 x86_64
+Python 3.15.3
+cargo 1.94.1 (29ea6fb6a 2026-03-24)
+rustc 1.94.1 (e408947bf 2026-03-25)
+git version 2.56.1
+bubblewrap 0.13.1
+ruff 0.15.15
+tmux 3.8
+Initial ordinary cargo build before workspace tests
+b7d8f9383538db2d8823e0aec928a4658c64e524a60825d95b0b2c260f185a63
+Tested lab
+3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4  target/debug/code-companion
+61155f47a545b39ecc8208138f16c6e70b9756f0ad5caca35586d5884e5663e4  Cargo.lock
+67243ac407d094678a410fcc4e8a19e8e3e4a54ea7d6789de2c731e531c736fb  crates/cc-cli/src/server.rs
+a063d42f40e2a3ffdf140d74a55087855018d4a86d9cda797392ec1d8ae1fddb  crates/cc-cli/src/trial.rs
+650cf042fb746386767b0cf6bb5c9edc32cb2a070781e9d65c970713dbb35258  crates/cc-storage/src/operations.rs
+53ddefc5c388b3eb3cd9109090a91a925d50e3a75888a6843c200314811fcc82  crates/cc-tools/src/editor.rs
+073d5c0d26cc5cfe2c09eb8aa61990f9753c1e7a95be42ff42103d44986364f5  crates/cc-core/src/publish.rs
+Tested probe
+015e22dc1c070f65f3ddb9395db8db6d06d81d140a2c07261681aad65aeec412  target/debug/code-companion
+61155f47a545b39ecc8208138f16c6e70b9756f0ad5caca35586d5884e5663e4  Cargo.lock
+67243ac407d094678a410fcc4e8a19e8e3e4a54ea7d6789de2c731e531c736fb  crates/cc-cli/src/server.rs
+a063d42f40e2a3ffdf140d74a55087855018d4a86d9cda797392ec1d8ae1fddb  crates/cc-cli/src/trial.rs
+650cf042fb746386767b0cf6bb5c9edc32cb2a070781e9d65c970713dbb35258  crates/cc-storage/src/operations.rs
+53ddefc5c388b3eb3cd9109090a91a925d50e3a75888a6843c200314811fcc82  crates/cc-tools/src/editor.rs
+5fd8456cd3519430c9ddc208532fe33b15c7c28067da65b7c81dde99d0acc0eb  crates/cc-core/src/publish.rs
+Tested route
+a73f4db1e4eac4423550535a803c28a914ba2ea72653c796a01b57139cee197d  target/debug/code-companion
+61155f47a545b39ecc8208138f16c6e70b9756f0ad5caca35586d5884e5663e4  Cargo.lock
+67243ac407d094678a410fcc4e8a19e8e3e4a54ea7d6789de2c731e531c736fb  crates/cc-cli/src/server.rs
+a063d42f40e2a3ffdf140d74a55087855018d4a86d9cda797392ec1d8ae1fddb  crates/cc-cli/src/trial.rs
+650cf042fb746386767b0cf6bb5c9edc32cb2a070781e9d65c970713dbb35258  crates/cc-storage/src/operations.rs
+53ddefc5c388b3eb3cd9109090a91a925d50e3a75888a6843c200314811fcc82  crates/cc-tools/src/editor.rs
+f33cb1e62cc31c2281f76f5c741fd76285f44b8a76d45722a57ff4d75e743c3a  crates/cc-core/src/publish.rs

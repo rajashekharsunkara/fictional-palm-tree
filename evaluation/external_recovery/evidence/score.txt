@@ -1,0 +1,7 @@
+Workers 1 · storage faults · 14/14
+Workers 1 · crashes · 8/8
+Workers 1 · returned evidence · 2/2
+Workers 4 · storage faults · 14/14
+Workers 4 · crashes · 8/8
+Workers 4 · returned evidence · 2/2
+Failed claims · 1 isolation same_account, 1 restore all records, 4 isolation same_account, 4 restore all records

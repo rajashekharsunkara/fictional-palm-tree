@@ -1,0 +1,598 @@
+[
+  {
+    "trial": 1,
+    "workers": 1,
+    "guest_sha256": "341692e3941b0c093ebd916c802a4dc2b8c2a5a9a8d1a9c0618146096ff7fa81",
+    "service_sha256": "b0fe4df951b119a92641b89941d0e780148cf60a20301f7899220e7b482df064",
+    "log_sha256": "0a7e49ec3b81c036ecf922ec0377d7816c39935c4d8ddea45a3bc6a283ee3dbc",
+    "reached": [
+      "write_undo_restart"
+    ],
+    "diagnostics": [],
+    "complete_report": true,
+    "report": {
+      "workers": 1,
+      "cases": {
+        "write_undo_restart": true
+      }
+    }
+  },
+  {
+    "trial": 2,
+    "workers": 1,
+    "guest_sha256": "8ae8f1263fe50a0f276997980981fcd1a1c3dfa49733af0fa0e565353c4cc107",
+    "service_sha256": "9295332881eb5117699361bae2e82483fdd1cf6f9b0c3bb615ac28a5fd61dc1d",
+    "log_sha256": "005dbd1e66bef05614d0ef343abdddbd378d4520d46cab82c2cc87f7433b208d",
+    "reached": [
+      "write_undo_restart"
+    ],
+    "diagnostics": [
+      "child error OSError",
+      "AssertionError: probe exited"
+    ],
+    "complete_report": false
+  },
+  {
+    "trial": 3,
+    "workers": 1,
+    "guest_sha256": "15f36bcaf0cda19ae5e8977fc7f208385aacd7ee7bf8e40088d6eed718cb850a",
+    "service_sha256": "9295332881eb5117699361bae2e82483fdd1cf6f9b0c3bb615ac28a5fd61dc1d",
+    "log_sha256": "5fb4f7350f1e598ad6c3f4d2e00b357ddb1f5503d54cc027687c6d4f364b1375",
+    "reached": [
+      "write_undo_restart"
+    ],
+    "diagnostics": [
+      "AssertionError: identity isolation"
+    ],
+    "complete_report": false
+  },
+  {
+    "trial": 4,
+    "workers": 1,
+    "guest_sha256": "7d0ac06927f0e9eabc50d9512ab1fc647a3a730c27ca3e650151803fe6a6021e",
+    "service_sha256": "9295332881eb5117699361bae2e82483fdd1cf6f9b0c3bb615ac28a5fd61dc1d",
+    "log_sha256": "1f999371960d0ce14ed29f076302797c526d7a40f0d189b68bcbceec9f5753bd",
+    "reached": [
+      "write_undo_restart"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, True] parent 0o41777",
+      "AssertionError: identity isolation"
+    ],
+    "complete_report": false
+  },
+  {
+    "trial": 5,
+    "workers": 1,
+    "guest_sha256": "c3c0cb61c9aa6a7b2bf16d582d9a87d4497a5d4aad4c842b9ed64e1ef96c2a0a",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "7792591d5946664a0cb5f0cf8dd1bd6dcf9c25361e4e6da434bed711255b15b9",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "AssertionError: endpoint"
+    ],
+    "complete_report": false
+  },
+  {
+    "trial": 6,
+    "workers": 1,
+    "guest_sha256": "17de1b084fb2b699fcea90c6bd1248b58ab548e16b62b4072838f9cb4ca0e7fe",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "8801517ea1df1153347f551c86355fb74cfe1239c3c102304412904a1f9081f2",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded",
+      "endpoint_endpoint",
+      "endpoint_guarded"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "AssertionError: unexpected MCP refusal"
+    ],
+    "complete_report": false
+  },
+  {
+    "trial": 7,
+    "workers": 1,
+    "guest_sha256": "1cda25e7bc6cffb219ed0f9640ad487af4ba5aa0b03f6e2fa908ff185f0dbdac",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "a6938d7e86184425c8674a9aa17a718e85557e98f2cebfe55c5e06e2b41a6ef0",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded",
+      "endpoint_endpoint",
+      "endpoint_guarded",
+      "two_publishers",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "protocol_publications",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755"
+    ],
+    "complete_report": true,
+    "report": {
+      "workers": 1,
+      "cases": {
+        "movable_root_control": "renamed",
+        "write_undo_restart": true,
+        "filesystem_isolation": true,
+        "publisher_disabled": "accepted",
+        "publisher_guarded": "refused",
+        "binding_disabled": "accepted",
+        "binding_guarded": "refused",
+        "compare_disabled": "accepted",
+        "compare_guarded": "refused",
+        "endpoint_endpoint": "ok",
+        "endpoint_guarded": "blocked",
+        "two_publishers": true,
+        "no_service": true,
+        "absent": true,
+        "damaged": true,
+        "unenrolled": true,
+        "rebound": true,
+        "exact_return": true,
+        "protocol_publications": 501,
+        "receipt_committed_1": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_prepared_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_prepared_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_committed_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_committed_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "restore_rollback": "ok",
+        "restore_guarded": "blocked",
+        "restore_all": "ok"
+      }
+    }
+  },
+  {
+    "trial": 8,
+    "workers": 1,
+    "guest_sha256": "bcbaf031e7b9498b6b4784b3e1f2af1ee8059f32ef25923dedf055b901f1738a",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "23a5ee9d6aa0749cc5c90e264d09a4d388de97a8787292784154966506dfb216",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "other_process_same_server_uid",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded",
+      "endpoint_disabled",
+      "endpoint_guarded",
+      "two_publishers"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "AssertionError: no waiting editor"
+    ],
+    "complete_report": false
+  },
+  {
+    "trial": 9,
+    "workers": 1,
+    "guest_sha256": "6898cb7798e29da5175369b32cbeae00ba98d88a3fd783fbfa456f5819b0e1d1",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "518dd55d623f83a25567007b8fd24ccb3a42082680aa0014de4081828cf86ecb",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "other_process_same_server_uid",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded",
+      "endpoint_disabled",
+      "endpoint_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "protocol_publications",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755"
+    ],
+    "complete_report": true,
+    "report": {
+      "workers": 1,
+      "cases": {
+        "movable_root_control": "renamed",
+        "write_undo_restart": true,
+        "filesystem_isolation": true,
+        "other_process_same_server_uid": "accepted",
+        "publisher_disabled": "accepted",
+        "publisher_guarded": "refused",
+        "binding_disabled": "accepted",
+        "binding_guarded": "refused",
+        "compare_disabled": "accepted",
+        "compare_guarded": "refused",
+        "endpoint_disabled": "ok",
+        "endpoint_guarded": "blocked",
+        "two_publishers": true,
+        "overlapping_edit": "busy",
+        "no_service": true,
+        "absent": true,
+        "damaged": true,
+        "unenrolled": true,
+        "rebound": true,
+        "exact_return": true,
+        "protocol_publications": 501,
+        "receipt_committed_1": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_prepared_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_prepared_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_committed_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_committed_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "restore_rollback": "ok",
+        "restore_guarded": "blocked",
+        "restore_all": "ok"
+      }
+    }
+  },
+  {
+    "trial": 10,
+    "workers": 4,
+    "guest_sha256": "6898cb7798e29da5175369b32cbeae00ba98d88a3fd783fbfa456f5819b0e1d1",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "9f4db3f98908841be2b00149e0b5edb657af2a79ac5c963621e7687eeb26a553",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "other_process_same_server_uid",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded",
+      "endpoint_disabled",
+      "endpoint_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "protocol_publications",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755"
+    ],
+    "complete_report": true,
+    "report": {
+      "workers": 4,
+      "cases": {
+        "movable_root_control": "renamed",
+        "write_undo_restart": true,
+        "filesystem_isolation": true,
+        "other_process_same_server_uid": "accepted",
+        "publisher_disabled": "accepted",
+        "publisher_guarded": "refused",
+        "binding_disabled": "accepted",
+        "binding_guarded": "refused",
+        "compare_disabled": "accepted",
+        "compare_guarded": "refused",
+        "endpoint_disabled": "ok",
+        "endpoint_guarded": "blocked",
+        "two_publishers": true,
+        "overlapping_edit": "busy",
+        "no_service": true,
+        "absent": true,
+        "damaged": true,
+        "unenrolled": true,
+        "rebound": true,
+        "exact_return": true,
+        "protocol_publications": 501,
+        "receipt_committed_1": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_prepared_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_prepared_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_committed_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_committed_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "restore_rollback": "ok",
+        "restore_guarded": "blocked",
+        "restore_all": "ok"
+      }
+    }
+  },
+  {
+    "trial": 11,
+    "workers": 4,
+    "guest_sha256": "6898cb7798e29da5175369b32cbeae00ba98d88a3fd783fbfa456f5819b0e1d1",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "9558f3a16af80ca96700607e559865b315fe28fb8b1ed727ba75c0104faf3dd9",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "other_process_same_server_uid",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded",
+      "endpoint_disabled",
+      "endpoint_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "protocol_publications",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755"
+    ],
+    "complete_report": true,
+    "report": {
+      "workers": 4,
+      "cases": {
+        "movable_root_control": "renamed",
+        "write_undo_restart": true,
+        "filesystem_isolation": true,
+        "other_process_same_server_uid": "accepted",
+        "publisher_disabled": "accepted",
+        "publisher_guarded": "refused",
+        "binding_disabled": "accepted",
+        "binding_guarded": "refused",
+        "compare_disabled": "accepted",
+        "compare_guarded": "refused",
+        "endpoint_disabled": "ok",
+        "endpoint_guarded": "blocked",
+        "two_publishers": true,
+        "overlapping_edit": "busy",
+        "no_service": true,
+        "absent": true,
+        "damaged": true,
+        "unenrolled": true,
+        "rebound": true,
+        "exact_return": true,
+        "protocol_publications": 501,
+        "receipt_committed_1": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_prepared_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_prepared_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_committed_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_committed_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "restore_rollback": "ok",
+        "restore_guarded": "blocked",
+        "restore_all": "ok"
+      }
+    }
+  },
+  {
+    "trial": 12,
+    "workers": 1,
+    "guest_sha256": "6898cb7798e29da5175369b32cbeae00ba98d88a3fd783fbfa456f5819b0e1d1",
+    "service_sha256": "e3e67d29c81acddcc7da882b007509a1a63225a2b89cc526ccdece840964e6ef",
+    "log_sha256": "9521361807e7e849f7497df4d2db088e3687cc6e549cbef5add392d3d3221aa6",
+    "reached": [
+      "movable_root_control",
+      "write_undo_restart",
+      "filesystem_isolation",
+      "other_process_same_server_uid",
+      "publisher_disabled",
+      "publisher_guarded",
+      "binding_disabled",
+      "binding_guarded",
+      "compare_disabled",
+      "compare_guarded",
+      "endpoint_disabled",
+      "endpoint_guarded",
+      "two_publishers",
+      "overlapping_edit",
+      "no_service",
+      "absent",
+      "damaged",
+      "unenrolled",
+      "rebound",
+      "exact_return",
+      "protocol_publications",
+      "receipt_committed_1",
+      "guarded_prepared_1",
+      "guarded_prepared_2",
+      "guarded_committed_1",
+      "guarded_committed_2",
+      "restore_rollback",
+      "restore_guarded",
+      "restore_all"
+    ],
+    "diagnostics": [
+      "role 2 [False, False, False, False, False, False, False, False] parent 0o40755",
+      "role 3 [False, False, False, False, False, False, False, False] parent 0o40755"
+    ],
+    "complete_report": true,
+    "report": {
+      "workers": 1,
+      "cases": {
+        "movable_root_control": "renamed",
+        "write_undo_restart": true,
+        "filesystem_isolation": true,
+        "other_process_same_server_uid": "accepted",
+        "publisher_disabled": "accepted",
+        "publisher_guarded": "refused",
+        "binding_disabled": "accepted",
+        "binding_guarded": "refused",
+        "compare_disabled": "accepted",
+        "compare_guarded": "refused",
+        "endpoint_disabled": "ok",
+        "endpoint_guarded": "blocked",
+        "two_publishers": true,
+        "overlapping_edit": "busy",
+        "no_service": true,
+        "absent": true,
+        "damaged": true,
+        "unenrolled": true,
+        "rebound": true,
+        "exact_return": true,
+        "protocol_publications": 501,
+        "receipt_committed_1": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_prepared_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_prepared_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "guarded_committed_1": {
+          "response": "blocked",
+          "changed": false
+        },
+        "guarded_committed_2": {
+          "response": "uncertain",
+          "changed": true
+        },
+        "restore_rollback": "ok",
+        "restore_guarded": "blocked",
+        "restore_all": "ok"
+      }
+    }
+  }
+]

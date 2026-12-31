@@ -1,0 +1,30 @@
+{
+  "binary": "9b2e4c12f22ca0faba8d8f292fc4a9609961bde3a583e2a1ea95e7090a065a1a",
+  "passed": [
+    {
+      "route": "undo",
+      "partial": true,
+      "pending_unchanged": true,
+      "replay_refused": true
+    },
+    {
+      "route": "delete",
+      "partial": true,
+      "pending_unchanged": true,
+      "replay_refused": true
+    },
+    {
+      "route": "restart",
+      "partial": true,
+      "pending_unchanged": true,
+      "replay_refused": true
+    },
+    {
+      "route": "remove",
+      "partial": true,
+      "pending_unchanged": true,
+      "replay_refused": true
+    }
+  ],
+  "failed": []
+}

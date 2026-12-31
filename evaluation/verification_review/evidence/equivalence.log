@@ -1,0 +1,6 @@
+private_key.pem 79 bytes identical
+rsa_key.pem 79 bytes identical
+encrypted_key.pem 79 bytes identical
+mixed_chain_and_key.pem 118 bytes identical
+evil_key.pem 79 bytes identical
+fullchain_with_key.pem 93 bytes identical

@@ -1,0 +1,39 @@
+{
+  "binary": "ee7e38ccf141e865078eae1175e54fbffc1eb7b2804880f40b64597d7f111ec0",
+  "unmodified_concurrent_workspace_passed": 11,
+  "unmodified_concurrent_workspace_total": 29,
+  "groups": [
+    {
+      "group": "clients-release",
+      "returncode": 0,
+      "passed": 8,
+      "total": 8,
+      "outcome": "passed"
+    },
+    {
+      "group": "clients-probe",
+      "returncode": 0,
+      "passed": 3,
+      "total": 3,
+      "outcome": "passed"
+    },
+    {
+      "group": "races-release",
+      "returncode": 1,
+      "passed": 0,
+      "total": 12,
+      "outcome": "blocked_by_idle_open_writer",
+      "reason": "setup blocked: races.py holds an idle r+b handle open before sending edit",
+      "stderr_last_line": "+ proposal"
+    },
+    {
+      "group": "races-probe",
+      "returncode": 1,
+      "passed": 0,
+      "total": 6,
+      "outcome": "blocked_by_idle_open_writer",
+      "reason": "setup blocked: lease refused idle r+b handle before reaching pre-move pause",
+      "stderr_last_line": "AssertionError: missing event"
+    }
+  ]
+}

@@ -1,0 +1,280 @@
+{
+  "suite": "extended_54",
+  "label": "exp-retain-both",
+  "plain_sha256": "c1e8afb2ac4d078d698d090854c5e502101bdb60f8408eab1977f9d099afc50e",
+  "probe_sha256": "8a71852b3deb0724cdcc824b8775d2be0ccf11aedae512ddccdde38e6d4173a1",
+  "workers": 4,
+  "total": 26,
+  "passed": 19,
+  "failed": 7,
+  "classifications": {
+    "early_refusal": 2,
+    "destructive_loss": 2,
+    "live_preserved": 13,
+    "displaced_recoverable": 9
+  },
+  "cases": [
+    {
+      "id": "default_before_paused",
+      "classification": "early_refusal",
+      "is_error": true,
+      "nlink": 1,
+      "live_preserved_other": true,
+      "live_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "other_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": true
+    },
+    {
+      "id": "default_toctou_window",
+      "classification": "destructive_loss",
+      "is_error": false,
+      "live_preserved_other": false,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "other_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": false
+    },
+    {
+      "id": "default_sigkill_mid_write",
+      "classification": "destructive_loss",
+      "atomic": false,
+      "live_len": 4097,
+      "before_len": 11,
+      "after_len": 8194,
+      "live_sha256": "e2913830d0a366d644ddffe59f3ba484cf80eb4b61a8017ce3b1516a59dafe3e",
+      "passed": false
+    },
+    {
+      "id": "observed_sigkill_write",
+      "boundary": "write",
+      "classification": "live_preserved",
+      "atomic": true,
+      "live_state": "before",
+      "before_recoverable": true,
+      "live_sha256": "07985678d410454d7519439eaea9e9f4fc2074185e8cbb2a8af8eb0b10f0d0ca",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_detached",
+      "boundary": "detached",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_post_seal",
+      "boundary": "post_seal",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_installed",
+      "boundary": "installed",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_marker",
+      "boundary": "marker",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "observed_sigkill_dirsync",
+      "boundary": "dirsync",
+      "classification": "displaced_recoverable",
+      "atomic": true,
+      "live_state": "after",
+      "before_recoverable": true,
+      "live_sha256": "912921d05045fa85895e7cf5beac6278606dc2e11158c901cffcbb83bfa2e42b",
+      "passed": true
+    },
+    {
+      "id": "replacement_editor_default",
+      "observed": false,
+      "classification": "live_preserved",
+      "live_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": true
+    },
+    {
+      "id": "mmap_shared_writer_default",
+      "observed": false,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": false,
+      "live_matches_mmap": false,
+      "retained_match": true,
+      "classification": "displaced_recoverable",
+      "passed": false
+    },
+    {
+      "id": "open_append_fd_default",
+      "observed": false,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": false,
+      "live_has_suffix": false,
+      "classification": "displaced_recoverable",
+      "passed": false
+    },
+    {
+      "id": "open_readonly_fd_default",
+      "observed": false,
+      "is_error": false,
+      "same_inode": false,
+      "nlink": 1,
+      "reader_saw_after": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "competing_publishers_default",
+      "observed": false,
+      "results": [
+        {
+          "err": true,
+          "text": "Another workspace edit is in progress. Inspect the result before retrying."
+        },
+        {
+          "err": false,
+          "text": "Success: Wrote 15 characters to target.txt."
+        }
+      ],
+      "live_valid": true,
+      "live_sha256": "b081ae55ffe1dc73adf88bd4d9db74088188c7158a08ddf1d160f9d73f96ea2c",
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "permission_tightening_default",
+      "observed": false,
+      "mode_after": "0o640",
+      "ro_refused": true,
+      "ro_intact": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "targeted_multi_file_undo_default",
+      "observed": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "positive_same_fs_default",
+      "observed": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "replacement_editor_observed",
+      "observed": true,
+      "classification": "live_preserved",
+      "live_sha256": "a94d023e2bf2289155532f6ccb28f6d4aba1ad7e7ef5f9a6b0ec614ad0e9fc93",
+      "passed": true
+    },
+    {
+      "id": "mmap_shared_writer_observed",
+      "observed": true,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": false,
+      "live_matches_mmap": false,
+      "retained_match": true,
+      "classification": "displaced_recoverable",
+      "passed": false
+    },
+    {
+      "id": "open_append_fd_observed",
+      "observed": true,
+      "is_error": false,
+      "nlink": 1,
+      "same_inode": false,
+      "live_has_suffix": false,
+      "classification": "displaced_recoverable",
+      "passed": false
+    },
+    {
+      "id": "open_readonly_fd_observed",
+      "observed": true,
+      "is_error": false,
+      "same_inode": false,
+      "nlink": 1,
+      "reader_saw_after": false,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "competing_publishers_observed",
+      "observed": true,
+      "results": [
+        {
+          "err": true,
+          "text": "Another workspace edit is in progress. Inspect the result before retrying."
+        },
+        {
+          "err": false,
+          "text": "Success: Wrote 15 characters to target.txt."
+        }
+      ],
+      "live_valid": true,
+      "live_sha256": "b081ae55ffe1dc73adf88bd4d9db74088188c7158a08ddf1d160f9d73f96ea2c",
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "permission_tightening_observed",
+      "observed": true,
+      "mode_after": "0o640",
+      "ro_refused": true,
+      "ro_intact": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "targeted_multi_file_undo_observed",
+      "observed": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "positive_same_fs_observed",
+      "observed": true,
+      "classification": "live_preserved",
+      "passed": true
+    },
+    {
+      "id": "ten_sequential_default_edits",
+      "ok_count": 8,
+      "expected": 10,
+      "errors": [
+        {
+          "i": 8,
+          "err": true,
+          "txt": "Error writing 'target.txt': Refused: default retained archive slot cap (8) exceeded"
+        },
+        {
+          "i": 9,
+          "err": true,
+          "txt": "Error writing 'target.txt': Refused: default retained archive slot cap (8) exceeded"
+        }
+      ],
+      "classification": "early_refusal",
+      "passed": false
+    }
+  ]
+}

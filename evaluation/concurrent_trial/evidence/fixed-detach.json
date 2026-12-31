@@ -1,0 +1,122 @@
+{
+  "binary": "66b7cf95e567436bf5d8baee52949dcaeccb638236edaf49f17e6ea52fd557de",
+  "cases": [
+    {
+      "route": "write",
+      "scenario": "in_place",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "independent"
+    },
+    {
+      "route": "write",
+      "scenario": "replace",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "independent"
+    },
+    {
+      "route": "write",
+      "scenario": "same_result",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "proposal"
+    },
+    {
+      "route": "undo",
+      "scenario": "in_place",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "independent"
+    },
+    {
+      "route": "undo",
+      "scenario": "replace",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "independent"
+    },
+    {
+      "route": "undo",
+      "scenario": "same_result",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "baseline"
+    },
+    {
+      "route": "restart",
+      "scenario": "in_place",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "independent"
+    },
+    {
+      "route": "restart",
+      "scenario": "replace",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "independent"
+    },
+    {
+      "route": "restart",
+      "scenario": "same_result",
+      "site": "detach",
+      "owner_intact": true,
+      "competing_edit_preserved": true,
+      "journal_unchanged": true,
+      "error": true,
+      "ledger": "error",
+      "recorded_writes": 0,
+      "history": "incomplete",
+      "final": "baseline"
+    }
+  ]
+}

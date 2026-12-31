@@ -1,0 +1,9 @@
+Faulty disposable copy. Full PEM block redaction and the Verify PEM header pattern disabled. Header detection in cc-core remained active. Exit 101.
+test cleanroom::tests::synthetic_key_blocks_are_fully_redacted ... FAILED
+test checks::tests::private_key_headers_in_test_source_are_critical_and_redacted ... FAILED
+test result: FAILED. 42 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.79s
+test result: FAILED. 51 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 120.83s
+
+Unchanged workspace, full run. Exit 0.
+test cleanroom::tests::synthetic_key_blocks_are_fully_redacted ... ok
+test checks::tests::private_key_headers_in_test_source_are_critical_and_redacted ... ok

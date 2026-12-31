@@ -1,0 +1,93 @@
+{
+  "binary": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+  "rows": [
+    {
+      "workers": 1,
+      "save": "before",
+      "seeded": false,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "before",
+      "seeded": true,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "after",
+      "seeded": false,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "after",
+      "seeded": true,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "before",
+      "seeded": false,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "before",
+      "seeded": true,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "after",
+      "seeded": false,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "after",
+      "seeded": true,
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    }
+  ]
+}

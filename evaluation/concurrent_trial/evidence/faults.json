@@ -1,0 +1,18 @@
+{
+  "binary": "d304bed2306afa0b8a37a1cbbf15d8a49558fbb469b636078d72a0af8d5c5f98",
+  "checkpoint": {
+    "event": "capture refused before write",
+    "preserved_original_and_trial": true,
+    "reset": true
+  },
+  "append": {
+    "event": "write reported uncertain",
+    "preserved_original_and_trial": true,
+    "reset": true
+  },
+  "crash": {
+    "event": "killed after write before journal append",
+    "preserved_original_and_trial": true,
+    "reset": true
+  }
+}

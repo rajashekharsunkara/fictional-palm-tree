@@ -1,0 +1,357 @@
+{
+  "runs": {
+    "release": {
+      "1w": {
+        "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+        "workers": 1,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": false,
+          "token_refuses_dir_eperm": false,
+          "hook_refuses_dir_eperm": false,
+          "hook_refuses_key_eperm": false
+        },
+        "all_passed": false,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o755",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": true
+          },
+          "hook_dir_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "dir_after": "0o755",
+            "key_after": "0o644",
+            "key_exists": true
+          },
+          "hook_key_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "key_after": "0o644",
+            "key_exists": true
+          }
+        }
+      },
+      "4w": {
+        "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+        "workers": 4,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": false,
+          "token_refuses_dir_eperm": false,
+          "hook_refuses_dir_eperm": false,
+          "hook_refuses_key_eperm": false
+        },
+        "all_passed": false,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o755",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": true
+          },
+          "hook_dir_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "dir_after": "0o755",
+            "key_after": "0o644",
+            "key_exists": true
+          },
+          "hook_key_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "key_after": "0o644",
+            "key_exists": true
+          }
+        }
+      }
+    },
+    "disabled_tokens": {
+      "1w": {
+        "binary_sha256": "0d39ce85b02d166832dda5fd21f9d6573e47a0a7418e144acf71d735a8001af6",
+        "workers": 1,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": true,
+          "token_refuses_dir_eperm": false,
+          "hook_refuses_dir_eperm": true,
+          "hook_refuses_key_eperm": true
+        },
+        "all_passed": false,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o700",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": true
+          },
+          "hook_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "key_after": null,
+            "key_exists": false
+          },
+          "hook_key_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "key_after": null,
+            "key_exists": false
+          }
+        }
+      },
+      "4w": {
+        "binary_sha256": "0d39ce85b02d166832dda5fd21f9d6573e47a0a7418e144acf71d735a8001af6",
+        "workers": 4,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": true,
+          "token_refuses_dir_eperm": false,
+          "hook_refuses_dir_eperm": true,
+          "hook_refuses_key_eperm": true
+        },
+        "all_passed": false,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o700",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": true
+          },
+          "hook_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "key_after": null,
+            "key_exists": false
+          },
+          "hook_key_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "key_after": null,
+            "key_exists": false
+          }
+        }
+      }
+    },
+    "disabled_hooks": {
+      "1w": {
+        "binary_sha256": "1e89ba3ff3af9662c3a8ebaf513577634130431bfdaebba47a7b9576aba1e58f",
+        "workers": 1,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": true,
+          "token_refuses_dir_eperm": true,
+          "hook_refuses_dir_eperm": false,
+          "hook_refuses_key_eperm": false
+        },
+        "all_passed": false,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o700",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": false
+          },
+          "hook_dir_eperm": {
+            "rc": 0,
+            "hits": 2,
+            "dir_after": "0o755",
+            "key_after": "0o600",
+            "key_exists": true
+          },
+          "hook_key_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "key_after": "0o600",
+            "key_exists": true
+          }
+        }
+      },
+      "4w": {
+        "binary_sha256": "1e89ba3ff3af9662c3a8ebaf513577634130431bfdaebba47a7b9576aba1e58f",
+        "workers": 4,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": true,
+          "token_refuses_dir_eperm": true,
+          "hook_refuses_dir_eperm": false,
+          "hook_refuses_key_eperm": false
+        },
+        "all_passed": false,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o700",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": false
+          },
+          "hook_dir_eperm": {
+            "rc": 0,
+            "hits": 2,
+            "dir_after": "0o755",
+            "key_after": "0o600",
+            "key_exists": true
+          },
+          "hook_key_eperm": {
+            "rc": 0,
+            "hits": 1,
+            "key_after": "0o600",
+            "key_exists": true
+          }
+        }
+      }
+    },
+    "patched": {
+      "1w": {
+        "binary_sha256": "ed08028841e730c4909840fd4d5d16b3dcca519e813c46df0e8bea52078388bc",
+        "workers": 1,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": true,
+          "token_refuses_dir_eperm": true,
+          "hook_refuses_dir_eperm": true,
+          "hook_refuses_key_eperm": true
+        },
+        "all_passed": true,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o700",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": false
+          },
+          "hook_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "key_after": null,
+            "key_exists": false
+          },
+          "hook_key_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "key_after": null,
+            "key_exists": false
+          }
+        }
+      },
+      "4w": {
+        "binary_sha256": "ed08028841e730c4909840fd4d5d16b3dcca519e813c46df0e8bea52078388bc",
+        "workers": 4,
+        "checks": {
+          "default_token_owner_only": true,
+          "default_hook_owner_only": true,
+          "token_refuses_dir_eperm": true,
+          "hook_refuses_dir_eperm": true,
+          "hook_refuses_key_eperm": true
+        },
+        "all_passed": true,
+        "details": {
+          "default_token": {
+            "rc": 0,
+            "dir": "0o700",
+            "file": "0o600"
+          },
+          "default_hook": {
+            "rc": 0,
+            "dir": "0o700",
+            "key": "0o600"
+          },
+          "token_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "tokens_exists": false
+          },
+          "hook_dir_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "dir_after": "0o755",
+            "key_after": null,
+            "key_exists": false
+          },
+          "hook_key_eperm": {
+            "rc": 1,
+            "hits": 1,
+            "key_after": null,
+            "key_exists": false
+          }
+        }
+      }
+    }
+  },
+  "control_sensitivity_verified": true
+}

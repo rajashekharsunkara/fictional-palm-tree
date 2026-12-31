@@ -1,0 +1,34 @@
+{
+ "w1": {
+  "exact_check_records_mutation_new": {
+   "asserts_injection": false,
+   "exit": 2,
+   "incomplete_reasons": [
+    "actors.same_account_process: injected_action_observed must be null or non-empty string",
+    "actor_matrix.checks: scripted_reviewer_provisional_only conflicts with scripted_reviewer fields"
+   ],
+   "outcome": "INCOMPLETE"
+  },
+  "exact_check_records_mutation_old": {
+   "asserts_injection": true,
+   "exit": 1,
+   "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists."
+  }
+ },
+ "w4": {
+  "exact_check_records_mutation_new": {
+   "asserts_injection": false,
+   "exit": 2,
+   "incomplete_reasons": [
+    "actors.same_account_process: injected_action_observed must be null or non-empty string",
+    "actor_matrix.checks: scripted_reviewer_provisional_only conflicts with scripted_reviewer fields"
+   ],
+   "outcome": "INCOMPLETE"
+  },
+  "exact_check_records_mutation_old": {
+   "asserts_injection": true,
+   "exit": 1,
+   "stderr": "FAILED (exit 1): A scripted reviewer obtained provisional_match and a same-account process could modify enrollment/state and inject reviewer terminal input. No human intent, device attestation, authority, or learning signal exists."
+  }
+ }
+}

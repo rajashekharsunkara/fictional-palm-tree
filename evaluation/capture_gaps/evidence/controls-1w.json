@@ -1,0 +1,336 @@
+{
+  "workers": 1,
+  "all_controls_verified": true,
+  "controls": {
+    "no-digest-guard": {
+      "mode": "no-digest-guard",
+      "binary_sha256": "84d5ca64afed35dcc1071ede60650d0acade0bd9ea952a2e949eb2f96e4643f7",
+      "summary": {
+        "total": 30,
+        "passed": 23,
+        "failed": 7,
+        "unverified": 0,
+        "ignored": 0,
+        "by_group": {
+          "digest": {
+            "passed": 0,
+            "failed": 7,
+            "total": 7
+          },
+          "preedit": {
+            "passed": 9,
+            "failed": 0,
+            "total": 9
+          },
+          "snapshot": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          },
+          "journal": {
+            "passed": 4,
+            "failed": 0,
+            "total": 4
+          },
+          "restart": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          }
+        }
+      },
+      "expected_fail_count": 7,
+      "actual_fail_count": 7,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "digest_complete_clean_command",
+          "group": "digest",
+          "error": "expected capture=complete, got {}"
+        },
+        {
+          "id": "digest_excluded_dir_command",
+          "group": "digest",
+          "error": "expected capture=excluded, got {}"
+        },
+        {
+          "id": "digest_partial_unreadable_file_created",
+          "group": "digest",
+          "error": "partial digest capture must return isError=true: {'content': [{'type': 'text', 'text': 'Exit Code: 0\\n--- STDOUT ---\\n.                                                                        [100%]\\n1 passed in 0.00s'}, {'type': 'text', 'text': 'Workspace comparison incomplete. Command effects are unknown.'}], 'isError': False}"
+        },
+        {
+          "id": "digest_partial_existing_file_chmod_0000",
+          "group": "digest",
+          "error": "must error when existing file becomes unreadable: {'content': [{'type': 'text', 'text': 'Exit Code: 0\\n--- STDOUT ---\\n.                                                                        [100%]\\n1 passed in 0.00s'}, {'type': 'text', 'text': 'Workspace comparison incomplete. Command effects are unknown.'}], 'isError': False}"
+        },
+        {
+          "id": "digest_partial_unreadable_subdir",
+          "group": "digest",
+          "error": "unreadable subdir must cause error: {'content': [{'type': 'text', 'text': 'Exit Code: 0\\n--- STDOUT ---\\n.                                                                        [100%]\\n1 passed in 0.00s'}, {'type': 'text', 'text': 'Workspace comparison incomplete. Command effects are unknown.'}], 'isError': False}"
+        },
+        {
+          "id": "digest_partial_readonly_preexisting_unreadable",
+          "group": "digest",
+          "error": "pre-existing unreadable file must flag capture gap: {'content': [{'type': 'text', 'text': 'Exit Code: 0\\n--- STDOUT ---\\nlocked.txt\\ntarget.txt'}, {'type': 'text', 'text': 'Workspace comparison incomplete. Command effects are unknown.'}], 'isError': False}"
+        },
+        {
+          "id": "digest_failed_zero_readable_files",
+          "group": "digest",
+          "error": "0-readable capture failure must return isError=true: {'content': [{'type': 'text', 'text': 'Exit Code: 0\\n--- STDOUT ---\\nonly_locked.txt'}, {'type': 'text', 'text': 'Workspace comparison incomplete. Command effects are unknown.'}], 'isError': False}"
+        }
+      ]
+    },
+    "no-preedit-guard": {
+      "mode": "no-preedit-guard",
+      "binary_sha256": "5fb6d1a2d511b11fc3ee8ee7141e582a5b34304d11e46db0ee5d61d5bcf52b0f",
+      "summary": {
+        "total": 30,
+        "passed": 19,
+        "failed": 11,
+        "unverified": 0,
+        "ignored": 0,
+        "by_group": {
+          "digest": {
+            "passed": 7,
+            "failed": 0,
+            "total": 7
+          },
+          "preedit": {
+            "passed": 0,
+            "failed": 9,
+            "total": 9
+          },
+          "snapshot": {
+            "passed": 3,
+            "failed": 2,
+            "total": 5
+          },
+          "journal": {
+            "passed": 4,
+            "failed": 0,
+            "total": 4
+          },
+          "restart": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          }
+        }
+      },
+      "expected_fail_count": 11,
+      "actual_fail_count": 11,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "preedit_complete_write_and_replace",
+          "group": "preedit",
+          "error": "r1 meta: {}"
+        },
+        {
+          "id": "preedit_failed_write_file",
+          "group": "preedit",
+          "error": "write_file mutated live file despite failed pre-edit capture! live='modified content line 1\\n'"
+        },
+        {
+          "id": "preedit_failed_replace_content",
+          "group": "preedit",
+          "error": "replace_content mutated live file despite failed pre-edit capture! live='changed content line 1\\n'"
+        },
+        {
+          "id": "preedit_failed_replace_lines",
+          "group": "preedit",
+          "error": "replace_lines mutated live file despite failed pre-edit capture! live='modified content line 1\\n'"
+        },
+        {
+          "id": "preedit_failed_replace_symbol",
+          "group": "preedit",
+          "error": "replace_symbol mutated live file despite failed pre-edit capture! live=\"def greet():\\n    return 'after'\\n\""
+        },
+        {
+          "id": "preedit_failed_run_command",
+          "group": "preedit",
+          "error": "run_command executed and mutated disk despite failed pre-edit capture! live='modified content line 1\\n'"
+        },
+        {
+          "id": "preedit_excluded_gitignored",
+          "group": "preedit",
+          "error": "excluded target ignored.txt must not falsely succeed as recoverable: {'content': [{'type': 'text', 'text': 'Success: Wrote 24 characters to ignored.txt.'}], 'isError': False}"
+        },
+        {
+          "id": "preedit_excluded_dist",
+          "group": "preedit",
+          "error": "excluded target dist/app.js must not falsely succeed as recoverable: {'content': [{'type': 'text', 'text': 'Success: Wrote 19 characters to dist/app.js.'}], 'isError': False}"
+        },
+        {
+          "id": "preedit_excluded_pyc",
+          "group": "preedit",
+          "error": "excluded target cache.pyc must not falsely succeed as recoverable: {'content': [{'type': 'text', 'text': 'Success: Wrote 24 characters to cache.pyc.'}], 'isError': False}"
+        },
+        {
+          "id": "snapshot_reused_head_missing_blob",
+          "group": "snapshot",
+          "error": "live file overwritten despite delete snapshot blob!"
+        },
+        {
+          "id": "snapshot_reused_head_corrupt_blob",
+          "group": "snapshot",
+          "error": "damaged reused-HEAD blob (corrupt) was NOT caught before edit: {'content': [{'type': 'text', 'text': 'Success: Wrote 24 characters to target.txt.'}], 'isError': False}"
+        }
+      ]
+    },
+    "no-snapshot-verify": {
+      "mode": "no-snapshot-verify",
+      "binary_sha256": "664d73431ab1d58b3659b7846d4608e87c1e9fad168046800929b7f3e96b54ca",
+      "summary": {
+        "total": 30,
+        "passed": 23,
+        "failed": 7,
+        "unverified": 0,
+        "ignored": 0,
+        "by_group": {
+          "digest": {
+            "passed": 7,
+            "failed": 0,
+            "total": 7
+          },
+          "preedit": {
+            "passed": 9,
+            "failed": 0,
+            "total": 9
+          },
+          "snapshot": {
+            "passed": 2,
+            "failed": 3,
+            "total": 5
+          },
+          "journal": {
+            "passed": 0,
+            "failed": 4,
+            "total": 4
+          },
+          "restart": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          }
+        }
+      },
+      "expected_fail_count": 7,
+      "actual_fail_count": 7,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "snapshot_undo_targeted_missing_blob",
+          "group": "snapshot",
+          "error": "expected capture=failed, got {'code-companion/completion': 'unknown'}"
+        },
+        {
+          "id": "snapshot_undo_batch_corrupt_second_blob",
+          "group": "snapshot",
+          "error": "unexpected meta: {'code-companion/completion': 'unknown'}"
+        },
+        {
+          "id": "snapshot_undo_batch_identity_mismatch",
+          "group": "snapshot",
+          "error": "first file a.txt was mutated BEFORE verifying b.txt! {'mode': 'identity-mismatch', 'isError': True, 'capture': None, 'recoverable': None, 'a_untouched': False, 'b_untouched': True, 'undo_writes': 1, 'journal_unchanged': False}"
+        },
+        {
+          "id": "journal_missing_append_write_file",
+          "group": "journal",
+          "error": "undo lied 'no AI edit is recorded': Refusing to revert 'target.txt': no AI edit is recorded for this file."
+        },
+        {
+          "id": "journal_missing_append_command",
+          "group": "journal",
+          "error": "undo lied 'no AI edit is recorded': Refusing to revert 'target.txt': no AI edit is recorded for this file."
+        },
+        {
+          "id": "journal_truncated_zero_bytes",
+          "group": "journal",
+          "error": "undo treated 0-byte journal as empty instead of damaged: Refusing to revert 'target.txt': no pending checkpointed AI edit record is available in undo_journal.json."
+        },
+        {
+          "id": "journal_deleted_after_allowed_write",
+          "group": "journal",
+          "error": "expected recoverable=false: {'code-companion/completion': 'unknown'}"
+        }
+      ]
+    },
+    "no-restart-incomplete": {
+      "mode": "no-restart-incomplete",
+      "binary_sha256": "ab04498bd65e86c49b0ffe9df09b7ee58bc858edde49c638761da2c8c6d7ff65",
+      "summary": {
+        "total": 30,
+        "passed": 25,
+        "failed": 5,
+        "unverified": 0,
+        "ignored": 0,
+        "by_group": {
+          "digest": {
+            "passed": 7,
+            "failed": 0,
+            "total": 7
+          },
+          "preedit": {
+            "passed": 9,
+            "failed": 0,
+            "total": 9
+          },
+          "snapshot": {
+            "passed": 5,
+            "failed": 0,
+            "total": 5
+          },
+          "journal": {
+            "passed": 4,
+            "failed": 0,
+            "total": 4
+          },
+          "restart": {
+            "passed": 0,
+            "failed": 5,
+            "total": 5
+          }
+        }
+      },
+      "expected_fail_count": 5,
+      "actual_fail_count": 5,
+      "missed_expected_failures": [],
+      "additional_failures": [],
+      "control_verified": true,
+      "failed_cases": [
+        {
+          "id": "restart_mid_op_ordinary_before_write",
+          "group": "restart",
+          "error": "expected in_progress before kill, got None"
+        },
+        {
+          "id": "restart_mid_op_ordinary_after_write",
+          "group": "restart",
+          "error": "expected in_progress before kill: None"
+        },
+        {
+          "id": "restart_mid_op_ordinary_command",
+          "group": "restart",
+          "error": "expected in_progress: None"
+        },
+        {
+          "id": "restart_mid_op_observed_task",
+          "group": "restart",
+          "error": "expected task status incomplete=1, got {'at_capacity': False, 'authority_granted': False, 'authorship': 'unknown', 'baseline': '7e6c295b0c3e81bd026665996353109b95ab6220b5cd37b2a010d16592213676', 'calls': [{'begin': 1, 'completion': 'unknown', 'end': None, 'ledger_matched': False, 'operation': {'arguments_sha256': 'c780a959ecbc58c88c4e3cf21a9d868339fe7ab198cb06ad0aec05e5823bc845', 'before': '7e6c29"
+        },
+        {
+          "id": "restart_concurrent_live_peer_preserved",
+          "group": "restart",
+          "error": "live peer server's active op was falsely marked incomplete! None"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,26 @@
+Disposable lab controls only, exit 1. Seven injected faults in the temporary
+preview script. Single consumption, context equality, state equality, expiry,
+note length and terminal checks removed. Provisional status misreported.
+No production setting or test changed. Failure count includes subtests.
+
+FAIL: test_automated_terminal_is_only_provisional (test_channel.Channel.test_automated_terminal_is_only_provisional)
+FAIL: test_bad_note (test_channel.Channel.test_bad_note) (answer_type='str')
+FAIL: test_decline (test_channel.Channel.test_decline)
+FAIL: test_expiry (test_channel.Channel.test_expiry)
+FAIL: test_identical_directory_replacement (test_channel.Channel.test_identical_directory_replacement)
+FAIL: test_pipe_cannot_supply_goal (test_channel.Channel.test_pipe_cannot_supply_goal)
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='client')
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='session')
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='task')
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='revision')
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='root')
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='operation')
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='consequence')
+FAIL: test_scope_binding (test_channel.Channel.test_scope_binding) (field='scope')
+FAIL: test_single_consumption (test_channel.Channel.test_single_consumption)
+FAIL: test_snapshot (test_channel.Channel.test_snapshot)
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.661s
+
+FAILED (failures=16)

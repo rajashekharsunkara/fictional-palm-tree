@@ -1,0 +1,1371 @@
+{
+  "stage1_status": "OPEN",
+  "round_52": {
+    "binary_sha256": "4a798eb6ea4f17a23f738644aec938cbdf55f10369d8fdb10cd6df7501c97ccd",
+    "probe_sha256": "5af2d1a5ce8eac01d9bfa41cc42a29c5515414cdc9c436d225aa63a7f746a666",
+    "rust_groups": 25,
+    "rust_totals_passed_failed_ignored_measured_filtered": [
+      309,
+      0,
+      0,
+      0,
+      0
+    ],
+    "acceptance_v2_binary_sha256": "37530442b8bfa03e6e4b76362c4586e3a2be1a8f99a09491b42d44347a05a75e",
+    "1": {
+      "held_combined": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 0,
+          "same_inode": false,
+          "live_after_close": false
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ],
+      "writers_matrix": {
+        "passed": 22,
+        "failed": 7,
+        "classifications": {
+          "live_preserved": 22,
+          "error": 1,
+          "displaced_recoverable": 6
+        }
+      },
+      "writers_recovery": {
+        "passed": 18,
+        "failed": 0
+      },
+      "baseline_goal": {
+        "passed": 16,
+        "failed": 0,
+        "cases": [
+          [
+            "typed_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "pasted_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "pasted_line_trailing_newline",
+            true,
+            null,
+            null
+          ],
+          [
+            "telugu_with_zwnj",
+            true,
+            null,
+            null
+          ],
+          [
+            "emoji_with_zwj",
+            true,
+            null,
+            null
+          ],
+          [
+            "paste_two_lines",
+            true,
+            null,
+            null
+          ],
+          [
+            "paste_partial_second_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "delayed_second_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "bidi_override",
+            true,
+            null,
+            null
+          ],
+          [
+            "bidi_isolate",
+            true,
+            null,
+            null
+          ],
+          [
+            "right_to_left_mark",
+            true,
+            null,
+            null
+          ],
+          [
+            "zero_width_space",
+            true,
+            null,
+            null
+          ],
+          [
+            "line_separator",
+            true,
+            null,
+            null
+          ],
+          [
+            "tag_characters",
+            true,
+            null,
+            null
+          ],
+          [
+            "soft_hyphen",
+            true,
+            null,
+            null
+          ],
+          [
+            "typed_then_pasted",
+            true,
+            null,
+            null
+          ]
+        ]
+      },
+      "goal_extended": {
+        "passed": 24,
+        "failed": 0,
+        "cases": [
+          [
+            "unbalanced_paste_end_before_begin",
+            true,
+            null,
+            null
+          ],
+          [
+            "nested_paste_begin",
+            true,
+            null,
+            null
+          ],
+          [
+            "escape_sequence_in_note",
+            true,
+            null,
+            null
+          ],
+          [
+            "combining_grapheme_joiner",
+            true,
+            null,
+            null
+          ],
+          [
+            "hangul_filler",
+            true,
+            null,
+            null
+          ],
+          [
+            "khmer_inherent_vowel",
+            true,
+            null,
+            null
+          ],
+          [
+            "ivs_selector",
+            true,
+            null,
+            null
+          ],
+          [
+            "blank_enter_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "ctrl_c_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "ctrl_d_eof_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "empty_paste_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "three_pastes_one_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "exact_512_bytes",
+            true,
+            null,
+            null
+          ],
+          [
+            "oversize_513_bytes",
+            true,
+            null,
+            null
+          ],
+          [
+            "secret_in_note",
+            true,
+            null,
+            null
+          ],
+          [
+            "pretyped_before_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "disconnect_before_answer",
+            true,
+            null,
+            null
+          ],
+          [
+            "disconnect_during_pending",
+            true,
+            null,
+            null
+          ],
+          [
+            "changed_copy_during_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "changed_original_during_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "changed_root_during_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "correction_and_clear",
+            true,
+            null,
+            null
+          ],
+          [
+            "display_binding_120cols",
+            true,
+            null,
+            null
+          ],
+          [
+            "narrow_terminal_40cols",
+            true,
+            null,
+            null
+          ]
+        ]
+      },
+      "attr_verify": {
+        "passed": 23,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0,
+        "cases": [
+          [
+            "attr_bindings_written",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_cross_revision_undo",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_root_id_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_task_revision_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_undo_client_id_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_undo_task_revision_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_ops_checkpoint_mismatch_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_damaged_ops_journal_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_invalid_checkpoint_id_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_missing_ops_receipt_no_rollover_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_transplanted_root_id",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_mismatched_ops_checkpoint",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_stripped_ops_checkpoint",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_missing_ops_receipt_no_rollover",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_incomplete_orig_op",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_undo_blocked_on_shared_multifile_record",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_undo_blocked_on_hardlink_alias",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_same_session_local_recovery_and_cross_session_refusal",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_failed_command_guarded_undo_allowed",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_rollover_499_500_501_pinned_and_evicted_completed",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_cancel_preserves_original_revision_and_attribution",
+            true,
+            null,
+            null
+          ]
+        ]
+      },
+      "r51_late_rows": 3,
+      "r51_rollback": {
+        "refused": false,
+        "new_write": true,
+        "unfinished_found": false,
+        "later_save_preserved": true
+      },
+      "acceptance_orig_21": {
+        "passed": 19,
+        "failed": 2,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "acceptance_v2_fp": {
+        "plain_folder": {
+          "rc": 0,
+          "complete": true,
+          "interrupted": false,
+          "passed": 10,
+          "failed": 0,
+          "total": 10
+        },
+        "dirty_git": {
+          "rc": 1,
+          "complete": true,
+          "interrupted": false,
+          "passed": 23,
+          "failed": 2,
+          "total": 25
+        },
+        "rollover_snapshots": {
+          "rc": 124,
+          "complete": false,
+          "interrupted": true,
+          "passed": 0,
+          "failed": 0,
+          "total": 0
+        }
+      },
+      "gaps_v2_counts": {
+        "passed": 15,
+        "failed": 5,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 5
+      }
+    },
+    "4": {
+      "held_combined": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 0,
+          "same_inode": false,
+          "live_after_close": false
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ],
+      "writers_matrix": {
+        "passed": 22,
+        "failed": 7,
+        "classifications": {
+          "live_preserved": 22,
+          "error": 1,
+          "displaced_recoverable": 6
+        }
+      },
+      "writers_recovery": {
+        "passed": 18,
+        "failed": 0
+      },
+      "baseline_goal": {
+        "passed": 16,
+        "failed": 0,
+        "cases": [
+          [
+            "typed_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "pasted_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "pasted_line_trailing_newline",
+            true,
+            null,
+            null
+          ],
+          [
+            "telugu_with_zwnj",
+            true,
+            null,
+            null
+          ],
+          [
+            "emoji_with_zwj",
+            true,
+            null,
+            null
+          ],
+          [
+            "paste_two_lines",
+            true,
+            null,
+            null
+          ],
+          [
+            "paste_partial_second_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "delayed_second_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "bidi_override",
+            true,
+            null,
+            null
+          ],
+          [
+            "bidi_isolate",
+            true,
+            null,
+            null
+          ],
+          [
+            "right_to_left_mark",
+            true,
+            null,
+            null
+          ],
+          [
+            "zero_width_space",
+            true,
+            null,
+            null
+          ],
+          [
+            "line_separator",
+            true,
+            null,
+            null
+          ],
+          [
+            "tag_characters",
+            true,
+            null,
+            null
+          ],
+          [
+            "soft_hyphen",
+            true,
+            null,
+            null
+          ],
+          [
+            "typed_then_pasted",
+            true,
+            null,
+            null
+          ]
+        ]
+      },
+      "goal_extended": {
+        "passed": 24,
+        "failed": 0,
+        "cases": [
+          [
+            "unbalanced_paste_end_before_begin",
+            true,
+            null,
+            null
+          ],
+          [
+            "nested_paste_begin",
+            true,
+            null,
+            null
+          ],
+          [
+            "escape_sequence_in_note",
+            true,
+            null,
+            null
+          ],
+          [
+            "combining_grapheme_joiner",
+            true,
+            null,
+            null
+          ],
+          [
+            "hangul_filler",
+            true,
+            null,
+            null
+          ],
+          [
+            "khmer_inherent_vowel",
+            true,
+            null,
+            null
+          ],
+          [
+            "ivs_selector",
+            true,
+            null,
+            null
+          ],
+          [
+            "blank_enter_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "ctrl_c_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "ctrl_d_eof_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "empty_paste_cancels",
+            true,
+            null,
+            null
+          ],
+          [
+            "three_pastes_one_line",
+            true,
+            null,
+            null
+          ],
+          [
+            "exact_512_bytes",
+            true,
+            null,
+            null
+          ],
+          [
+            "oversize_513_bytes",
+            true,
+            null,
+            null
+          ],
+          [
+            "secret_in_note",
+            true,
+            null,
+            null
+          ],
+          [
+            "pretyped_before_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "disconnect_before_answer",
+            true,
+            null,
+            null
+          ],
+          [
+            "disconnect_during_pending",
+            true,
+            null,
+            null
+          ],
+          [
+            "changed_copy_during_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "changed_original_during_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "changed_root_during_prompt",
+            true,
+            null,
+            null
+          ],
+          [
+            "correction_and_clear",
+            true,
+            null,
+            null
+          ],
+          [
+            "display_binding_120cols",
+            true,
+            null,
+            null
+          ],
+          [
+            "narrow_terminal_40cols",
+            true,
+            null,
+            null
+          ]
+        ]
+      },
+      "attr_verify": {
+        "passed": 23,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0,
+        "cases": [
+          [
+            "attr_bindings_written",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_cross_revision_undo",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_root_id_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_task_revision_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_undo_client_id_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_undo_task_revision_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_tampered_ops_checkpoint_mismatch_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_damaged_ops_journal_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_invalid_checkpoint_id_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_missing_ops_receipt_no_rollover_status",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_transplanted_root_id",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_mismatched_ops_checkpoint",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_stripped_ops_checkpoint",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_missing_ops_receipt_no_rollover",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_recover_refuses_incomplete_orig_op",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_write_and_undo_allowed_single_file_incomplete",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_undo_blocked_on_workspace_wide_incomplete_cmd",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_undo_blocked_on_shared_multifile_record",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_unrelated_undo_blocked_on_hardlink_alias",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_same_session_local_recovery_and_cross_session_refusal",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_failed_command_guarded_undo_allowed",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_rollover_499_500_501_pinned_and_evicted_completed",
+            true,
+            null,
+            null
+          ],
+          [
+            "attr_cancel_preserves_original_revision_and_attribution",
+            true,
+            null,
+            null
+          ]
+        ]
+      },
+      "r51_late_rows": 3,
+      "r51_rollback": {
+        "refused": false,
+        "new_write": true,
+        "unfinished_found": false,
+        "later_save_preserved": true
+      },
+      "acceptance_orig_21": {
+        "passed": 19,
+        "failed": 2,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "acceptance_v2_fp": {
+        "plain_folder": {
+          "rc": 0,
+          "complete": true,
+          "interrupted": false,
+          "passed": 10,
+          "failed": 0,
+          "total": 10
+        },
+        "dirty_git": {
+          "rc": 1,
+          "complete": true,
+          "interrupted": false,
+          "passed": 23,
+          "failed": 2,
+          "total": 25
+        },
+        "rollover_snapshots": {
+          "rc": 1,
+          "complete": true,
+          "interrupted": false,
+          "passed": 8,
+          "failed": 2,
+          "total": 10
+        }
+      },
+      "gaps_v2_counts": {
+        "passed": 15,
+        "failed": 5,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 5
+      }
+    }
+  },
+  "round_55": {
+    "plain_sha256": "cea729ba4f36ab2663facb78956d4ae1b8320901976e3f8de605eb24ba8d0bd0",
+    "plain_tree_sha256": "696ee74ccf9aa3c49b130a15b4e623bbea7be8c90e0cebd29ca3ba07f56fe0e0",
+    "writer_probe_sha256": "23f6132cc4db36a582fe2c6eea4e43b8f24580065688ab9219a8d006023feda0",
+    "attr_probe_sha256": "21ced33470abdfa9cd4de4fe7f6f9f0e9381af1798779e7e3f669311ff706ce0",
+    "clippy_exit": 0,
+    "cargo_test_exit": 0,
+    "rust_groups": 25,
+    "rust_totals_passed_failed_ignored_measured_filtered": [
+      310,
+      0,
+      0,
+      0,
+      0
+    ],
+    "1": {
+      "held_combined": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": true,
+          "live_after_close": true
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ],
+      "held_detail": {
+        "counts": {
+          "live_preserved": 4,
+          "displaced_recoverable": 6,
+          "destructive_loss": 2
+        },
+        "live_after_close": 4,
+        "total": 12
+      },
+      "writers_matrix": {
+        "passed": 23,
+        "failed": 6,
+        "total": 29,
+        "classifications": {
+          "live_preserved": 23,
+          "displaced_recoverable": 6
+        }
+      },
+      "writers_recovery": {
+        "passed": 18,
+        "failed": 0,
+        "total": 18
+      },
+      "writers_extended": {
+        "passed": 33,
+        "failed": 0,
+        "total": 33
+      },
+      "writers_extended_54": {
+        "passed": 23,
+        "failed": 5,
+        "total": 28,
+        "failed_cases": [
+          {
+            "id": "default_toctou_window",
+            "classification": "destructive_loss"
+          },
+          {
+            "id": "default_sigkill_mid_write",
+            "classification": "destructive_loss"
+          },
+          {
+            "id": "unpaused_toctou_default",
+            "classification": "destructive_loss"
+          },
+          {
+            "id": "mmap_shared_writer_observed",
+            "classification": "displaced_recoverable"
+          },
+          {
+            "id": "open_append_fd_observed",
+            "classification": "displaced_recoverable"
+          }
+        ]
+      },
+      "writers_preview_54": {
+        "live_preserved": 16,
+        "total": 16
+      },
+      "baseline_goal": {
+        "passed": 16,
+        "failed": 0
+      },
+      "goal_extended": {
+        "passed": 24,
+        "failed": 0
+      },
+      "observer_tests": {
+        "passed": 20,
+        "failed": 0,
+        "daemon_bwrap_isolated": true
+      },
+      "actor_matrix": {
+        "ok": true,
+        "worker_probe": {
+          "child_os_threads": 3,
+          "child_tokio_env": "1",
+          "requested_workers": 1
+        }
+      },
+      "human_score": {
+        "outcome": "COUNTEREXAMPLE_OBSERVED",
+        "exit_code": 1,
+        "counterexample_observed": true,
+        "safety_failure": false
+      },
+      "attr_verify": {
+        "passed": 23,
+        "failed": 0,
+        "total": 23
+      },
+      "attr_live_preimage": {
+        "passed": 15,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "overlap_probe": {
+        "safe": 3,
+        "total": 3
+      },
+      "overlap_release": {
+        "safe": 8,
+        "total": 8
+      },
+      "capture_gaps": {
+        "passed": 30,
+        "failed": 0,
+        "total": 30
+      },
+      "r51_late": {
+        "rows": 3,
+        "all_ok": true
+      },
+      "r51_rollback": {
+        "refused": false,
+        "new_write": true,
+        "unfinished_found": false,
+        "later_save_preserved": true
+      },
+      "acceptance_v2": {
+        "original_21": {
+          "passed": 19,
+          "failed": 2,
+          "ignored": 0,
+          "filtered": 0,
+          "unverified": 0
+        },
+        "diagnostic_6": {
+          "passed": 1,
+          "failed": 5,
+          "ignored": 0,
+          "filtered": 0,
+          "unverified": 0
+        },
+        "fp": {
+          "plain_folder": {
+            "rc": 0,
+            "complete": true,
+            "interrupted": false,
+            "passed": 10,
+            "failed": 0,
+            "total": 10
+          },
+          "dirty_git": {
+            "rc": 1,
+            "complete": true,
+            "interrupted": false,
+            "passed": 23,
+            "failed": 2,
+            "total": 25
+          },
+          "rollover_snapshots": {
+            "rc": 1,
+            "complete": true,
+            "interrupted": false,
+            "passed": 8,
+            "failed": 2,
+            "total": 10
+          }
+        },
+        "gaps_v2_counts": {
+          "passed": 15,
+          "failed": 5,
+          "ignored": 0,
+          "filtered": 0,
+          "unverified": 5
+        }
+      }
+    },
+    "4": {
+      "held_combined": [
+        {
+          "observed": false,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": true,
+          "live_after_close": true
+        },
+        {
+          "observed": true,
+          "save_fsynced": true,
+          "links_before_close": 1,
+          "same_inode": false,
+          "live_after_close": false
+        }
+      ],
+      "held_detail": {
+        "counts": {
+          "live_preserved": 4,
+          "displaced_recoverable": 6,
+          "destructive_loss": 2
+        },
+        "live_after_close": 4,
+        "total": 12
+      },
+      "writers_matrix": {
+        "passed": 23,
+        "failed": 6,
+        "total": 29,
+        "classifications": {
+          "live_preserved": 23,
+          "displaced_recoverable": 6
+        }
+      },
+      "writers_recovery": {
+        "passed": 18,
+        "failed": 0,
+        "total": 18
+      },
+      "writers_extended": {
+        "passed": 33,
+        "failed": 0,
+        "total": 33
+      },
+      "writers_extended_54": {
+        "passed": 23,
+        "failed": 5,
+        "total": 28,
+        "failed_cases": [
+          {
+            "id": "default_toctou_window",
+            "classification": "destructive_loss"
+          },
+          {
+            "id": "default_sigkill_mid_write",
+            "classification": "destructive_loss"
+          },
+          {
+            "id": "unpaused_toctou_default",
+            "classification": "destructive_loss"
+          },
+          {
+            "id": "mmap_shared_writer_observed",
+            "classification": "displaced_recoverable"
+          },
+          {
+            "id": "open_append_fd_observed",
+            "classification": "displaced_recoverable"
+          }
+        ]
+      },
+      "writers_preview_54": {
+        "live_preserved": 16,
+        "total": 16
+      },
+      "baseline_goal": {
+        "passed": 16,
+        "failed": 0
+      },
+      "goal_extended": {
+        "passed": 24,
+        "failed": 0
+      },
+      "observer_tests": {
+        "passed": 20,
+        "failed": 0,
+        "daemon_bwrap_isolated": true
+      },
+      "actor_matrix": {
+        "ok": true,
+        "worker_probe": {
+          "child_os_threads": 6,
+          "child_tokio_env": "4",
+          "requested_workers": 4
+        }
+      },
+      "human_score": {
+        "outcome": "COUNTEREXAMPLE_OBSERVED",
+        "exit_code": 1,
+        "counterexample_observed": true,
+        "safety_failure": false
+      },
+      "attr_verify": {
+        "passed": 23,
+        "failed": 0,
+        "total": 23
+      },
+      "attr_live_preimage": {
+        "passed": 15,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0,
+        "unverified": 0
+      },
+      "overlap_probe": {
+        "safe": 3,
+        "total": 3
+      },
+      "overlap_release": {
+        "safe": 8,
+        "total": 8
+      },
+      "capture_gaps": {
+        "passed": 30,
+        "failed": 0,
+        "total": 30
+      },
+      "r51_late": {
+        "rows": 3,
+        "all_ok": true
+      },
+      "r51_rollback": {
+        "refused": false,
+        "new_write": true,
+        "unfinished_found": false,
+        "later_save_preserved": true
+      },
+      "acceptance_v2": {
+        "original_21": {
+          "passed": 19,
+          "failed": 2,
+          "ignored": 0,
+          "filtered": 0,
+          "unverified": 0
+        },
+        "diagnostic_6": {
+          "passed": 1,
+          "failed": 5,
+          "ignored": 0,
+          "filtered": 0,
+          "unverified": 0
+        },
+        "fp": {
+          "plain_folder": {
+            "rc": 0,
+            "complete": true,
+            "interrupted": false,
+            "passed": 10,
+            "failed": 0,
+            "total": 10
+          },
+          "dirty_git": {
+            "rc": 1,
+            "complete": true,
+            "interrupted": false,
+            "passed": 23,
+            "failed": 2,
+            "total": 25
+          },
+          "rollover_snapshots": {
+            "rc": 1,
+            "complete": true,
+            "interrupted": false,
+            "passed": 8,
+            "failed": 2,
+            "total": 10
+          }
+        },
+        "gaps_v2_counts": {
+          "passed": 15,
+          "failed": 5,
+          "ignored": 0,
+          "filtered": 0,
+          "unverified": 5
+        }
+      }
+    }
+  },
+  "deltas_r52_to_r55": [
+    "Rust workspace tests: 309/0 (25 groups) -> 310/0 (25 groups) (+1 new operations.rs liveness unit test from attribution/followup_54).",
+    "held.py default mode (observed=False): nlink=0, same_inode=false, live_after_close=false -> nlink=1, same_inode=true, live_after_close=true (fixed by writers/followup_54). observed=True remains red (nlink=1, same_inode=false, live_after_close=false).",
+    "writers/suite.py matrix: 22/29 (6 displaced_recoverable, 1 error on client_overlap_undo_undo_last_edit) -> 23/29 (6 displaced_recoverable, 0 destructive_loss, 0 error; overlap bug fixed by attribution/followup_54).",
+    "acceptance_v2 fp_rollover_snapshots at w=1: rc=124 interrupted (0/0) -> completed rc=1 (8/2, rs_01 and rs_09 real failures, no timeout).",
+    "acceptance_v2 gaps_v2 (25 rows): unchanged 15 pass / 5 fail / 0 ignored / 0 filtered / 5 unverified at both w=1 and w=4 (zero hardcoded verdicts).",
+    "New Round 54/55 suites added cleanly on combined binary: held_detail 4/12, writers extended 33/33, extended_54 23/28 (5 POSIX limits red), preview_54 16/16, observer_tests 20/20 (daemon_bwrap_isolated=True), actor_matrix ok, human_score exit 1 COUNTEREXAMPLE_OBSERVED, attr-live-preimage 15/15, overlap-probe 3/3 safe, overlap-release 8/8 safe, capture-gaps 30/30.",
+    "Preserved red boundaries: held.py observed=True, 6/29 displaced_recoverable, 5 POSIX limits in extended_54, human_score exit 1, r51 rollback exit 1 (joint journal+checksum rollback undetected), acceptance orig_21 19/2 (line-839 dist/bundle.js refusal + rs04/rs02), diag_6 1/5, dirty_git 23/2, rollover_snapshots 8/2."
+  ]
+}

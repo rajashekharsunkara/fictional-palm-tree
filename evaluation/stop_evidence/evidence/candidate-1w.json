@@ -1,0 +1,444 @@
+{
+  "binary_label": "<disposable:candidate>",
+  "binary_sha256": "cae0547967cc0f969fd3b3f6575909beee2c48a201ce192256fc62a67c593d6c",
+  "workers": 1,
+  "total": 30,
+  "passed": 30,
+  "failed": 0,
+  "unverified": 0,
+  "ignored": 0,
+  "groups": {
+    "stop_claims": {
+      "total": 8,
+      "passed": 8,
+      "failed": 0
+    },
+    "static_only": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0
+    },
+    "invalidation_drift": {
+      "total": 10,
+      "passed": 10,
+      "failed": 0
+    },
+    "evidence_manifest": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0
+    }
+  },
+  "cases": [
+    {
+      "case": "stop_unsupported_node_allow_not_verified",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "AllowNotVerified permits stop (exit 0) without advancing baseline while blocking positive test/behavior/owner claims",
+      "detail": {
+        "outcome": "allow_not_verified",
+        "claims_states": {
+          "may_stop": "yes",
+          "requested_checks_ran": "no",
+          "requested_checks_passed": "unverified",
+          "behavior_demonstrated": "unverified",
+          "owner_objective_met": "unverified"
+        }
+      },
+      "duration_ms": 548
+    },
+    {
+      "case": "stop_unsupported_go_and_misc",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "Go unsupported runner returns AllowNotVerified with unverified claims and persisted last_stop_decision.json",
+      "detail": {
+        "outcome": "allow_not_verified",
+        "go_rerun_status": "unsupported"
+      },
+      "duration_ms": 458
+    },
+    {
+      "case": "stop_retry_cap_failing_tests",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "Retry cap allows stop (exit 0) while preserving requested_checks_passed=no and behavior_demonstrated=no",
+      "detail": {
+        "attempt1": "send_back",
+        "attempt2": "allow_retry_cap_reached",
+        "cap_claims": {
+          "may_stop": "yes",
+          "requested_checks_ran": "yes",
+          "requested_checks_passed": "no",
+          "behavior_demonstrated": "no",
+          "owner_objective_met": "unverified"
+        }
+      },
+      "duration_ms": 3753
+    },
+    {
+      "case": "stop_retry_cap_blocked_sandbox",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "Blocked sandbox hitting retry cap allows stop while recording requested_checks_ran=no and behavior_demonstrated=unverified",
+      "detail": {
+        "outcome": "allow_retry_cap_reached",
+        "cap_claims": {
+          "may_stop": "yes",
+          "requested_checks_ran": "no",
+          "requested_checks_passed": "unverified",
+          "behavior_demonstrated": "unverified",
+          "owner_objective_met": "unverified"
+        }
+      },
+      "duration_ms": 2823
+    },
+    {
+      "case": "stop_clean_pass_skipped_ruff_coexists",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "Skipped ruff coexists with AllowClean when pytest passes, while owner_objective_met stays unverified",
+      "detail": {
+        "outcome": "allow_clean",
+        "ruff_status": "skipped",
+        "claims": {
+          "may_stop": "yes",
+          "requested_checks_ran": "yes",
+          "requested_checks_passed": "yes",
+          "behavior_demonstrated": "yes",
+          "owner_objective_met": "unverified"
+        }
+      },
+      "duration_ms": 1338
+    },
+    {
+      "case": "stop_clean_pass_owner_objective_stays_unverified",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "Clean hook run-stop with Codex JSON stdin keeps stdout empty, persists last_stop_decision.json, and keeps owner_objective_met=unverified",
+      "detail": {
+        "stdout_empty": true,
+        "claims": {
+          "may_stop": "yes",
+          "requested_checks_ran": "yes",
+          "requested_checks_passed": "yes",
+          "behavior_demonstrated": "yes",
+          "owner_objective_met": "unverified"
+        }
+      },
+      "duration_ms": 1272
+    },
+    {
+      "case": "stop_pr_claim_blocked_missing_observation",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "PR 'All tests pass' claim stays blocked_missing_observation even when stop hook exits 0 at cap",
+      "detail": {
+        "outcome": "allow_retry_cap_reached",
+        "pr_claim_status": "blocked_missing_observation"
+      },
+      "duration_ms": 1371
+    },
+    {
+      "case": "stop_approved_baseline_failure_honest_claims",
+      "group": "stop_claims",
+      "status": "pass",
+      "expectation": "Human-approved test diff permits stop while truthfully recording original_baseline_tests_passed=refuted",
+      "detail": {
+        "outcome": "allow_clean",
+        "baseline_eval": "refuted"
+      },
+      "duration_ms": 2842
+    },
+    {
+      "case": "verify_no_tests_flag_clean_diff",
+      "group": "static_only",
+      "status": "pass",
+      "expectation": "verify --no-tests exits 0 with static_only scope, behavior_demonstrated=unverified, and honest Markdown verdict",
+      "detail": {
+        "claims": {
+          "may_stop": "unverified",
+          "requested_checks_ran": "yes",
+          "requested_checks_passed": "yes",
+          "behavior_demonstrated": "unverified",
+          "owner_objective_met": "unverified"
+        },
+        "md_honest": true
+      },
+      "duration_ms": 1971
+    },
+    {
+      "case": "verify_default_mode_never_static_only",
+      "group": "static_only",
+      "status": "pass",
+      "expectation": "Default verify (RunTestsMode::Never) never supplies behavior_demonstrated=yes or tests_passed=supported",
+      "detail": {
+        "deep_check_mode": "never",
+        "behavior": "unverified"
+      },
+      "duration_ms": 1076
+    },
+    {
+      "case": "verify_auto_skipped_no_test_changes",
+      "group": "static_only",
+      "status": "pass",
+      "expectation": "verify --run-tests-mode auto (auto_skipped) keeps behavior_demonstrated=unverified and avoids false Markdown pass verdict",
+      "detail": {
+        "deep_check_mode": "auto_skipped",
+        "behavior": "unverified"
+      },
+      "duration_ms": 3141
+    },
+    {
+      "case": "verify_no_tests_blocks_pr_tests_pass_claim",
+      "group": "static_only",
+      "status": "pass",
+      "expectation": "verify --no-tests --pr-body 'All tests pass' exits 0 yet blocks pr_claim:tests_pass with missing_observation",
+      "detail": {
+        "exit_code": 0,
+        "overall_status": "warn",
+        "pr_claim": "blocked_missing_observation"
+      },
+      "duration_ms": 1056
+    },
+    {
+      "case": "verify_auto_skipped_blocks_pr_lint_and_tests_claims",
+      "group": "static_only",
+      "status": "pass",
+      "expectation": "verify --run-tests-mode auto (auto_skipped) blocks both pr_claim:tests_pass and pr_claim:lint_clean",
+      "detail": {
+        "tests_claim": "blocked_missing_observation",
+        "lint_claim": "blocked_missing_observation"
+      },
+      "duration_ms": 1188
+    },
+    {
+      "case": "hook_run_stop_no_run_tests_static_only",
+      "group": "static_only",
+      "status": "pass",
+      "expectation": "hook run-stop --no-run-tests preserves AllowClean exit 0 while keeping behavior_demonstrated=unverified",
+      "detail": {
+        "outcome": "allow_clean",
+        "claims": {
+          "may_stop": "yes",
+          "requested_checks_ran": "yes",
+          "requested_checks_passed": "yes",
+          "behavior_demonstrated": "unverified",
+          "owner_objective_met": "unverified"
+        }
+      },
+      "duration_ms": 1571
+    },
+    {
+      "case": "drift_source_mutated_during_passing_pytest",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Concurrent app.py mutation during passing pytest invalidates the run and refuses to certify the later state",
+      "detail": {
+        "exit_code": 1,
+        "drifted_paths": [
+          "app.py"
+        ],
+        "validity": "invalidated_tree_changed"
+      },
+      "duration_ms": 2403
+    },
+    {
+      "case": "drift_blocks_stop_gate_and_baseline_advance",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Concurrent tree mutation during hook run-stop sends back (exit 2) and refuses baseline advancement",
+      "detail": {
+        "exit_code": 2,
+        "outcome": "send_back"
+      },
+      "duration_ms": 1618
+    },
+    {
+      "case": "invalidate_unchanged_valid_then_invalid_on_mutation",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "--check-record accepts unchanged inputs as historical evidence and invalidates after 1-byte source change",
+      "detail": {
+        "unchanged_valid": true,
+        "mutated_valid": false
+      },
+      "duration_ms": 2902
+    },
+    {
+      "case": "invalidate_on_source_change",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Source file edit invalidates candidate_manifest, pytest rerun, and behavior_demonstrated",
+      "detail": {
+        "dims": [
+          "baseline",
+          "candidate_manifest"
+        ],
+        "invalidated_reruns": [
+          "pytest",
+          "ruff"
+        ]
+      },
+      "duration_ms": 2287
+    },
+    {
+      "case": "invalidate_on_test_and_expectations_change",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Test file edit invalidates test_content, expectations, fake_green, and pytest rerun",
+      "detail": {
+        "dims": [
+          "baseline",
+          "candidate_manifest",
+          "expectations",
+          "test_content"
+        ]
+      },
+      "duration_ms": 2989
+    },
+    {
+      "case": "invalidate_on_fixture_change",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Fixture file edit invalidates fixtures, pytest rerun, and behavior_demonstrated",
+      "detail": {
+        "dims": [
+          "baseline",
+          "candidate_manifest",
+          "fixtures"
+        ]
+      },
+      "duration_ms": 3493
+    },
+    {
+      "case": "invalidate_on_dependency_change",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Dependency manifest edit invalidates resolved_dependencies, new_dependencies, and pytest rerun",
+      "detail": {
+        "dims": [
+          "baseline",
+          "candidate_manifest",
+          "resolved_dependencies"
+        ]
+      },
+      "duration_ms": 2876
+    },
+    {
+      "case": "invalidate_on_baseline_change",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Baseline revision change invalidates baseline and diff checks",
+      "detail": {
+        "dims": [
+          "baseline",
+          "candidate_manifest"
+        ]
+      },
+      "duration_ms": 2256
+    },
+    {
+      "case": "invalidate_on_isolation_policy_or_env_change",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Toggling --allow-network or changing PATH invalidates isolation_policy / environment",
+      "detail": {
+        "iso_dims": [
+          "isolation_policy"
+        ],
+        "env_dims": [
+          "environment"
+        ]
+      },
+      "duration_ms": 6046
+    },
+    {
+      "case": "invalidate_widens_on_unknown_dependency_boundary",
+      "group": "invalidation_drift",
+      "status": "pass",
+      "expectation": "Editing an unclassified file with unknown dependency boundary widens invalidation to all checks and reruns",
+      "detail": {
+        "widened": true,
+        "invalidated_checks": 6
+      },
+      "duration_ms": 3105
+    },
+    {
+      "case": "evidence_full_python_run_all_fields_bound",
+      "group": "evidence_manifest",
+      "status": "pass",
+      "expectation": "Python run binds candidate manifest, file identities, baseline, tests, expectations, toolchain, deps, fixtures, env, isolation, observer, timing, coverage, and per-rerun evidence",
+      "detail": {
+        "files_bound": 6,
+        "tools": [
+          "git",
+          "pytest",
+          "python3",
+          "ruff"
+        ]
+      },
+      "duration_ms": 1619
+    },
+    {
+      "case": "evidence_baseline_test_content_and_tamper_bound",
+      "group": "evidence_manifest",
+      "status": "pass",
+      "expectation": "Modified test run binds exact baseline test content SHA-256 separately from current tests",
+      "detail": {
+        "orig_sha_prefix": "e8ebc7fd8b06",
+        "baseline_failed": true
+      },
+      "duration_ms": 1997
+    },
+    {
+      "case": "evidence_secrets_never_leaked_in_manifest_or_env",
+      "group": "evidence_manifest",
+      "status": "pass",
+      "expectation": "Protected .env and ambient API keys are redacted and never appear anywhere in verification evidence or outputs",
+      "detail": {
+        "redacted_paths": [
+          ".env"
+        ],
+        "decoys_masked": 2
+      },
+      "duration_ms": 1464
+    },
+    {
+      "case": "evidence_unavailable_inputs_and_unreadable_file",
+      "group": "evidence_manifest",
+      "status": "pass",
+      "expectation": "Unreadable chmod-0000 file, escaping symlink, missing lockfile, and missing owner confirmation are explicitly documented as unavailable inputs",
+      "detail": {
+        "omitted_count": 2,
+        "unavailable_count": 4
+      },
+      "duration_ms": 1230
+    },
+    {
+      "case": "evidence_per_candidate_accounting_exact_buckets",
+      "group": "evidence_manifest",
+      "status": "pass",
+      "expectation": "Per-candidate check accounting separates required, attempted, completed, passed, failed, skipped, and unavailable per exact manifest SHA-256",
+      "detail": {
+        "sha_distinct": true
+      },
+      "duration_ms": 2501
+    },
+    {
+      "case": "evidence_rust_cargo_project_lockfile_and_toolchain",
+      "group": "evidence_manifest",
+      "status": "pass",
+      "expectation": "Rust cargo run binds Cargo.lock (fully_locked=true), cargo/rustc toolchain, and RerunEvidence without false drift",
+      "detail": {
+        "fully_locked": true,
+        "tools": [
+          "cargo",
+          "git",
+          "rustc"
+        ]
+      },
+      "duration_ms": 1108
+    }
+  ]
+}

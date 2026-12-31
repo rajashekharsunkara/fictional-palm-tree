@@ -1,0 +1,81 @@
+{
+  "binary": "24d9055cb2c2a3c743865f673e8704ded82d36342cfca79886ef811ec812f2af",
+  "guarded": true,
+  "cases": [
+    {
+      "tool": "write_file",
+      "change": "same",
+      "reply_lost": true,
+      "new_session": true,
+      "refused": true,
+      "ledger": "blocked",
+      "no_writes": true,
+      "bytes_preserved": true,
+      "journal_preserved": true,
+      "first_preserved": true,
+      "key_preserved": true,
+      "linked_to_original": true,
+      "arguments_match": true
+    },
+    {
+      "tool": "write_file",
+      "change": "arguments",
+      "reply_lost": true,
+      "new_session": true,
+      "refused": true,
+      "ledger": "blocked",
+      "no_writes": true,
+      "bytes_preserved": true,
+      "journal_preserved": true,
+      "first_preserved": true,
+      "key_preserved": true,
+      "linked_to_original": true,
+      "arguments_match": false
+    },
+    {
+      "tool": "write_file",
+      "change": "revision",
+      "reply_lost": true,
+      "new_session": true,
+      "refused": true,
+      "ledger": "blocked",
+      "no_writes": true,
+      "bytes_preserved": true,
+      "journal_preserved": true,
+      "first_preserved": true,
+      "key_preserved": true,
+      "linked_to_original": true,
+      "arguments_match": true
+    },
+    {
+      "tool": "undo_last_edit",
+      "change": "same",
+      "reply_lost": true,
+      "new_session": true,
+      "refused": true,
+      "ledger": "blocked",
+      "no_writes": true,
+      "bytes_preserved": true,
+      "journal_preserved": true,
+      "first_preserved": true,
+      "key_preserved": true,
+      "linked_to_original": true,
+      "arguments_match": true
+    },
+    {
+      "tool": "undo_last_edit",
+      "change": "revision",
+      "reply_lost": true,
+      "new_session": true,
+      "refused": true,
+      "ledger": "blocked",
+      "no_writes": true,
+      "bytes_preserved": true,
+      "journal_preserved": true,
+      "first_preserved": true,
+      "key_preserved": true,
+      "linked_to_original": true,
+      "arguments_match": true
+    }
+  ]
+}

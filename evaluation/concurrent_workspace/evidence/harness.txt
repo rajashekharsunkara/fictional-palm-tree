@@ -1,0 +1,49 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.16s
+prior
+
+running 8 tests
+test stdio_tool_profiles_and_readonly_profile ... ok
+test http_auth_health_redirect_and_revocation ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... FAILED
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... FAILED
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+
+failures:
+
+---- ordinary_workspace_busy_refuses_mutation_and_keeps_undo stdout ----
+
+thread 'ordinary_workspace_busy_refuses_mutation_and_keeps_undo' (390126) panicked at crates/cc-cli/tests/integration_tests.rs:767:9:
+Success: Wrote 4 characters to draft.txt.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes stdout ----
+
+thread 'stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes' (390127) panicked at crates/cc-cli/tests/integration_tests.rs:726:5:
+Successfully reverted 'draft.txt' to its state before the last edit (8 characters).
+
+
+failures:
+    ordinary_workspace_busy_refuses_mutation_and_keeps_undo
+    stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes
+
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+
+release
+
+running 8 tests
+test http_auth_health_redirect_and_revocation ... ok
+test stdio_tool_profiles_and_readonly_profile ... ok
+test cancelled_stdio_write_never_publishes_or_creates_undo ... ok
+test ordinary_workspace_busy_refuses_mutation_and_keeps_undo ... ok
+test stdio_security_blocks_and_secret_scrubbing ... ok
+test cli_subcommands_doctor_checkpoint_verify_hooks_and_report ... ok
+test stdio_mcp_handshake_edits_checkpoints_and_ledger ... ok
+test stale_undo_cannot_consume_a_newer_edit_with_the_same_bytes ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
+

@@ -1,0 +1,245 @@
+{
+  "schema": 2,
+  "frozen_spec_sha256": "194ae0b1f02c36149874d1a8141d6b5f4775e01e3bd6f42ec3e4493335b8acfa",
+  "1w": {
+    "workers": 1,
+    "all_passed": true,
+    "rule_controls": [
+      {
+        "rule": "stale_binary_sha256",
+        "disabled_guard": "binary_hash",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "stale_build_inputs_sha256",
+        "disabled_guard": "build_inputs_hash",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "wrong_worker_count",
+        "disabled_guard": "worker_match",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "stale_spec_hash",
+        "disabled_guard": "spec_hash",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "host_vs_guest_mismatch",
+        "disabled_guard": "platform_env_match",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "interrupted_run",
+        "disabled_guard": "interrupted",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "duplicate_contradictory",
+        "disabled_guard": "duplicate_conflict",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "missing_observation_unverified",
+        "disabled_guard": "missing_unverified",
+        "requirement_id": "S1-CONC-01",
+        "restored_status": "unverified",
+        "disabled_status": "fail",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "unreached_assertions",
+        "disabled_guard": "subchecks_reached",
+        "requirement_id": "S1-PROV-03",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      }
+    ],
+    "identical_duplicate_deduplicated": true,
+    "zero_evidence_all_25_unverified": true,
+    "s1_int_01_stays_unverified_when_external_missing": true,
+    "perturbations": {
+      "flip_privacy_fail": {
+        "changed_ids": [
+          "S1-PRIV-01"
+        ],
+        "new_status": "fail",
+        "ok": true
+      },
+      "flip_plain_provider_false": {
+        "changed_ids": [
+          "S1-PROV-02"
+        ],
+        "new_status": "fail",
+        "ok": true
+      },
+      "remove_ordinary_obs": {
+        "changed_ids": [
+          "S1-OBS-01"
+        ],
+        "new_status": "unverified",
+        "ok": true
+      },
+      "drop_fp_rollover": {
+        "changed_ids": [
+          "S1-PROV-01"
+        ],
+        "new_status": "unverified",
+        "ok": true
+      }
+    }
+  },
+  "4w": {
+    "workers": 4,
+    "all_passed": true,
+    "rule_controls": [
+      {
+        "rule": "stale_binary_sha256",
+        "disabled_guard": "binary_hash",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "stale_build_inputs_sha256",
+        "disabled_guard": "build_inputs_hash",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "wrong_worker_count",
+        "disabled_guard": "worker_match",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "stale_spec_hash",
+        "disabled_guard": "spec_hash",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "host_vs_guest_mismatch",
+        "disabled_guard": "platform_env_match",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "interrupted_run",
+        "disabled_guard": "interrupted",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "duplicate_contradictory",
+        "disabled_guard": "duplicate_conflict",
+        "requirement_id": "S1-OBS-01",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "missing_observation_unverified",
+        "disabled_guard": "missing_unverified",
+        "requirement_id": "S1-CONC-01",
+        "restored_status": "unverified",
+        "disabled_status": "fail",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      },
+      {
+        "rule": "unreached_assertions",
+        "disabled_guard": "subchecks_reached",
+        "requirement_id": "S1-PROV-03",
+        "restored_status": "unverified",
+        "disabled_status": "pass",
+        "expected_restored": "unverified",
+        "sensitivity_ok": true
+      }
+    ],
+    "identical_duplicate_deduplicated": true,
+    "zero_evidence_all_25_unverified": true,
+    "s1_int_01_stays_unverified_when_external_missing": true,
+    "perturbations": {
+      "flip_privacy_fail": {
+        "changed_ids": [
+          "S1-PRIV-01"
+        ],
+        "new_status": "fail",
+        "ok": true
+      },
+      "flip_plain_provider_false": {
+        "changed_ids": [
+          "S1-PROV-02"
+        ],
+        "new_status": "fail",
+        "ok": true
+      },
+      "remove_ordinary_obs": {
+        "changed_ids": [
+          "S1-OBS-01"
+        ],
+        "new_status": "unverified",
+        "ok": true
+      },
+      "drop_fp_rollover": {
+        "changed_ids": [
+          "S1-PROV-01"
+        ],
+        "new_status": "unverified",
+        "ok": true
+      }
+    }
+  },
+  "all_passed": true
+}

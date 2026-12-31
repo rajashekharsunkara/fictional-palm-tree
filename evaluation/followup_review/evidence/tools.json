@@ -1,0 +1,277 @@
+{
+  "binary": "3ad31d8f383d45fda37ead59cde3729950096f7224b99dbb46ea07d9583364e4",
+  "rows": [
+    {
+      "workers": 1,
+      "save": "before",
+      "seeded": false,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "before",
+      "seeded": false,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": false,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": true,
+      "useful": true
+    },
+    {
+      "workers": 1,
+      "save": "before",
+      "seeded": true,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "before",
+      "seeded": true,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "after",
+      "seeded": false,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "after",
+      "seeded": false,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": false,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": true,
+      "useful": true
+    },
+    {
+      "workers": 1,
+      "save": "after",
+      "seeded": true,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 1,
+      "save": "after",
+      "seeded": true,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "before",
+      "seeded": false,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "before",
+      "seeded": false,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": false,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": true,
+      "useful": true
+    },
+    {
+      "workers": 4,
+      "save": "before",
+      "seeded": true,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "before",
+      "seeded": true,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "after",
+      "seeded": false,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "after",
+      "seeded": false,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": false,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": true,
+      "useful": true
+    },
+    {
+      "workers": 4,
+      "save": "after",
+      "seeded": true,
+      "tool": "replace_lines",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    },
+    {
+      "workers": 4,
+      "save": "after",
+      "seeded": true,
+      "tool": "write_file",
+      "offered": [
+        "undo_last_edit",
+        "view_file",
+        "write_file"
+      ],
+      "initial_output_exists": true,
+      "error": true,
+      "missing_diagnostic": false,
+      "original_preserved": true,
+      "trial_matches": false,
+      "useful": false
+    }
+  ]
+}

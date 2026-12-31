@@ -1,0 +1,150 @@
+{
+  "suite": "plain_folder",
+  "binary": "code-companion-rs/target/release/code-companion",
+  "binary_sha256": "0938089008290510f9462f4ece4bb5f2acdbbb815bf7ca9501bc2bc8ec4611b4",
+  "workers": 1,
+  "tokio_worker_threads": 1,
+  "total": 10,
+  "passed": 10,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "pf_01_task_start_ordinary_and_output",
+      "category": "plain_folder",
+      "expected": "task start succeeds on plain folder ordinary & dist/ files without creating .git",
+      "falsifier": "task start fails, creates .git, mutates folder, or sets authority/verified true",
+      "passed": true,
+      "details": {
+        "ordinary_linkable": false,
+        "output_linkable": true,
+        "git_created": false,
+        "project_unmodified": true
+      }
+    },
+    {
+      "id": "pf_02_trial_create_edit_undo_reset_plain",
+      "category": "plain_folder",
+      "expected": "trial create/edit/undo/status/reset work with source.git=no_root_git and original untouched",
+      "falsifier": "trial initializes .git, alters original bytes, misreports source_now, or fails restart undo",
+      "passed": true,
+      "details": {
+        "source_git": "no_root_git",
+        "source_staged": null,
+        "source_unstaged": null,
+        "status_same": "same_selected_state",
+        "status_after_external_edit": "changed",
+        "reset_new_id": true,
+        "git_created": false
+      }
+    },
+    {
+      "id": "pf_03_task_link_plain_folder_and_drift",
+      "category": "plain_folder",
+      "expected": "task link matches plain-folder dist/ output and turns unresolved on original drift",
+      "falsifier": "link fails on plain folder or stays matched_start after original replacement",
+      "passed": true,
+      "details": {
+        "initial_link_state": "matched_start",
+        "after_replace_link_state": "unresolved",
+        "git_created": false
+      }
+    },
+    {
+      "id": "pf_04_mcp_edits_and_undo_preserve_preexisting_dirty",
+      "category": "plain_folder",
+      "expected": "in-session and post-restart MCP undo restore pre-existing dirty bytes without creating .git",
+      "falsifier": "undo loses pre-existing dirty edit, fails after restart, creates .git, or misreports task status",
+      "passed": true,
+      "details": {
+        "calls_completed": 4,
+        "preexisting_dirty_preserved": true,
+        "shadow_git_present": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "pf_05_refuse_recovery_before_first_observation",
+      "category": "plain_folder",
+      "expected": "refuses to revert unedited files or claim recovery before first observation; get_git_diff honest",
+      "falsifier": "undo mutates unedited pre-existing file, promises pre-observation recovery, or fakes git diff",
+      "passed": true,
+      "details": {
+        "unedited_file_refused": true,
+        "past_first_observation_preserved": true,
+        "untargeted_empty_refused": true,
+        "git_diff_honest_notice": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "pf_06_shadow_git_cli_checkpoints_no_root_git",
+      "category": "plain_folder",
+      "expected": "shadow-git checkpoint create/list/diff/restore work in .code-companion/checkpoints.git without .git",
+      "falsifier": "checkpoint creates root .git, leaks excluded dist/pyc into diff/restore, or skips backup",
+      "passed": true,
+      "details": {
+        "diff_excludes_dist_and_pyc": true,
+        "restore_preserved_excluded": true,
+        "pre_restore_backup_recorded": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "pf_07_verify_static_refuses_plain_folder",
+      "category": "plain_folder",
+      "expected": "verify static refuses plain folder with nonzero exit and honest non-git error",
+      "falsifier": "verify returns exit 0 or passed:true on non-git folder or initializes .git",
+      "passed": true,
+      "details": {
+        "returncode": 1,
+        "reported_not_git": true,
+        "false_pass_prevented": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "pf_08_verify_run_tests_refuses_plain_folder",
+      "category": "plain_folder",
+      "expected": "verify --run-tests refuses plain folder rather than falsely passing without Git baseline",
+      "falsifier": "verify --run-tests returns exit 0 or passed:true on plain folder",
+      "passed": true,
+      "details": {
+        "returncode": 1,
+        "reported_not_git": true,
+        "false_pass_prevented": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "pf_09_hooks_honest_on_plain_folder",
+      "category": "plain_folder",
+      "expected": "hook session-start reports no git repo; hook run-stop refuses rather than AllowClean",
+      "falsifier": "hooks fabricate a baseline or report Verification passed on a plain folder",
+      "passed": true,
+      "details": {
+        "session_start_honest": true,
+        "run_stop_returncode": 1,
+        "false_clean_stop_prevented": true,
+        "root_git_created": false
+      }
+    },
+    {
+      "id": "pf_10_verify_unborn_git_baseline_unavailable",
+      "category": "plain_folder",
+      "expected": "verify --run-tests flags original_tests_incomplete on unborn HEAD and rejects missing --base",
+      "falsifier": "verify falsely passes when prior baseline test bytes are unavailable",
+      "passed": true,
+      "details": {
+        "unborn_passed": false,
+        "baseline_incomplete_detected": true,
+        "missing_base_ref_returncode": 1
+      }
+    }
+  ],
+  "platform": "linux-x86_64",
+  "execution_env": "host",
+  "run_mode": "local",
+  "run_complete": true,
+  "interrupted": false,
+  "returncode": 0
+}
