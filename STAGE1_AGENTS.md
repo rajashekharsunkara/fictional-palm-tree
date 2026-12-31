@@ -1,5 +1,16 @@
 # Four parallel assignments for Stage 1
 
+## Follow-up prompts after Round 56
+
+Send one file to each agent. These standalone prompts supersede earlier assignment locations and startup instructions. Use the shared branch `codex/stage1-round56` or the matching local files. Results belong in each role’s new `followup_56/` folder. Preparation is not completion.
+
+- [Agent 1 · Preserve saves and make the preview genuinely usable](evaluation/stage1_prompts_56/1-writers.md)
+- [Agent 2 · Make confirmation reports complete and time-aware](evaluation/stage1_prompts_56/2-confirmation.md)
+- [Agent 3 · Keep live undo distinct from interrupted work](evaluation/stage1_prompts_56/3-attribution.md)
+- [Agent 4 · Require real provider evidence before awarding credit](evaluation/stage1_prompts_56/4-acceptance.md)
+
+The coordinator retains independent freshness, service restart and integration. The earlier prompts below document prior rounds.
+
 ## Follow-up prompts after Round 54
 
 Send each returning agent just their linked prompt. Each file includes its own startup and delivery instructions. All four can start independently from the local `integrate` checkout. No follow-up results have been claimed.
